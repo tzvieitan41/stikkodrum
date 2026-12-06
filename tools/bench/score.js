@@ -4,13 +4,13 @@ const NAMES = ['kick', 'snare', 'hh closed', 'hh open', 'tom high', 'tom mid', '
 const TOL = 0.03, TOL2 = 0.05;
 const cls = d => d === 9 ? 8 : d;
 function newAcc() { return { tp: Array(9).fill(0), fp: Array(9).fill(0), fn: Array(9).fill(0), tp50: Array(9).fill(0), conf: Array.from({ length: 9 }, () => Array(10).fill(0)),
-  onT: 0, onH: 0, onTP: 0, errs: [], ghostT: 0, ghostTP: 0, loudT: 0, loudTP: 0, files: 0 }; }
+  onT: 0, onH: 0, onTP: 0, errs: [], derr: Array.from({ length: 9 }, () => []), ghostT: 0, ghostTP: 0, loudT: 0, loudTP: 0, files: 0 }; }
 function score(acc, labels, hits) {
   for (let c = 0; c < 9; c++) {
     const T = labels.filter(l => l[1] === c), H = hits.filter(h => cls(h.d) === c), used = new Set(), used50 = new Set();
     T.forEach(([t, , v]) => {
       let bi = -1, bd = TOL; H.forEach((h, i) => { const d = Math.abs(h.t - t); if (!used.has(i) && d < bd) { bd = d; bi = i; } });
-      if (bi >= 0) { used.add(bi); acc.tp[c]++; } else {
+      if (bi >= 0) { used.add(bi); acc.tp[c]++; acc.derr[c].push(H[bi].t - t); } else {
         acc.fn[c]++;
         // what did the app draw there instead? (9 = nothing)
         const other = hits.filter(h => Math.abs(h.t - t) < TOL).map(h => cls(h.d));
@@ -39,6 +39,8 @@ function summary(acc) {
     perDrum: NAMES.map((n, c) => ({ drum: n, truth: acc.tp[c] + acc.fn[c], found: acc.tp[c] + acc.fp[c],
       recall: acc.tp[c] / Math.max(1, acc.tp[c] + acc.fn[c]), precision: acc.tp[c] / Math.max(1, acc.tp[c] + acc.fp[c]), f1: f1(c),
       recall50: acc.tp50[c] / Math.max(1, acc.tp[c] + acc.fn[c]),
+      timingMs: (() => { const e = acc.derr[c].slice().sort((a, b) => a - b); if (!e.length) return null;   // drawn minus played: + = late
+        const m = e[e.length >> 1] * 1000, a = e.map(Math.abs).sort((x, y) => x - y); return { signedMedian: m, absMedian: a[a.length >> 1] * 1000 }; })(),
       missedAs: Object.fromEntries(acc.conf[c].map((v, o) => [o === 9 ? 'nothing' : NAMES[o], v]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])) })),
     onsets: { recall: acc.onTP / Math.max(1, acc.onT), precision: acc.onTP / Math.max(1, acc.onH), medianErrMs: q(0.5), p90ErrMs: q(0.9),
       meanSignedMs: acc.errs.length ? acc.errs.reduce((a, b) => a + b, 0) / acc.errs.length * 1000 : 0 },
@@ -49,8 +51,9 @@ function summary(acc) {
 
 const pct = v => (v * 100).toFixed(0) + '%', gq = g => g.quiet ? pct(g.recallQuiet) : 'n/a';
 function perDrumTable(s) {
-  let md = '| drum | played | drawn | found | correct | F1 | found ±50 ms | missed hits drawn as |\n|---|---|---|---|---|---|---|---|\n';
-  s.perDrum.forEach(d => { md += `| ${d.drum} | ${d.truth} | ${d.found} | ${pct(d.recall)} | ${pct(d.precision)} | ${pct(d.f1)} | ${pct(d.recall50)} | ${Object.entries(d.missedAs).slice(0, 3).map(([k, v]) => k + ' ' + v).join(', ')} |\n`; });
+  let md = '| drum | played | drawn | found | correct | F1 | found ±50 ms | early(-)/late(+) ms | missed hits drawn as |\n|---|---|---|---|---|---|---|---|---|\n';
+  const tm = d => d.timingMs ? (d.timingMs.signedMedian >= 0 ? '+' : '') + d.timingMs.signedMedian.toFixed(1) : '';
+  s.perDrum.forEach(d => { md += `| ${d.drum} | ${d.truth} | ${d.found} | ${pct(d.recall)} | ${pct(d.precision)} | ${pct(d.f1)} | ${pct(d.recall50)} | ${tm(d)} | ${Object.entries(d.missedAs).slice(0, 3).map(([k, v]) => k + ' ' + v).join(', ')} |\n`; });
   return md;
 }
 function headTable(cols) {   // cols: [[name, summary], ...]

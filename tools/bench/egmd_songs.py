@@ -118,10 +118,79 @@ def accompaniment(n, bpm, rnd):
     return np.stack([L, R], 1), parts
 
 
+def _burst(n, rnd, lo, hi, decay, order=2):
+    """Band-passed noise with an exponential decay (the body of claps, shakers and jingles)."""
+    x = rnd.uniform(-1, 1, n)
+    b, a = butter(order, [lo / (SR / 2), min(hi, SR / 2 - 200) / (SR / 2)], 'band')
+    return lfilter(b, a, x) * np.exp(-np.arange(n) / SR / decay)
+
+
+def clap(rnd):
+    """Hand clap: three or four quick bursts, then a short tail."""
+    n = int(0.22 * SR); y = np.zeros(n)
+    for k in range(rnd.randint(3, 5)):
+        s = int(k * rnd.uniform(0.007, 0.011) * SR); m = int(0.012 * SR)
+        y[s:s + m] += _burst(m, rnd, 900, 2600, 0.004)[:n - s]
+    s = int(0.03 * SR); y[s:] += 0.6 * _burst(n - s, rnd, 800, 2400, 0.06)
+    return y
+
+
+def tambourine(rnd):
+    """Jingles: bright noise plus a few ringing metal resonances."""
+    n = int(0.25 * SR); t = np.arange(n) / SR
+    y = _burst(n, rnd, 5500, 11000, 0.07)
+    for f in rnd.uniform(5000, 10500, 4):
+        y += 0.25 * np.sin(2 * np.pi * f * t + rnd.uniform(0, 6.28)) * np.exp(-t / rnd.uniform(0.05, 0.12))
+    return y
+
+
+def shaker(rnd, accent):
+    n = int(0.08 * SR)
+    return _burst(n, rnd, 3500, 10000, 0.025 if accent else 0.015) * (1 if accent else 0.55)
+
+
+def percussion(n, bpm, rnd, labels):
+    """Claps, tambourine and/or shaker on the groove's own grid. Not drums: they get no label, so the model
+    learns to leave them out (real songs, especially Israeli and Mediterranean pop, are full of them)."""
+    beat = 60 / max(60, min(200, bpm)); eighth = beat / 2
+    ts = np.array([l[0] for l in labels]) if labels else np.zeros(1)
+    # phase of the eighth-note grid that the played notes sit on
+    best, ph0 = -1, 0.0
+    for ph in np.linspace(0, eighth, 24, endpoint=False):
+        r = np.abs(((ts - ph + eighth / 2) % eighth) - eighth / 2); sc = int((r < 0.02).sum())
+        if sc > best: best, ph0 = sc, ph
+    kicks = [l[0] for l in labels if l[1] == 0]
+    down = ph0
+    if kicks:   # the bar starts where kicks fall most often (beat 1)
+        cnt = [sum(1 for k in kicks if abs(((k - (ph0 + q * beat)) % (4 * beat))) < 0.03 or abs(((k - (ph0 + q * beat)) % (4 * beat)) - 4 * beat) < 0.03) for q in range(4)]
+        down = ph0 + int(np.argmax(cnt)) * beat
+    L = np.zeros(n); R = np.zeros(n)
+    def add(sig, start, pan, gain):
+        start += rnd.normal(0, 0.004)   # played by a person, not a machine
+        s = int(start * SR); e = min(n, s + len(sig))
+        if s < 0 or s >= n or e <= s: return
+        L[s:e] += sig[:e - s] * gain * (1 - pan); R[s:e] += sig[:e - s] * gain * (1 + pan)
+    kinds = [k for k, p in [('clap', 0.55), ('tamb', 0.45), ('shaker', 0.45)] if rnd.random() < p] or ['clap']
+    clap_on = [1, 3] if rnd.random() < 0.7 else [1.5, 3.5]            # backbeat (with the snare) or off-beats
+    tamb_step = [eighth, beat, 2 * beat][rnd.randint(0, 3)]
+    t = down - 4 * beat * np.ceil(down / (4 * beat))
+    while t < n / SR:
+        if 'clap' in kinds:
+            for q in clap_on: add(clap(rnd), t + q * beat, rnd.uniform(-0.3, 0.3), 1.0)
+        if 'tamb' in kinds:
+            q = 0.0
+            while q < 4 * beat - 1e-6: add(tambourine(rnd), t + q, 0.5, 0.8); q += tamb_step
+        if 'shaker' in kinds:
+            for q in range(16): add(shaker(rnd, q % 2 == 0), t + q * beat / 4, -0.5, 0.6)
+        t += 4 * beat
+    return np.stack([L, R], 1), kinds
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out'); ap.add_argument('--split', default='test'); ap.add_argument('--n', type=int, default=60)
     ap.add_argument('--seed', type=int, default=3); ap.add_argument('--max-dur', type=float, default=30)
+    ap.add_argument('--perc', type=float, default=0, help='share of songs that also get claps, tambourine or shaker')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     z = open_archive(); names = z.namelist()
@@ -158,13 +227,18 @@ def main():
         rms = lambda s: float(np.sqrt((s ** 2).mean()) + 1e-9)
         ratio = float(rnd.uniform(0.6, 2.0))           # accompaniment loudness relative to the drums
         mix = d + acc * (rms(d) / rms(acc) * ratio)
+        perc = None
+        prnd = np.random.RandomState(a.seed * 1000 + i)        # own random stream: songs without percussion stay as they were
+        if a.perc > 0 and prnd.random_sample() < a.perc:
+            ps, perc = percussion(len(d), float(r['bpm'] or 120), prnd, labels)
+            mix = mix + ps * (rms(d) / rms(ps) * float(prnd.uniform(0.25, 0.7)))
         mix *= 0.89 / max(1e-6, np.abs(mix).max())
         wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
         json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
-                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'duration': len(d) / SR},
+                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'duration': len(d) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         if i % 10 == 0:
-            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts}', flush=True)
+            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc}', flush=True)
     print('done', flush=True)
 
 
