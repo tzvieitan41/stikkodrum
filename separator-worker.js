@@ -206,12 +206,14 @@ self.onmessage = async (event) => {
       const maskedR = applyMask(stR.re, stR.im, frames, channelMag(1));
       const yL = istftChannel(maskedL.re, maskedL.im, frames, n);
       const yR = istftChannel(maskedR.re, maskedR.im, frames, n);
-      const keepFrom = start === 0 ? 0 : overlap;
-      const keepTo = n;
-      for (let i = keepFrom; i < keepTo; i++) {
+      // neighbouring chunks share `overlap` samples: cross-fade them (the old code dropped the shared part of
+      // the new chunk and faded in after it, leaving a one-sample gap and a hard edge every 6.5 s)
+      for (let i = 0; i < n; i++) {
         const dest = a + i;
         if (dest >= length) break;
-        const fade = i < keepFrom + overlap && start !== 0 ? (i - keepFrom) / overlap : 1;
+        let fade = 1;
+        if (start !== 0 && i < overlap) fade = (i + 0.5) / overlap;
+        if (b < length && i >= n - overlap) fade = Math.min(fade, (n - i - 0.5) / overlap);
         outL[dest] += yL[i] * fade;
         outR[dest] += yR[i] * fade;
         weight[dest] += fade;

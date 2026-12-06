@@ -179,7 +179,7 @@ function loadFile(file, fromList){
         if(token!==S.fileToken) return null;
         return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, 0.5, 0.5); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[];
-          var out = rm && {hits:mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real'), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
+          var out = rm && {hits:timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
           if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents});
           return out;
         });
@@ -328,6 +328,14 @@ function separateDrums(buf, token){
 }
 // kick / snare / hi-hat from the drum track; toms and cymbals from the full song.
 // Where the full song hears a tom, a snare or kick the drum track placed at that moment is the same tom.
+// After drum separation the attacks come out a few ms late, by drum (median, whole app on 60 held-out songs:
+// kick +8, snare +6, closed hi-hat +5, crash +9, ride +3, toms about 0). Most of that is taken off here,
+// so what you see lands with what you hear.
+var TIME_FIX=[0.007, 0.0045, 0.004, 0.0025, 0, 0, 0, 0.0025, 0.007, 0.007];
+function timeFix(hits){
+  hits.forEach(function(h){ h.t=Math.max(0, h.t-(TIME_FIX[h.d]||0)); });
+  return hits.sort(function(a,b){ return a.t-b.t || a.d-b.d; });
+}
 function mergeHits(stemHits, mixHits, stemOnsets, stemAll){
   if(stemAll) return mergeStemAll(stemHits, mixHits, stemOnsets);
   var near=function(arr,t,ds){ return arr.some(function(h){ return ds.indexOf(h.d)>=0 && Math.abs(h.t-t)<0.03; }); };
@@ -1422,7 +1430,7 @@ $('edShare').addEventListener('click', function(){
 function showIntro(){ $('intro').hidden=false; }
 $('introOk').addEventListener('click', function(){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.12.0';
+var APP_VERSION='0.13.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
