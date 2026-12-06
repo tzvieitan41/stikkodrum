@@ -14,7 +14,7 @@ vm.createContext(ctx); vm.runInContext(src, ctx);
 const appSrc = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const mergeHits = new Function(appSrc.match(/function mergeHits[\s\S]*?\n}\n/)[0] + appSrc.match(/var MERGE_ADD[\s\S]*?\nfunction mergeStemAll[\s\S]*?\n}\n/)[0] + '\nreturn mergeHits;')();
 
-const { NAMES, TOL, newAcc, score, summary, cls } = require('./score.js');
+const { NAMES, TOL, newAcc, score, summary, cls, perDrumTable } = require('./score.js');
 function run(x, stem, noModel) {
   msgs.length = 0; ctx.self.onmessage({ data: { samples: x, sr: 22050, stem, noModel } });
   const m = msgs.find(m => m.type === 'done'); if (!m) throw new Error((msgs.find(m => m.type === 'error') || {}).message || 'no result');
@@ -51,8 +51,7 @@ md += `| overall F1 | ${pct(res.rules.overallF1)} | ${pct(res.network.overallF1)
 md += `| any-drum onsets found / correct | ${pct(res.rules.onsets.recall)} / ${pct(res.rules.onsets.precision)} | ${pct(res.network.onsets.recall)} / ${pct(res.network.onsets.precision)} | ${pct(res.app.onsets.recall)} / ${pct(res.app.onsets.precision)} |\n`;
 md += `| timing error median / 90% (ms) | ${res.rules.onsets.medianErrMs.toFixed(1)} / ${res.rules.onsets.p90ErrMs.toFixed(1)} | ${res.network.onsets.medianErrMs.toFixed(1)} / ${res.network.onsets.p90ErrMs.toFixed(1)} | ${res.app.onsets.medianErrMs.toFixed(1)} / ${res.app.onsets.p90ErrMs.toFixed(1)} |\n`;
 md += `| snare: quiet (ghost) / loud found | ${gq(res.rules.snareGhost)} / ${pct(res.rules.snareGhost.recallLoud)} | ${gq(res.network.snareGhost)} / ${pct(res.network.snareGhost.recallLoud)} | ${gq(res.app.snareGhost)} / ${pct(res.app.snareGhost.recallLoud)} |\n\n`;
-md += '## App, per drum\n\n| drum | played | drawn | found | correct | F1 | found ±50 ms | missed hits drawn as |\n|---|---|---|---|---|---|---|---|\n';
-res.app.perDrum.forEach(d => { md += `| ${d.drum} | ${d.truth} | ${d.found} | ${pct(d.recall)} | ${pct(d.precision)} | ${pct(d.f1)} | ${pct(d.recall50)} | ${Object.entries(d.missedAs).slice(0, 3).map(([k, v]) => k + ' ' + v).join(', ')} |\n`; });
+md += '## App, per drum\n\n' + perDrumTable(res.app);
 md += '\n## App, overall F1 per kit\n\n' + Object.entries(res.perKit).sort((a, b) => a[1] - b[1]).map(([k, v]) => `- ${k}: ${pct(v)}`).join('\n') + '\n';
 fs.writeFileSync(out + '.md', md);
 console.log(md);
