@@ -20,7 +20,9 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch --console-pty "$UDID" "$BID" > shots/console.txt 2>&1 &
 LP=$!
-sleep 6; xcrun simctl io "$UDID" screenshot shots/1-welcome.png
+# the first launch on a fresh simulator is slow: wait until the page is up, then photograph the welcome
+for i in $(seq 1 60); do grep -q "AUTOTEST start" shots/console.txt && break; sleep 2; done
+sleep 3; xcrun simctl io "$UDID" screenshot shots/1-welcome.png
 for i in $(seq 1 200); do grep -q "AUTOTEST song" shots/console.txt && break; sleep 3; done
 sleep 2; xcrun simctl io "$UDID" screenshot shots/2-song-ready.png
 for i in $(seq 1 120); do grep -q "AUTOTEST done" shots/console.txt && break; sleep 3; done
