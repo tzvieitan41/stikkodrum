@@ -1,0 +1,89 @@
+# The iPhone app, built on GitHub's Macs (no Mac needed at home).
+#  - simulator: builds the app, runs it on an iPhone simulator where it opens a song by itself
+#    (scripts/ios-autotest.js), and saves screenshots and the results to the branch "ios-shots"
+#  - testflight: only once the App Store Connect key is in the repository secrets (APPSTORE_KEY_ID,
+#    APPSTORE_ISSUER_ID, APPSTORE_KEY_P8, APPLE_TEAM_ID): signs the app (Apple manages the certificate) and
+#    uploads it to App Store Connect, where it appears in TestFlight for testing on real iPhones
+name: iPhone app
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['test/**', 'tools/**', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: xcodebuild -version && xcrun simctl list runtimes
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+      - name: Make the iPhone project (with the self-test)
+        run: AUTOTEST=1 bash scripts/build-ios.sh
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+          ls -la build/Build/Products/Debug-iphonesimulator/
+      - name: Run it on an iPhone simulator
+        run: bash scripts/simulator-check.sh build/Build/Products/Debug-iphonesimulator/App.app
+      - name: Save screenshots and results to branch ios-shots
+        if: always()
+        run: |
+          [ -d shots ] || exit 0
+          cd shots && git init -q && git checkout -q -b ios-shots
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone simulator check, run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
+  testflight:
+    needs: simulator
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: App Store Connect key present?
+        id: key
+        run: |
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] && [ -n "$TEAM_ID" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"
+          else echo "No App Store Connect key in the secrets yet: nothing to upload"; fi
+      - if: steps.key.outputs.ok == '1'
+        uses: actions/checkout@v5
+      - if: steps.key.outputs.ok == '1'
+        uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Make the iPhone project
+        if: steps.key.outputs.ok == '1'
+        run: npm install --no-audit --no-fund && BUILD_NUMBER=${{ github.run_number }} bash scripts/build-ios.sh
+      - name: Sign and upload to App Store Connect (TestFlight)
+        if: steps.key.outputs.ok == '1'
+        run: |
+          set -o pipefail
+          K="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"; printf '%s\n' "$ASC_KEY_P8" > "$K"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" archive "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic | tail -40
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" | tail -40
+          rm -f "$K"
+          echo "Uploaded build ${{ github.run_number }}; it shows in App Store Connect > TestFlight after Apple processes it (about 15 minutes)"

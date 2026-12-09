@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs on GitHub's Mac: installs the simulator build (made with AUTOTEST=1) on an iPhone simulator, lets the
+# app open a song by itself, and keeps screenshots, the AUTOTEST lines and the app log in shots/.
+# usage: bash scripts/simulator-check.sh path/to/App.app
+set -x
+APP="$1"; BID=com.stikkodrum.app
+mkdir -p shots
+xcrun simctl list devices available > shots/devices.txt
+# the smallest current iPhone first (the iPhone SE, like many users have), else any iPhone
+DEV=$(xcrun simctl list devices available -j | python3 -c "
+import json, sys
+d = json.load(sys.stdin)['devices']
+phones = [(k, x) for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+phones.sort(key=lambda kx: kx[0])            # newest iOS runtime last
+best = [x for k, x in phones if 'SE' in x['name']] or [x for k, x in phones if x['name'] in ('iPhone 16', 'iPhone 17')] or [x for k, x in phones]
+print(best[-1]['udid'], best[-1]['name'], file=sys.stdout)
+")
+UDID=${DEV%% *}; echo "device: $DEV" > shots/info.txt
+xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" "$APP"
+xcrun simctl launch --console-pty "$UDID" "$BID" > shots/console.txt 2>&1 &
+LP=$!
+sleep 6; xcrun simctl io "$UDID" screenshot shots/1-welcome.png
+for i in $(seq 1 200); do grep -q "AUTOTEST song" shots/console.txt && break; sleep 3; done
+sleep 2; xcrun simctl io "$UDID" screenshot shots/2-song-ready.png
+for i in $(seq 1 120); do grep -q "AUTOTEST done" shots/console.txt && break; sleep 3; done
+xcrun simctl io "$UDID" screenshot shots/3-playing.png
+grep "AUTOTEST" shots/console.txt | sed 's/^.*AUTOTEST/AUTOTEST/' > shots/autotest.txt
+kill $LP 2>/dev/null
+xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "App" OR subsystem CONTAINS "WebKit"' 2>/dev/null | grep -iE "error|fail|crash|wasm|worker|jetsam" | tail -200 > shots/syslog.txt
+cat shots/info.txt shots/autotest.txt
+grep -q "AUTOTEST done" shots/autotest.txt

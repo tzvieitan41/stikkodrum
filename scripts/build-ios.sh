@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Makes the iPhone app project (Capacitor) from the web app, on a Mac (or GitHub's macOS servers).
+# Needs Node 22 and Xcode. Output: ios/App/App.xcodeproj, ready for xcodebuild (see .github/workflows/ios.yml).
+#   BUILD_NUMBER  the build number (must grow with every upload to App Store Connect); default 1
+#   AUTOTEST=1    adds scripts/ios-autotest.js: the app opens a song by itself and prints the result to the
+#                 log (only for the simulator check, never in a build for the App Store)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+BUILD="${BUILD_NUMBER:-1}"
+VERSION="$(node -p "require('./package.json').version")"
+bash scripts/build-www.sh
+if [ "${AUTOTEST:-}" = "1" ]; then
+  cp scripts/ios-autotest.js www/autotest.js
+  perl -0pi -e 's#</body>#<script src="autotest.js"></script>\n</body>#' www/index.html
+fi
+rm -rf ios
+npx cap add ios
+A=ios/App/App
+PL=$A/Info.plist
+# name, version, iPhone only, export compliance (no encryption beyond the system's HTTPS)
+plutil -replace CFBundleDisplayName -string "StikkoDrum" $PL
+plutil -replace ITSAppUsesNonExemptEncryption -bool NO $PL
+# the file picker can offer "Take Video": iOS needs a reason for the camera and microphone, or it closes the app
+plutil -replace NSCameraUsageDescription -string "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded." $PL
+plutil -replace NSMicrophoneUsageDescription -string "Only for the sound of a video you choose to record to open in StikkoDrum. Nothing is uploaded." $PL
+plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your iPhone." $PL
+plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
+plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL
+plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
+PBX=ios/App/App.xcodeproj/project.pbxproj
+sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
+sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
+grep -E "MARKETING_VERSION|CURRENT_PROJECT_VERSION|TARGETED_DEVICE_FAMILY|IPHONEOS_DEPLOYMENT_TARGET|PRODUCT_BUNDLE_IDENTIFIER" $PBX | sort | uniq -c
+# our icon (1024, no transparency) and launch screen instead of Capacitor's
+for f in $A/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/ios/AppIcon-1024.png "$f"; done
+for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.png "$f"; done
+# sound plays with the silent switch on (it is a music app), and the screen stays on while the app is open
+perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\n/' $A/AppDelegate.swift
+perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
+grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
+npx cap sync ios
+echo "ios/: $(du -sh ios | cut -f1)"

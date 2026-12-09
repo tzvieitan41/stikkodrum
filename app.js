@@ -1532,8 +1532,9 @@ $('aboutBtn').addEventListener('click', openAbout);
 $('setAbout').addEventListener('click', function(){ closeSettings(); openAbout(); });
 // feedback by e-mail, with what helps us reproduce a problem (version, device, screen); nothing else is sent
 var FEEDBACK_MAIL='stikkodrum@gmail.com';
+var PLATFORM=(window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform()!=='web') ? (Capacitor.getPlatform()==='ios'?'iPhone app':'Android app') : 'web';
 function feedbackMail(){
-  var lines=['', '', '', '— '+t('feedbackInfo')+' —', 'StikkoDrum '+APP_VERSION+(window.Capacitor?' (Android app)':' (web)'),
+  var lines=['', '', '', '— '+t('feedbackInfo')+' —', 'StikkoDrum '+APP_VERSION+' ('+PLATFORM+')',
     navigator.userAgent, 'screen '+screen.width+'x'+screen.height+' @'+(window.devicePixelRatio||1)+', cores '+(navigator.hardwareConcurrency||'?')+', memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?'),
     (S.songName ? 'song '+fmt(S.duration||0)+', hits '+(S.hits||[]).length+', separation '+(S.sepOk?'ok':'no') : 'no song open')];
   return 'mailto:'+FEEDBACK_MAIL+'?subject='+encodeURIComponent(t('feedbackSubj')+' ('+APP_VERSION+')')+'&body='+encodeURIComponent(t('feedbackBody')+lines.join('\n'));
@@ -1574,9 +1575,9 @@ window.onLangChange=function(){
 $('langBtn').addEventListener('click', function(){ setLang(LANG==='he'?'en':'he'); });
 buildKit(); clearTimeline(); paintRange(seekEl); requestAnimationFrame(loop);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden && S.ctx && S.playing && S.ctx.state!=='running') S.ctx.resume(); });
-// ---------------- inside the Android app ----------------
-// The Android app (Capacitor) carries every file inside it, so it needs no offline cache; the phone's
-// back button closes whatever is open, then pauses, then leaves the app.
+// ---------------- inside the Android or iPhone app ----------------
+// The apps (Capacitor) carry every file inside them, so they need no offline cache; Android's back button
+// closes whatever is open, then pauses, then leaves the app.
 var NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
 if(NATIVE){
   document.documentElement.classList.add('native');

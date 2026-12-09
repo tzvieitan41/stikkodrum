@@ -8,5 +8,9 @@
     "allowMixedContent": false,
     "captureInput": false,
     "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "backgroundColor": "#0c0e13",
+    "contentInset": "never"
   }
 }

@@ -30,4 +30,9 @@ for d, k in dens.items():
     fs = round(108 * k); onto(None, art, fs, 0.70).save(dirp / 'ic_launcher_foreground.png')   # adaptive icon: art inside the 66% safe zone
 # splash (Capacitor drawable): dark field, the art in the middle
 onto(Image.new('RGBA', (1280, 1280), BG), art, 1280, 0.42).convert('RGB').save(ROOT / 'native' / 'res' / 'drawable' / 'splash.png')
+# iPhone (Capacitor iOS): one 1024 app icon with no transparency (App Store rule; iOS rounds the corners),
+# and the launch screen, the art in the middle of the dark field (Capacitor's 2732 square, cropped to fit)
+ios = ROOT / 'native' / 'ios'; ios.mkdir(parents=True, exist_ok=True)
+flat = Image.new('RGBA', (1024, 1024), BG); flat.alpha_composite(fit(full, 1024)); flat.convert('RGB').save(ios / 'AppIcon-1024.png')
+onto(Image.new('RGBA', (2732, 2732), BG), art, 2732, 0.20).convert('RGB').save(ios / 'splash-2732.png')
 print('icons written')

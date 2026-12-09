@@ -2,15 +2,17 @@
   "name": "stikkodrum",
   "version": "0.15.0",
   "private": true,
-  "description": "StikkoDrum: see how the drums of any song are played. Android app wrapper (Capacitor) around the web app in this folder.",
+  "description": "StikkoDrum: see how the drums of any song are played. Android and iPhone app wrappers (Capacitor) around the web app in this folder.",
   "scripts": {
     "www": "bash scripts/build-www.sh",
-    "android": "bash scripts/build-android.sh"
+    "android": "bash scripts/build-android.sh",
+    "ios": "bash scripts/build-ios.sh"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
     "@capacitor/app": "^8.0.0",
-    "@capacitor/core": "^8.0.0"
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0"

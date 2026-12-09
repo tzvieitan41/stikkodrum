@@ -45,7 +45,7 @@
   }
   function report(){
     var f=features(), fs=[]; for(var k in f) fs.push(k+(f[k]?'✓':'✗'));
-    var lines=['StikkoDrum problem report'+(window.Capacitor?' (Android app)':''), 'when: '+new Date().toISOString(), 'page: '+location.href,
+    var lines=['StikkoDrum problem report'+(window.Capacitor&&Capacitor.getPlatform&&Capacitor.getPlatform()!=='web'?(Capacitor.getPlatform()==='ios'?' (iPhone app)':' (Android app)'):''), 'when: '+new Date().toISOString(), 'page: '+location.href,
       'browser: '+browserName(), 'ua: '+UA, 'screen: '+screen.width+'x'+screen.height+' @'+(window.devicePixelRatio||1),
       'features: '+fs.join(' ')];
     for(var i=0;i<probs.length&&i<6;i++) lines.push('problem '+(i+1)+': '+probs[i]);
