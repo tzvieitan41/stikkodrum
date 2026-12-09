@@ -342,7 +342,9 @@ function separateDrums(buf, token){
 // The model runs on one core, and phones have 6 to 8: run a few copies side by side, each on its own piece
 // of the song (about 6.5 s, neighbours overlap by 0.9 s and are cross-faded). Each copy needs memory, so
 // phones with less of it get fewer. If a copy fails to start (out of memory), the others carry on.
-var SEP_CHUNK=1024*280, SEP_OVL=1024*40;   // each copy takes about 200 MB (measured): 3 only on phones with 8 GB
+// measured, 4-minute song: about 0.5 GB at the peak with one copy, 0.75 with two, 1 with three; so 3 copies only
+// on phones with 8 GB or more, 2 from 4 GB, 1 below (and there the two analyses run one after the other too)
+var SEP_CHUNK=1024*280, SEP_OVL=1024*40;
 function sepPoolSize(){
   var hc=navigator.hardwareConcurrency||2, dm=navigator.deviceMemory, k=Math.max(1, Math.min(3, hc-1));
   if(dm===undefined) k=Math.min(k,2); else if(dm<4) k=1; else if(dm<8) k=Math.min(k,2);

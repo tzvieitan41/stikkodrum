@@ -124,7 +124,8 @@ async function loadCached(url) {
   // inside the Android app the model is already on the phone (served from https://localhost): no copy needed
   if (self.location.hostname === 'localhost' && self.location.protocol === 'https:') return loadDirect(url);
   let cache = null;
-  try { cache = await caches.open('drum-models-v1'); } catch (e) { cache = null; }   // some browsers have no cache storage
+  try { cache = await caches.open('drum-models-v2'); } catch (e) { cache = null; }   // some browsers have no cache storage
+  try { caches.delete('drum-models-v1'); } catch (e) { /* the 36 MB model of earlier versions: no longer used */ }
   if (!cache) return loadDirect(url);
   const abs = new URL(url, self.location.href).href;
   let res = await cache.match(abs);
@@ -143,7 +144,9 @@ async function getSession(onProgress) {
   self.ort.env.wasm.wasmPaths = new URL('./vendor/', self.location.href).href;
   self.ort.env.wasm.numThreads = 1;
   self.ort.env.wasm.simd = true;
-  const model = await loadCached('./models/umxhq-drums.onnx');
+  // the model in 8 bits (tools/sep/quantize.py, q8-all-pc): 9 MB instead of 36, about half the memory per copy,
+  // same accuracy on the song benchmark (branch sep-q8)
+  const model = await loadCached('./models/umxhq-drums-q8.onnx');
   onProgress(0.12);
   session = await self.ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
   onProgress(0.18);

@@ -1,6 +1,6 @@
 // Offline cache for the drum app. Network first (so updates arrive), cache as fallback.
-// The 35 MB separation model is cached by separator-worker.js itself (cache "drum-models-v1"), not here.
-const CACHE = 'drummer-v38';
+// The 9 MB separation model is cached by separator-worker.js itself (cache "drum-models-v2"), not here.
+const CACHE = 'drummer-v39';
 const ASSETS = ['./', './index.html', './report.js', './i18n.js', './app.js', './kit3d.js', './kit.jpg', './separator-worker.js',
   './vendor/ort.wasm.min.js', './manifest.webmanifest',
   './sounds/kick.wav', './sounds/snare.wav', './sounds/snare-kit.wav', './demo/demo.mp3', './demo/demo.json', './sounds/hh.wav', './sounds/hho.wav', './sounds/hhp.wav', './sounds/t1.wav', './sounds/t2.wav', './sounds/ft.wav',
@@ -10,7 +10,7 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== CACHE && k !== 'drum-models-v1').map(k => caches.delete(k))
+    keys.filter(k => k !== CACHE && k !== 'drum-models-v2').map(k => caches.delete(k))
   )).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {

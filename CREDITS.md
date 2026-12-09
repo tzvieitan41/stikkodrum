@@ -5,8 +5,8 @@ This app ships third-party components so drum separation can run entirely in the
 ## Open-Unmix UMX-HQ drums
 
 - What: the drums network from Open-Unmix UMX-HQ, weights published by Inria / SigSep (Fabian-Robert Stöter, Antoine Liutkus and co-authors), trained on MUSDB18-HQ.
-- File in this repo: `models/umxhq-drums.onnx` (35,623,507 bytes).
-- SHA-256: `471628e1e48138a634f962a89f622929980cf5485ed0a4e6e648e9dfcd1145d9`
+- Files in this repo: `models/umxhq-drums.onnx` (35,623,507 bytes, the original) and `models/umxhq-drums-q8.onnx` (9,126,376 bytes, SHA-256 `bafb9d8b88fd94490ea26d641013743a8dc5995c991f47bb950909ccbcd61dcb`), the one the app uses: the same network with its LSTM and matrix weights stored as 8-bit integers (onnxruntime dynamic quantization, one scale per output channel; `tools/sep/quantize.py`). Same accuracy on the song benchmark; a quarter of the size.
+- SHA-256 of the original: `471628e1e48138a634f962a89f622929980cf5485ed0a4e6e648e9dfcd1145d9`
 - Source weights: [Zenodo 3370489](https://doi.org/10.5281/zenodo.3370489), file `drums-9619578f.pth`.
 - ONNX export used here: [MixDirective/open-unmix-umxhq-drums-onnx](https://huggingface.co/MixDirective/open-unmix-umxhq-drums-onnx) (weights unchanged, STFT left outside the graph).
 - Licence: **MIT**. Copyright (c) 2019 Inria. See `models/UMX-LICENSE`.
