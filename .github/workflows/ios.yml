@@ -11,12 +11,12 @@ on:
     paths-ignore: ['test/**', 'tools/**', '**.md']
   workflow_dispatch:
     inputs:
-      runner: { description: 'Mac to use (macos-latest = Apple silicon; macos-15-intel when those are busy)', default: 'macos-latest' }
+      runner: { description: 'Mac to use (macos-15-intel by default: Apple-silicon macos-latest jobs kept waiting and were dropped in Dec 2026)', default: 'macos-15-intel' }
 permissions:
   contents: write
 jobs:
   simulator:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -45,7 +45,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
   testflight:
     needs: simulator
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
