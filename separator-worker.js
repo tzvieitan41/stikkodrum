@@ -15,46 +15,42 @@ function hannPeriodic(n) {
 }
 const WINDOW = hannPeriodic(NFFT);
 
-function fftRadix2(re, im, inverse) {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      const tr = re[i]; re[i] = re[j]; re[j] = tr;
-      const ti = im[i]; im[i] = im[j]; im[j] = ti;
-    }
+// FFT with fixed tables (bit reversal, twiddles) on 64-bit work buffers. Both channels go through one complex
+// FFT: left as the real part, right as the imaginary part, then split by symmetry. Half the work of one FFT
+// per channel, and it runs on the phone for every 23 ms of the song, so this is most of the separation time
+// that is not the model itself.
+const BITREV = (() => {
+  const r = new Uint16Array(NFFT);
+  for (let i = 1, j = 0; i < NFFT; i++) { let bit = NFFT >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; r[i] = j; }
+  return r;
+})();
+const COS = new Float64Array(NFFT / 2);
+const SIN = new Float64Array(NFFT / 2);
+for (let i = 0; i < NFFT / 2; i++) { COS[i] = Math.cos((2 * Math.PI * i) / NFFT); SIN[i] = Math.sin((2 * Math.PI * i) / NFFT); }
+
+// in place; forward uses e^{-i}, inverse e^{+i} and is not divided by NFFT
+function fft(re, im, inverse) {
+  const n = NFFT;
+  for (let i = 1; i < n; i++) {
+    const j = BITREV[i];
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
   }
-  const sign = inverse ? 1 : -1;
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = sign * 2 * Math.PI / len;
-    const wr = Math.cos(ang);
-    const wi = Math.sin(ang);
-    for (let i0 = 0; i0 < n; i0 += len) {
-      let wRe = 1, wIm = 0;
-      const half = len >> 1;
-      for (let j0 = 0; j0 < half; j0++) {
-        const uRe = re[i0 + j0], uIm = im[i0 + j0];
-        const pRe = re[i0 + j0 + half], pIm = im[i0 + j0 + half];
-        const vRe = pRe * wRe - pIm * wIm;
-        const vIm = pRe * wIm + pIm * wRe;
-        re[i0 + j0] = uRe + vRe;
-        im[i0 + j0] = uIm + vIm;
-        re[i0 + j0 + half] = uRe - vRe;
-        im[i0 + j0 + half] = uIm - vIm;
-        const nw = wRe * wr - wIm * wi;
-        wIm = wRe * wi + wIm * wr;
-        wRe = nw;
+  const sg = inverse ? 1 : -1;
+  for (let size = 2; size <= n; size <<= 1) {
+    const half = size >> 1, step = n / size;
+    for (let i0 = 0; i0 < n; i0 += size) {
+      for (let j = 0, k = 0; j < half; j++, k += step) {
+        const wr = COS[k], wi = sg * SIN[k];
+        const a = i0 + j, b = a + half;
+        const br = re[b], bi = im[b];
+        const vr = br * wr - bi * wi, vi = br * wi + bi * wr;
+        re[b] = re[a] - vr; im[b] = im[a] - vi; re[a] += vr; im[a] += vi;
       }
     }
   }
-  if (inverse) {
-    for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
-  }
 }
 
-function stftChannel(samples) {
+function reflectPad(samples) {
   const pad = NFFT / 2;
   const padded = new Float32Array(samples.length + NFFT);
   for (let i = 0; i < pad; i++) {
@@ -62,46 +58,61 @@ function stftChannel(samples) {
     padded[pad + samples.length + i] = samples[Math.max(0, samples.length - 2 - i)] || 0;
   }
   padded.set(samples, pad);
-  const frames = 1 + Math.floor((padded.length - NFFT) / HOP);
-  const re = new Float32Array(frames * BINS);
-  const im = new Float32Array(frames * BINS);
-  const fre = new Float32Array(NFFT);
-  const fim = new Float32Array(NFFT);
-  for (let f = 0; f < frames; f++) {
-    const off = f * HOP;
-    for (let n = 0; n < NFFT; n++) { fre[n] = padded[off + n] * WINDOW[n]; fim[n] = 0; }
-    fftRadix2(fre, fim, false);
-    const base = f * BINS;
-    for (let b = 0; b < BINS; b++) { re[base + b] = fre[b]; im[base + b] = fim[b]; }
-  }
-  return { re, im, frames };
+  return padded;
 }
 
-function istftChannel(reSpec, imSpec, frames, outLen) {
-  const out = new Float32Array(outLen + NFFT);
-  const norm = new Float32Array(outLen + NFFT);
-  const fre = new Float32Array(NFFT);
-  const fim = new Float32Array(NFFT);
+// spectra of both channels: re/im per channel, frame-major (frame * BINS + bin)
+function stftStereo(l, r) {
+  const pl = reflectPad(l), pr = reflectPad(r);
+  const frames = 1 + Math.floor((pl.length - NFFT) / HOP);
+  const reL = new Float32Array(frames * BINS), imL = new Float32Array(frames * BINS);
+  const reR = new Float32Array(frames * BINS), imR = new Float32Array(frames * BINS);
+  const zr = new Float64Array(NFFT), zi = new Float64Array(NFFT);
   for (let f = 0; f < frames; f++) {
-    fre.fill(0); fim.fill(0);
+    const off = f * HOP;
+    for (let n = 0; n < NFFT; n++) { const w = WINDOW[n]; zr[n] = pl[off + n] * w; zi[n] = pr[off + n] * w; }
+    fft(zr, zi, false);
     const base = f * BINS;
-    for (let b = 0; b < BINS; b++) { fre[b] = reSpec[base + b]; fim[b] = imSpec[base + b]; }
-    for (let b = 1; b < BINS - 1; b++) { fre[NFFT - b] = fre[b]; fim[NFFT - b] = -fim[b]; }
-    fftRadix2(fre, fim, true);
-    const pos0 = f * HOP;
-    for (let n = 0; n < NFFT; n++) {
-      const idx = pos0 + n;
-      out[idx] += fre[n] * WINDOW[n];
-      norm[idx] += WINDOW[n] * WINDOW[n];
+    for (let k = 0; k < BINS; k++) {
+      const nk = (NFFT - k) & (NFFT - 1);
+      const ar = zr[k], ai = zi[k], br = zr[nk], bi = -zi[nk];
+      reL[base + k] = 0.5 * (ar + br); imL[base + k] = 0.5 * (ai + bi);
+      reR[base + k] = 0.5 * (ai - bi); imR[base + k] = -0.5 * (ar - br);
     }
   }
-  const y = new Float32Array(outLen);
-  const pad = NFFT / 2;
-  for (let i = 0; i < outLen; i++) {
-    const nrm = norm[i + pad];
-    y[i] = nrm > 1e-8 ? out[i + pad] / nrm : 0;
+  return { reL, imL, reR, imR, frames };
+}
+
+// mask both spectra with the model's drum magnitudes (gain = drums / mixture, 0..4) and turn them back into
+// sound: both channels through one inverse FFT (left real, right imaginary), overlap-added
+function maskAndInvert(st, mag, drum, n) {
+  const { reL, imL, reR, imR, frames } = st;
+  const plane = BINS * frames;
+  const outL = new Float64Array(n + NFFT), outR = new Float64Array(n + NFFT), norm = new Float64Array(n + NFFT);
+  const zr = new Float64Array(NFFT), zi = new Float64Array(NFFT);
+  const gain = (d, m) => { let s = d / (m + 1e-8); if (s < 0) s = 0; if (s > 4) s = 4; return s; };
+  for (let f = 0; f < frames; f++) {
+    const base = f * BINS;
+    for (let k = 0; k < BINS; k++) {
+      const i0 = k * frames + f;
+      const sL = gain(drum[i0], mag[i0]), sR = gain(drum[plane + i0], mag[plane + i0]);
+      const lr = reL[base + k] * sL, li = imL[base + k] * sL, rr = reR[base + k] * sR, ri = imR[base + k] * sR;
+      zr[k] = lr - ri; zi[k] = li + rr;
+      if (k > 0 && k < BINS - 1) { zr[NFFT - k] = lr + ri; zi[NFFT - k] = rr - li; }
+    }
+    fft(zr, zi, true);
+    const pos0 = f * HOP;
+    for (let i = 0; i < NFFT; i++) {
+      const w = WINDOW[i];
+      outL[pos0 + i] += zr[i] * w; outR[pos0 + i] += zi[i] * w; norm[pos0 + i] += w * w;
+    }
   }
-  return y;
+  const yL = new Float32Array(n), yR = new Float32Array(n), pad = NFFT / 2;
+  for (let i = 0; i < n; i++) {
+    const nrm = norm[i + pad] * NFFT;
+    if (nrm > 1e-8 * NFFT) { yL[i] = outL[i + pad] / nrm; yR[i] = outR[i + pad] / nrm; }
+  }
+  return { yL, yR };
 }
 
 async function loadDirect(url) {
@@ -139,88 +150,75 @@ async function getSession(onProgress) {
   return session;
 }
 
-function applyMask(re, im, frames, drumMag) {
-  const outRe = new Float32Array(re.length);
-  const outIm = new Float32Array(im.length);
-  for (let i = 0; i < re.length; i++) {
-    const m = Math.hypot(re[i], im[i]) + 1e-8;
-    let s = drumMag[i] / m;
-    if (s < 0) s = 0;
-    if (s > 4) s = 4;
-    outRe[i] = re[i] * s;
-    outIm[i] = im[i] * s;
+const CHUNK = HOP * 280;
+const OVERLAP = HOP * 40;
+
+// one piece of the song (about 6.5 s): magnitude in, the model's drum estimate out, the mixture's phase back
+async function separateChunk(sess, l, r) {
+  const n = l.length;
+  const st = stftStereo(l, r);
+  const frames = st.frames;
+  // model input: magnitudes, [channel][bin][frame]
+  const mag = new Float32Array(2 * BINS * frames);
+  const chans = [[st.reL, st.imL], [st.reR, st.imR]];
+  for (let ch = 0; ch < 2; ch++) {
+    const re = chans[ch][0], im = chans[ch][1], base = ch * BINS * frames;
+    for (let f = 0; f < frames; f++) {
+      const fb = f * BINS;
+      for (let bin = 0; bin < BINS; bin++) { const x = re[fb + bin], y = im[fb + bin]; mag[base + bin * frames + f] = Math.sqrt(x * x + y * y); }
+    }
   }
-  return { re: outRe, im: outIm };
+  const inputName = sess.inputNames[0];
+  const output = await sess.run({ [inputName]: new self.ort.Tensor('float32', mag, [1, 2, BINS, frames]) });
+  return maskAndInvert(st, mag, output[sess.outputNames[0]].data, n);
 }
 
 self.onmessage = async (event) => {
   const data = event.data || {};
   const id = data.id;
   const post = (progress) => self.postMessage({ type: 'progress', id, progress });
+  // the app runs a few of these workers side by side and hands each one piece of the song at a time
+  if (data.type === 'chunk') {
+    try {
+      const sess = await getSession(post);
+      const { yL, yR } = await separateChunk(sess, data.l, data.r);
+      self.postMessage({ type: 'chunk', idx: data.idx, yL, yR }, [yL.buffer, yR.buffer]);
+    } catch (err) {
+      self.postMessage({ type: 'error', idx: data.idx, message: String(err && err.message ? err.message : err) });
+    }
+    return;
+  }
+  // the whole song in one go (older app versions)
   try {
     const sess = await getSession(post);
     const leftIn = data.left;
     const rightIn = data.right || data.left;
     const length = leftIn.length;
-    const chunkSamples = HOP * 280;
-    const overlap = HOP * 40;
     const outL = new Float32Array(length);
     const outR = new Float32Array(length);
     const weight = new Float32Array(length);
     let start = 0;
     let done = 0;
-    const total = Math.max(1, Math.ceil(length / Math.max(1, chunkSamples - overlap)));
+    const total = Math.max(1, Math.ceil(length / Math.max(1, CHUNK - OVERLAP)));
     while (start < length) {
       const a = start;
-      const b = Math.min(length, start + chunkSamples);
+      const b = Math.min(length, start + CHUNK);
       const n = b - a;
-      const l = leftIn.subarray(a, b);
-      const r = rightIn.subarray(a, b);
-      const stL = stftChannel(l);
-      const stR = stftChannel(r);
-      const frames = stL.frames;
-      const mag = new Float32Array(2 * BINS * frames);
-      for (let ch = 0; ch < 2; ch++) {
-        const srcRe = ch === 0 ? stL.re : stR.re;
-        const srcIm = ch === 0 ? stL.im : stR.im;
-        const base = ch * BINS * frames;
-        for (let bin = 0; bin < BINS; bin++) {
-          for (let f = 0; f < frames; f++) {
-            const s = f * BINS + bin;
-            mag[base + bin * frames + f] = Math.hypot(srcRe[s], srcIm[s]);
-          }
-        }
-      }
-      const inputName = sess.inputNames[0];
-      const output = await sess.run({ [inputName]: new self.ort.Tensor('float32', mag, [1, 2, BINS, frames]) });
-      const drum = output[sess.outputNames[0]].data;
-      function channelMag(ch) {
-        const src = new Float32Array(frames * BINS);
-        const base = ch * BINS * frames;
-        for (let bin = 0; bin < BINS; bin++) {
-          for (let f = 0; f < frames; f++) src[f * BINS + bin] = drum[base + bin * frames + f];
-        }
-        return src;
-      }
-      const maskedL = applyMask(stL.re, stL.im, frames, channelMag(0));
-      const maskedR = applyMask(stR.re, stR.im, frames, channelMag(1));
-      const yL = istftChannel(maskedL.re, maskedL.im, frames, n);
-      const yR = istftChannel(maskedR.re, maskedR.im, frames, n);
-      // neighbouring chunks share `overlap` samples: cross-fade them (the old code dropped the shared part of
-      // the new chunk and faded in after it, leaving a one-sample gap and a hard edge every 6.5 s)
+      const { yL, yR } = await separateChunk(sess, leftIn.subarray(a, b), rightIn.subarray(a, b));
+      // neighbouring chunks share OVERLAP samples: cross-fade them
       for (let i = 0; i < n; i++) {
         const dest = a + i;
         if (dest >= length) break;
         let fade = 1;
-        if (start !== 0 && i < overlap) fade = (i + 0.5) / overlap;
-        if (b < length && i >= n - overlap) fade = Math.min(fade, (n - i - 0.5) / overlap);
+        if (start !== 0 && i < OVERLAP) fade = (i + 0.5) / OVERLAP;
+        if (b < length && i >= n - OVERLAP) fade = Math.min(fade, (n - i - 0.5) / OVERLAP);
         outL[dest] += yL[i] * fade;
         outR[dest] += yR[i] * fade;
         weight[dest] += fade;
       }
       done += 1;
       post(0.18 + 0.8 * (done / total));
-      start = b - overlap;
+      start = b - OVERLAP;
       if (b >= length) break;
     }
     for (let i = 0; i < length; i++) {

@@ -128,8 +128,7 @@ function overlay(show, text, p){
 // stop opening the current song: workers stop, nothing that was still on its way is used
 $('ovCancel').addEventListener('click', function(){
   S.fileToken++; S.loading=false;
-  if(S.sepWorker){ try{ S.sepWorker.terminate(); }catch(e){} S.sepWorker=null; }
-  if(S.worker){ try{ S.worker.terminate(); }catch(e){} S.worker=null; }
+  stopSeparation(); stopAnalysis();
   overlay(false); S.mode=null; S.buffer=null; S.hits=[]; S.songId=null; clearTimeline(); enableControls(false);
   $('fname').textContent=t('noFile'); setMsg(t('canceled')); renderSongs();
 });
@@ -144,6 +143,12 @@ function decode(ab){
     try{ var p = S.ctx.decodeAudioData(ab, res, rej); if(p && p.then) p.then(res,rej); }catch(err){ rej(err); }
   });
 }
+var BIG_FILE=300*1024*1024, MAX_SONG_SEC=600, LONG_SONG_SEC=360;
+function trimBuffer(buf, sec){
+  var n=Math.floor(sec*buf.sampleRate), b=S.ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+  for(var c=0;c<buf.numberOfChannels;c++) b.getChannelData(c).set(buf.getChannelData(c).subarray(0,n));
+  return b;
+}
 function loadFile(file, fromList){
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
@@ -152,6 +157,9 @@ function loadFile(file, fromList){
   ensureCtx();
   $('fname').textContent = file.name;
   overlay(true,t('loading'),0.02);
+  // a very large file (a long video) would not fit in the phone's memory once read whole: play it as it
+  // streams, and find the hits live
+  if(file.size > BIG_FILE){ startLive(file, 'bigFile'); return; }
   file.arrayBuffer().then(function(ab){
     if(token!==S.fileToken) return;
     overlay(true,t('decoding'),0.04);
@@ -159,8 +167,20 @@ function loadFile(file, fromList){
   }).then(function(buf){
     if(token!==S.fileToken) return;
     if(!buf || buf.duration<0.5){ startLive(file); return; }
+    // past 10 minutes the drum track and the analysis need more memory than many phones have: keep the first 10
+    var trimmed = buf.duration > MAX_SONG_SEC;
+    if(trimmed) buf = trimBuffer(buf, MAX_SONG_SEC);
     S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf); S.songName=file.name;
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
+    if(trimmed) setMsg(t('trimmed'));
+    // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
+    // (a long song waits, so its memory does not add to the separation's)
+    var long = buf.duration > LONG_SONG_SEC; S.sepMax = long ? 2 : 0;
+    var lowMem = navigator.deviceMemory!==undefined && navigator.deviceMemory<4;
+    var anaP = file.demo ? Promise.resolve(null) : anaGet(S.songKey);
+    var mixP = anaP.then(function(a){ if(a || file.demo || long || lowMem || token!==S.fileToken) return null;
+      return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, null); }); });
+    mixP.catch(function(){});
     // 1) separate the drums from the rest of the song (AI model, runs on the phone)
     return separateDrums(buf, token).then(function(stem){
       if(token!==S.fileToken) return;
@@ -170,14 +190,14 @@ function loadFile(file, fromList){
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
       overlay(true,t('analyzing'),0.05);
-      if(!stem) return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false); });
+      if(!stem) return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false); }); });
       // two passes: the drum track (kick, snare, hi-hat stay clean of bass and guitar)
-      // and the full song (toms and cymbals, which the separation model partly removes)
-      return anaGet(S.songKey).then(function(a){
+      // and the full song (toms and cymbals, which the separation model partly removes; already under way)
+      return anaP.then(function(a){
         if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; return {hits:a.hits, bpm:a.bpm, beats:a.beats}; }
-        return toMono(stem).then(function(m){ return runWorker(m.data, m.sr, token, true, 0, 0.5); }).then(function(rs){
+        return toMono(stem).then(function(m){ return runWorker(m.data, m.sr, token, true, 0, (long||lowMem)?0.5:1); }).then(function(rs){
         if(token!==S.fileToken) return null;
-        return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, 0.5, 0.5); }).then(function(rm){
+        return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, (long||lowMem)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[];
           var out = rm && {hits:timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
           if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents});
@@ -197,17 +217,18 @@ function loadFile(file, fromList){
 
 // ---------------- drum separation (Open-Unmix UMX-HQ drums, MIT, via onnxruntime-web) ----------------
 var SEP_SR=44100;
-function to44k(buf){
-  // stereo at 44.1 kHz, the rate the separation model was trained on
+function to44k(buf, views){
+  // stereo at 44.1 kHz, the rate the separation model was trained on. views: read-only use, so the song's own
+  // samples are handed over as they are instead of copied (a 4-minute song is 85 MB a copy)
   if(buf.sampleRate===SEP_SR){
-    var l=new Float32Array(buf.getChannelData(0)), r=buf.numberOfChannels>1?new Float32Array(buf.getChannelData(1)):l.slice();
-    return Promise.resolve({left:l,right:r});
+    var l0=buf.getChannelData(0), r0=buf.numberOfChannels>1?buf.getChannelData(1):l0;
+    return Promise.resolve(views ? {left:l0, right:r0} : {left:new Float32Array(l0), right:new Float32Array(r0)});
   }
   var OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   var oac=new OAC(2, Math.ceil(buf.duration*SEP_SR), SEP_SR), s=oac.createBufferSource();
   s.buffer=buf; s.connect(oac.destination); s.start(0);
   return new Promise(function(res,rej){
-    var done=function(rb){ res({left:new Float32Array(rb.getChannelData(0)), right:new Float32Array(rb.getChannelData(1))}); };
+    var done=function(rb){ var l=rb.getChannelData(0), r=rb.getChannelData(1); res(views ? {left:l, right:r} : {left:new Float32Array(l), right:new Float32Array(r)}); };
     oac.oncomplete=function(e){ done(e.renderedBuffer); };
     try{ var p=oac.startRendering(); if(p&&p.then) p.then(done,rej); }catch(e){ rej(e); }
   });
@@ -309,22 +330,74 @@ function separateDrums(buf, token){
   overlay(true,t('separating'),0.05);
   return dbP.then(function(db){ return stemGet(db,key).then(function(c){ return {db:db,cached:c}; }); }).then(function(o){
     if(o.cached) return makeBuffer(o.cached.left,o.cached.right,o.cached.sampleRate||SEP_SR);
-    return to44k(buf).then(function(mix){
+    return to44k(buf, true).then(function(mix){
       if(token!==S.fileToken) return null;
-      return new Promise(function(res){
-        var w; try{ w=new Worker('separator-worker.js'); }catch(e){ S.sepWhy='worker: '+e.message; return res(null); }
-        S.sepWorker=w;
-        w.onmessage=function(e){ var m=e.data;
-          if(token!==S.fileToken){ w.terminate(); return res(null); }
-          if(m.type==='progress') overlay(true, m.progress<0.18?t('loadingModel'):t('separating'), 0.05+0.75*m.progress);
-          else if(m.type==='done'){ w.terminate(); S.sepWorker=null; stemPut(o.db,key,{left:m.left,right:m.right,sampleRate:m.sampleRate}); res(makeBuffer(m.left,m.right,m.sampleRate)); }
-          else if(m.type==='error'){ w.terminate(); S.sepWorker=null; console.warn('separation failed',m.message); S.sepWhy='model: '+m.message; res(null); }
-        };
-        w.onerror=function(e){ try{w.terminate();}catch(_){} console.warn('separator worker error',e.message); S.sepWhy='worker error: '+e.message; res(null); };
-        w.postMessage({id:token,left:mix.left,right:mix.right},[mix.left.buffer,mix.right.buffer]);
+      return separatePool(mix, token).then(function(stem){
+        if(stem) stemPut(o.db,key,{left:stem.getChannelData(0),right:stem.getChannelData(1),sampleRate:SEP_SR});
+        return stem;
       });
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
+}
+// The model runs on one core, and phones have 6 to 8: run a few copies side by side, each on its own piece
+// of the song (about 6.5 s, neighbours overlap by 0.9 s and are cross-faded). Each copy needs memory, so
+// phones with less of it get fewer. If a copy fails to start (out of memory), the others carry on.
+var SEP_CHUNK=1024*280, SEP_OVL=1024*40;   // each copy takes about 200 MB (measured): 3 only on phones with 8 GB
+function sepPoolSize(){
+  var hc=navigator.hardwareConcurrency||2, dm=navigator.deviceMemory, k=Math.max(1, Math.min(3, hc-1));
+  if(dm===undefined) k=Math.min(k,2); else if(dm<4) k=1; else if(dm<8) k=Math.min(k,2);
+  if(S.sepMax) k=Math.min(k,S.sepMax);
+  return k;
+}
+function stopSeparation(){ (S.sepWorkers||[]).forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.sepWorkers=[]; }
+function separatePool(mix, token){
+  var L=mix.left, R=mix.right, length=L.length, starts=[];
+  for(var s0=0;;s0+=SEP_CHUNK-SEP_OVL){ starts.push(s0); if(s0+SEP_CHUNK>=length) break; }
+  // the fade-out of one piece and the fade-in of the next add up to exactly 1, so no weights to divide by
+  // the pieces are added straight into the drum track's own buffer (no copy at the end)
+  var total=starts.length, stem=S.ctx.createBuffer(2,length,SEP_SR), outL=stem.getChannelData(0), outR=stem.getChannelData(1);
+  var K=Math.min(sepPoolSize(), total), queue=starts.map(function(_,i){ return i; }), done=0, finished=false, loadP=0;
+  stopSeparation();
+  return new Promise(function(res){
+    function end(val, why){ if(finished) return; finished=true; stopSeparation(); if(why) S.sepWhy=why; res(val); }
+    function give(w){ if(!queue.length){ w.cur=-1; return; } var i=queue.shift(), a=starts[i], b=Math.min(length,a+SEP_CHUNK);
+      var l=L.slice(a,b), r=R.slice(a,b); w.cur=i; w.postMessage({type:'chunk', idx:i, l:l, r:r},[l.buffer,r.buffer]); }
+    function drop(w, why){
+      if(w.cur>=0) queue.unshift(w.cur); w.cur=-1; try{ w.terminate(); }catch(e){}
+      S.sepWorkers=S.sepWorkers.filter(function(x){ return x!==w; });
+      console.warn('separation worker stopped', why);
+      if(!S.sepWorkers.length) return end(null, why);
+      S.sepWorkers.forEach(function(x){ if(x.cur<0) give(x); });
+    }
+    function got(w, m){
+      var a=starts[m.idx], yL=m.yL, yR=m.yR, n=yL.length, b=a+n, i, f;
+      for(i=0;i<n;i++){ f=1; if(a!==0 && i<SEP_OVL) f=(i+0.5)/SEP_OVL; if(b<length && i>=n-SEP_OVL) f=Math.min(f,(n-i-0.5)/SEP_OVL);
+        outL[a+i]+=yL[i]*f; outR[a+i]+=yR[i]*f; }
+      done++; overlay(true, t('separating'), 0.05+0.75*(0.18+0.8*done/total));
+      if(done===total) return end(stem);
+      give(w);
+    }
+    // the first copy starts alone: the first time, it downloads the model and keeps it on the phone, and the
+    // others then load it from there (and their start-up memory does not all land at once)
+    var more=false;
+    function spawn(){
+      var w; try{ w=new Worker('separator-worker.js'); }catch(e){ if(!S.sepWorkers.length) end(null, 'worker: '+e.message); return; }
+      w.cur=-1; S.sepWorkers.push(w);
+      w.onmessage=function(e){ var m=e.data;
+        if(finished) return;
+        if(token!==S.fileToken) return end(null);
+        if(m.type==='progress'){
+          if(!done && m.progress>loadP){ loadP=m.progress; overlay(true, t('loadingModel'), 0.05+0.75*loadP); }
+          if(m.progress>=0.12 && !more){ more=true; for(var k=1;k<K;k++) spawn(); }
+        }
+        else if(m.type==='chunk') got(w, m);
+        else if(m.type==='error') drop(w, 'model: '+m.message);
+      };
+      w.onerror=function(e){ if(!finished) drop(w, 'worker error: '+(e&&e.message)); };
+      give(w);
+    }
+    S.sepWorkers=[]; spawn();
+  });
 }
 // kick / snare / hi-hat from the drum track; toms and cymbals from the full song.
 // Where the full song hears a tom, a snare or kick the drum track placed at that moment is the same tom.
@@ -379,23 +452,32 @@ var REMASK_SRC = function(){
   function fft(re,im,inv){ for(var i=0;i<N;i++){ var j=rev[i]; if(j>i){ var t=re[i]; re[i]=re[j]; re[j]=t; t=im[i]; im[i]=im[j]; im[j]=t; } }
     for(var size=2;size<=N;size<<=1){ var hs=size>>1, step=N/size; for(var s=0;s<N;s+=size){ for(var j2=s,k=0;j2<s+hs;j2++,k+=step){ var l=j2+hs, c=cs[k], si=inv?-sn[k]:sn[k];
       var tr=re[l]*c+im[l]*si, ti=im[l]*c-re[l]*si; re[l]=re[j2]-tr; im[l]=im[j2]-ti; re[j2]+=tr; im[j2]+=ti; } } } }
+  // both channels at once: the drums of both channels go through one FFT (left real, right imaginary), the rest
+  // of the song through another, and the masked drums come back through one inverse: 3 FFTs a frame, not 6
   onmessage=function(e){
-    var d=e.data, out=[], chs=d.drums.length;
-    for(var ch=0;ch<chs;ch++){
-      var x=d.drums[ch], m=d.mix[ch], n=x.length, y=new Float32Array(n), norm=new Float32Array(n);
-      var dr=new Float64Array(N), di=new Float64Array(N), rr=new Float64Array(N), ri=new Float64Array(N);
-      for(var p=-N+H;p<n;p+=H){
-        for(var i=0;i<N;i++){ var q=p+i, xv=(q>=0&&q<n)?x[q]:0, mv=(q>=0&&q<n&&q<m.length)?m[q]:0; dr[i]=xv*win[i]; di[i]=0; rr[i]=(mv-xv)*win[i]; ri[i]=0; }
-        fft(dr,di,false); fft(rr,ri,false);
-        for(i=0;i<N;i++){ var pd=dr[i]*dr[i]+di[i]*di[i], pr=rr[i]*rr[i]+ri[i]*ri[i], g=pd/(pd+pr+1e-12); dr[i]*=g; di[i]*=g; }
-        fft(dr,di,true);
-        for(i=0;i<N;i++){ q=p+i; if(q>=0&&q<n){ y[q]+=dr[i]/N*win[i]; norm[q]+=win[i]*win[i]; } }
-        if(((p/H)|0)%400===0) postMessage({type:'progress', p:(ch+(p+N)/n)/chs});
+    var d=e.data, xL=d.drums[0], xR=d.drums[1]||d.drums[0], mL=d.mix[0], mR=d.mix[1]||d.mix[0], n=xL.length;
+    var yL=new Float32Array(n), yR=new Float32Array(n), norm=new Float32Array(n);
+    var ar=new Float64Array(N), ai=new Float64Array(N), br=new Float64Array(N), bi=new Float64Array(N), zr=new Float64Array(N), zi=new Float64Array(N);
+    var total=Math.ceil((n+N-H)/H), cnt=0, q, i, k;
+    for(var p=-N+H;p<n;p+=H){
+      for(i=0;i<N;i++){ q=p+i; var w=win[i], ok=(q>=0&&q<n), dl=ok?xL[q]:0, dr=ok?xR[q]:0, ml=(ok&&q<mL.length)?mL[q]:0, mr=(ok&&q<mR.length)?mR[q]:0;
+        ar[i]=dl*w; ai[i]=dr*w; br[i]=(ml-dl)*w; bi[i]=(mr-dr)*w; }
+      fft(ar,ai,false); fft(br,bi,false);
+      for(k=0;k<=N/2;k++){ var nk=(N-k)&(N-1);
+        var a1=ar[k], a2=ai[k], a3=ar[nk], a4=-ai[nk], b1=br[k], b2=bi[k], b3=br[nk], b4=-bi[nk];
+        var DLr=0.5*(a1+a3), DLi=0.5*(a2+a4), DRr=0.5*(a2-a4), DRi=-0.5*(a1-a3);
+        var RLr=0.5*(b1+b3), RLi=0.5*(b2+b4), RRr=0.5*(b2-b4), RRi=-0.5*(b1-b3);
+        var pdl=DLr*DLr+DLi*DLi, gl=pdl/(pdl+RLr*RLr+RLi*RLi+1e-12), pdr=DRr*DRr+DRi*DRi, gr=pdr/(pdr+RRr*RRr+RRi*RRi+1e-12);
+        var lr=DLr*gl, li=DLi*gl, rr=DRr*gr, ri=DRi*gr;
+        zr[k]=lr-ri; zi[k]=li+rr;
+        if(k>0&&k<N/2){ zr[N-k]=lr+ri; zi[N-k]=rr-li; }
       }
-      for(i=0;i<n;i++) if(norm[i]>1e-6) y[i]/=norm[i];
-      out.push(y);
+      fft(zr,zi,true);
+      for(i=0;i<N;i++){ q=p+i; if(q>=0&&q<n){ var w2=win[i]; yL[q]+=zr[i]/N*w2; yR[q]+=zi[i]/N*w2; norm[q]+=w2*w2; } }
+      if((cnt++)%400===0) postMessage({type:'progress', p:cnt/total});
     }
-    postMessage({type:'done', out:out}, out.map(function(a){return a.buffer;}));
+    for(i=0;i<n;i++) if(norm[i]>1e-6){ yL[i]/=norm[i]; yR[i]/=norm[i]; }
+    postMessage({type:'done', out:[yL,yR]}, [yL.buffer,yR.buffer]);
   };
 };
 function remaskDrums(){
@@ -541,7 +623,7 @@ function cleanDrumBuffer(){
 // "no drums" track = song minus the separated drums, built only when first asked for
 function restBuffer(){
   if(S.rest) return Promise.resolve(S.rest);
-  return to44k(S.buffer).then(function(mix){
+  return to44k(S.buffer, true).then(function(mix){
     var st=S.stem, n=Math.min(st.length,mix.left.length), L=new Float32Array(n), R=new Float32Array(n), a=st.getChannelData(0), b=st.getChannelData(1);
     for(var i=0;i<n;i++){ L[i]=mix.left[i]-a[i]; R[i]=mix.right[i]-b[i]; }
     S.rest=makeBuffer(L,R,SEP_SR); return S.rest;
@@ -568,19 +650,23 @@ function toMono(buf){
   else for(var c=0;c<ch;c++){ var d=buf.getChannelData(c); for(var i=0;i<n;i++) m[i]+=d[i]/ch; }
   return Promise.resolve({data:m, sr:buf.sampleRate});
 }
+// the hit finder, in a background worker. Two can run at once (the full song starts while the drums are still
+// being separated); with p0 === null it runs quietly, without moving the progress bar.
+S.anaWorkers=[];
+function stopAnalysis(){ S.anaWorkers.forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.anaWorkers=[]; }
 function runWorker(samples, sr, token, isStem, p0, pw){
-  p0=p0||0; pw=pw||1;
+  var quiet=(p0===null); p0=p0||0; pw=pw||1;
   return new Promise(function(res,rej){
-    if(S.worker){ S.worker.terminate(); }
     var url = URL.createObjectURL(new Blob([$('dsp').textContent],{type:'text/javascript'}));
-    var w = new Worker(url); S.worker=w;
+    var w = new Worker(url); S.anaWorkers.push(w);
+    var gone=function(){ try{ w.terminate(); }catch(e){} URL.revokeObjectURL(url); S.anaWorkers=S.anaWorkers.filter(function(x){ return x!==w; }); };
     w.onmessage=function(e){
-      var m=e.data; if(token!==S.fileToken){ w.terminate(); return; }
-      if(m.type==='progress') overlay(true,t('analyzing'),0.05+0.95*(p0+pw*m.p));
-      else if(m.type==='done'){ w.terminate(); S.worker=null; URL.revokeObjectURL(url); res(m); }
-      else if(m.type==='error'){ w.terminate(); S.worker=null; rej(new Error(m.message)); }
+      var m=e.data; if(token!==S.fileToken){ gone(); return; }
+      if(m.type==='progress'){ if(!quiet) overlay(true,t('analyzing'),0.05+0.95*(p0+pw*m.p)); }
+      else if(m.type==='done'){ gone(); res(m); }
+      else if(m.type==='error'){ gone(); rej(new Error(m.message)); }
     };
-    w.onerror=function(e){ rej(new Error(e.message||'worker error')); };
+    w.onerror=function(e){ gone(); rej(new Error(e.message||'worker error')); };
     w.postMessage({samples:samples, sr:sr, stem:!!isStem}, [samples.buffer]);
   });
 }
@@ -694,7 +780,7 @@ function pause(){
 }
 function killSrc(){ if(S.src){ var s=S.src; S.src=null; try{s.onended=null; s.stop();}catch(e){} } }
 function stopAll(){
-  killSrc(); if(S.sepWorker){ try{S.sepWorker.terminate();}catch(e){} S.sepWorker=null; } if(S.media){ try{S.media.pause();}catch(e){} }
+  killSrc(); stopSeparation(); stopAnalysis(); if(S.media){ try{S.media.pause();}catch(e){} }
   S.playing=false; S.offset=0; if(S.mode==='live'&&S.media) S.media.currentTime=0;
   resetPointers(); setPlayIcon();
 }
@@ -798,7 +884,7 @@ function finishCal(){
 function endCal(){ CAL=null; $('cal').hidden=true; }
 
 // ---------------- live fallback (video whose audio can't be decoded) ----------------
-function startLive(file){
+function startLive(file, why){
   S.loading=false;
   var el=$('media'), c=ensureCtx();
   S.mode='live'; S.media=el; S.hits=[]; S.bpm=0; clearTimeline();
@@ -809,7 +895,7 @@ function startLive(file){
       S.fbuf=new Float32Array(S.analyser.frequencyBinCount); }
   }catch(e){}
   el.onloadedmetadata=function(){ S.duration=el.duration||0; overlay(false); enableControls(true); updateInfo();
-    setMsg(t('liveMode')); };
+    setMsg(t(why||'liveMode')); };
   el.onended=function(){ S.playing=false; setPlayIcon(); };
   el.onerror=function(){ overlay(false); setMsg(t('unsupported')); if(window.reportProblem) reportProblem('media element', (el.error&&el.error.code)||'', true, t('unsupported')); };
   S.live={prev:[0,0,0], mean:[0.05,0.05,0.05], last:[-9,-9,-9]};
@@ -1432,7 +1518,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.14.0';
+var APP_VERSION='0.15.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
