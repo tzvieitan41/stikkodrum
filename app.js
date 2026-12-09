@@ -1528,6 +1528,15 @@ function openAbout(){
 }
 $('aboutBtn').addEventListener('click', openAbout);
 $('setAbout').addEventListener('click', function(){ closeSettings(); openAbout(); });
+// feedback by e-mail, with what helps us reproduce a problem (version, device, screen); nothing else is sent
+var FEEDBACK_MAIL='stikkodrum@gmail.com';
+function feedbackMail(){
+  var lines=['', '', '', '— '+t('feedbackInfo')+' —', 'StikkoDrum '+APP_VERSION+(window.Capacitor?' (Android app)':' (web)'),
+    navigator.userAgent, 'screen '+screen.width+'x'+screen.height+' @'+(window.devicePixelRatio||1)+', cores '+(navigator.hardwareConcurrency||'?')+', memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?'),
+    (S.songName ? 'song '+fmt(S.duration||0)+', hits '+(S.hits||[]).length+', separation '+(S.sepOk?'ok':'no') : 'no song open')];
+  return 'mailto:'+FEEDBACK_MAIL+'?subject='+encodeURIComponent(t('feedbackSubj')+' ('+APP_VERSION+')')+'&body='+encodeURIComponent(t('feedbackBody')+lines.join('\n'));
+}
+$('setFeedback').addEventListener('click', function(){ var a=document.createElement('a'); a.href=feedbackMail(); a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove(); });
 $('aboutOk').addEventListener('click', function(){ $('about').hidden=true; });
 $('about').addEventListener('click', function(e){ if(e.target===this) this.hidden=true; });
 $('helpBtn').addEventListener('click', showIntro);

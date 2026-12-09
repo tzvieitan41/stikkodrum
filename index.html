@@ -199,6 +199,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .wrap.has-song .howto{display:none}
 .tips{margin-top:12px;text-align:start;font-size:14px} .tips summary{cursor:pointer;color:var(--accent2);font-weight:700;text-align:center;list-style-position:inside}
 .tips ol{margin-top:8px}
+.feedbackBtn{display:block;width:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);font:inherit;font-size:14px;font-weight:600;padding:10px 12px;cursor:pointer}
 .aboutLink{display:block;width:100%;margin-top:8px;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;padding:6px}
 .aboutCard{font-size:14px;line-height:1.5;color:#d7dae3}
 .aboutCard h3{margin:14px 0 4px;font-size:15px;color:var(--text)}
@@ -363,6 +364,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   <label class="mixRow" id="mixRow"><input type="checkbox" id="mixOthers"><span class="sw" aria-hidden="true"></span><span data-i18n="mixLabel">לנגן עם שיר מאפליקציה אחרת</span></label>
   <div class="mixHint" id="mixHint" hidden data-i18n="mixHint">הפעל שיר בספוטיפיי או באפליקציה אחרת, וחזור לכאן לתופף. מתג השקט: על צלצול.</div>
   <div id="info" class="setInfo"></div>
+  <button type="button" id="setFeedback" class="feedbackBtn"><span aria-hidden="true">✉</span> <span data-i18n="feedback">שלח משוב</span></button>
   <button type="button" id="setAbout" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>
 </div>
 
@@ -413,6 +415,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <h3 data-i18n="aboutPrivacyT"></h3>
     <ul><li data-i18n-html="aboutPriv1"></li><li data-i18n-html="aboutPriv2"></li><li data-i18n-html="aboutPriv3"></li></ul>
     <p><a id="privacyLink" href="https://tzvieitan41.github.io/stikkodrum/privacy.html" target="_blank" rel="noopener" data-i18n="aboutPolicy"></a></p>
+    <p class="small"><span data-i18n="aboutContact">יצירת קשר:</span> <a href="mailto:stikkodrum@gmail.com" dir="ltr">stikkodrum@gmail.com</a></p>
     <h3 data-i18n="aboutCreditsT"></h3>
     <ul class="credits">
       <li><b>Open-Unmix (UMX-HQ)</b> · Inria / SigSep · MIT</li>
