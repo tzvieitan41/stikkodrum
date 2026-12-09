@@ -1,0 +1,224 @@
+{
+ "current": {
+  "summary": {
+   "files": 60,
+   "overallF1": 0.724697398918362,
+   "macroF1": 0.5060027700599313,
+   "perDrum": [
+    {
+     "drum": "kick",
+     "truth": 2399,
+     "found": 2089,
+     "recall": 0.8186744476865361,
+     "precision": 0.9401627573001436,
+     "f1": 0.875222816399287,
+     "recall50": 0.8486869528970404,
+     "timingMs": {
+      "signedMedian": 1.8000000000002458,
+      "absMedian": 5.199999999999871
+     },
+     "missedAs": {
+      "nothing": 298,
+      "hh closed": 67,
+      "ride": 42,
+      "snare": 34,
+      "hh open": 1,
+      "tom high": 1,
+      "tom floor": 1,
+      "crash": 1
+     }
+    },
+    {
+     "drum": "snare",
+     "truth": 2965,
+     "found": 2389,
+     "recall": 0.7322091062394603,
+     "precision": 0.9087484303055672,
+     "f1": 0.8109824430332462,
+     "recall50": 0.7591905564924115,
+     "timingMs": {
+      "signedMedian": 1.200000000000756,
+      "absMedian": 3.2000000000000917
+     },
+     "missedAs": {
+      "nothing": 643,
+      "kick": 96,
+      "hh closed": 69,
+      "ride": 19,
+      "snare": 16,
+      "tom high": 6,
+      "crash": 3,
+      "hh open": 1,
+      "tom mid": 1
+     }
+    },
+    {
+     "drum": "hh closed",
+     "truth": 3240,
+     "found": 2696,
+     "recall": 0.612037037037037,
+     "precision": 0.7355341246290801,
+     "f1": 0.6681266846361186,
+     "recall50": 0.644753086419753,
+     "timingMs": {
+      "signedMedian": 1.1999999999972033,
+      "absMedian": 3.6000000000004917
+     },
+     "missedAs": {
+      "nothing": 716,
+      "snare": 349,
+      "kick": 258,
+      "ride": 63,
+      "hh open": 9,
+      "crash": 4,
+      "tom high": 2,
+      "tom mid": 2,
+      "tom floor": 2,
+      "hh closed": 1
+     }
+    },
+    {
+     "drum": "hh open",
+     "truth": 109,
+     "found": 68,
+     "recall": 0.41284403669724773,
+     "precision": 0.6617647058823529,
+     "f1": 0.5084745762711864,
+     "recall50": 0.42201834862385323,
+     "timingMs": {
+      "signedMedian": 1.0000000000012221,
+      "absMedian": 4.600000000000382
+     },
+     "missedAs": {
+      "kick": 24,
+      "snare": 16,
+      "ride": 15,
+      "nothing": 14,
+      "hh closed": 8,
+      "crash": 7
+     }
+    },
+    {
+     "drum": "tom high",
+     "truth": 47,
+     "found": 39,
+     "recall": 0.2978723404255319,
+     "precision": 0.358974358974359,
+     "f1": 0.32558139534883723,
+     "recall50": 0.2978723404255319,
+     "timingMs": {
+      "signedMedian": 1.100000000000101,
+      "absMedian": 1.300000000000523
+     },
+     "missedAs": {
+      "nothing": 24,
+      "snare": 6,
+      "hh closed": 2,
+      "tom floor": 1
+     }
+    },
+    {
+     "drum": "tom mid",
+     "truth": 34,
+     "found": 5,
+     "recall": 0,
+     "precision": 0,
+     "f1": 0,
+     "recall50": 0,
+     "timingMs": null,
+     "missedAs": {
+      "nothing": 17,
+      "tom floor": 7,
+      "tom high": 6,
+      "snare": 4,
+      "kick": 1,
+      "hh closed": 1
+     }
+    },
+    {
+     "drum": "tom floor",
+     "truth": 71,
+     "found": 44,
+     "recall": 0.30985915492957744,
+     "precision": 0.5,
+     "f1": 0.3826086956521739,
+     "recall50": 0.30985915492957744,
+     "timingMs": {
+      "signedMedian": 0.5000000000006111,
+      "absMedian": 1.8000000000002458
+     },
+     "missedAs": {
+      "kick": 17,
+      "nothing": 17,
+      "snare": 16,
+      "hh closed": 4,
+      "ride": 3,
+      "tom high": 2,
+      "tom mid": 2
+     }
+    },
+    {
+     "drum": "ride",
+     "truth": 2025,
+     "found": 1030,
+     "recall": 0.3940740740740741,
+     "precision": 0.7747572815533981,
+     "f1": 0.5224222585924714,
+     "recall50": 0.4074074074074074,
+     "timingMs": {
+      "signedMedian": 0.39999999999906777,
+      "absMedian": 3.0000000000001137
+     },
+     "missedAs": {
+      "nothing": 488,
+      "snare": 339,
+      "hh closed": 297,
+      "kick": 242,
+      "hh open": 5,
+      "crash": 5,
+      "tom floor": 2,
+      "tom high": 1,
+      "ride": 1
+     }
+    },
+    {
+     "drum": "crash",
+     "truth": 82,
+     "found": 83,
+     "recall": 0.4634146341463415,
+     "precision": 0.4578313253012048,
+     "f1": 0.46060606060606063,
+     "recall50": 0.5365853658536586,
+     "timingMs": {
+      "signedMedian": 1.1999999999972033,
+      "absMedian": 8.799999999997254
+     },
+     "missedAs": {
+      "kick": 28,
+      "ride": 15,
+      "nothing": 10,
+      "snare": 7,
+      "hh closed": 1,
+      "hh open": 1
+     }
+    }
+   ],
+   "onsets": {
+    "recall": 0.6985204947853505,
+    "precision": 0.9111040809870294,
+    "medianErrMs": 4.099999999999326,
+    "p90ErrMs": 15.200000000000102,
+    "meanSignedMs": 2.104444444444157
+   },
+   "snareGhost": {
+    "recallQuiet": 0.19919246298788695,
+    "recallLoud": 0.9104410441044104,
+    "quiet": 743,
+    "loud": 2222
+   }
+  },
+  "minutes": 23.8,
+  "sepFailed": 0,
+  "seconds": 152
+ }
+}
