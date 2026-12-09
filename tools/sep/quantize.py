@@ -1,10 +1,11 @@
 """8-bit versions of the drum separation model (Open-Unmix UMX-HQ drums, MIT), and how close they stay to it.
 
 Weights of the LSTM and matrix layers stored as 8-bit integers (dynamic quantization, onnxruntime): a quarter
-of the size, and less work on the phone. Writes OUT/q8-mm.onnx (matrix layers only), OUT/q8-all.onnx (also
-the LSTMs) and OUT/quant.md: sizes, how far each one's drum estimate is from the original on real song
+of the size, and less work on the phone. Writes OUT/q8-*.onnx (matrix layers only, LSTMs only, both, both with
+one scale per output channel) and OUT/quant.md: sizes, how far each one's drum estimate is from the original on real song
 material (dB, higher = closer), and speed on one CPU thread.
 usage: python3 tools/sep/quantize.py SONGS_DIR OUT
+       python3 tools/sep/quantize.py --long SONGS_DIR long4.wav   (8 songs in a row, for timing)
 """
 import os, sys, time, glob
 import numpy as np, onnxruntime as ort
@@ -37,10 +38,14 @@ def session(path):
 def main(songs, out):
     os.makedirs(out, exist_ok=True)
     variants = {'fp32': SRC}
-    for name, ops in (('q8-mm', ['MatMul']), ('q8-all', ['MatMul', 'LSTM'])):
+    for name, ops, pc in (('q8-mm', ['MatMul'], False), ('q8-lstm', ['LSTM'], False),
+                          ('q8-all', ['MatMul', 'LSTM'], False), ('q8-all-pc', ['MatMul', 'LSTM'], True)):
         p = os.path.join(out, name + '.onnx')
-        quantize_dynamic(SRC, p, weight_type=QuantType.QInt8, op_types_to_quantize=ops)
-        variants[name] = p
+        try:
+            quantize_dynamic(SRC, p, weight_type=QuantType.QInt8, op_types_to_quantize=ops, per_channel=pc)
+            variants[name] = p
+        except Exception as e:
+            print('could not make', name, e)
     files = sorted(glob.glob(os.path.join(songs, '*.wav')))[:6]
     inputs = [mags(f) for f in files]
     sess = {k: session(v) for k, v in variants.items()}
@@ -60,5 +65,15 @@ def main(songs, out):
     open(os.path.join(out, 'quant.md'), 'w').write('\n'.join(md) + '\n')
     print('\n'.join(md))
 
+
+
+def long_song(songs, out, n=8):
+    """n benchmark songs in a row, as one file (a 4-minute song for timing)"""
+    parts, sr0 = [], None
+    for f in sorted(glob.glob(os.path.join(songs, '*.wav')))[:n]:
+        sr, x = wavfile.read(f); sr0 = sr0 or sr; parts.append(x)
+    wavfile.write(out, sr0, np.concatenate(parts))
+
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    if sys.argv[1] == '--long': long_song(sys.argv[2], sys.argv[3])
+    else: main(sys.argv[1], sys.argv[2])

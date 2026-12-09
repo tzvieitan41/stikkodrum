@@ -28,14 +28,13 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - name: A 4-minute song (8 benchmark songs in a row)
-        run: |
-          ls songs/*.wav | head -8 | sed "s/.*/file '&'/; s#'songs#'$PWD/songs#" > list.txt
-          ffmpeg -v error -f concat -safe 0 -i list.txt -c:a pcm_s16le long4.wav && ls -la long4.wav
+        run: python3 tools/sep/quantize.py --long songs long4.wav && ls -la long4.wav
       - name: Whole app with each model
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
           mkdir -p results
-          for v in fp32 q8-mm q8-all; do
+          for v in fp32 q8-mm q8-lstm q8-all q8-all-pc; do
+            [ -f q8/$v.onnx ] || continue
             cp q8/$v.onnx models/umxhq-drums.onnx
             node tools/bench/songs_eval.js songs results/songs-$v --models current || echo "songs $v failed"
             node test/profile.js long4.wav 1 2 > results/profile-$v-1copy.json 2>&1 || true
@@ -45,7 +44,7 @@ jobs:
           cp q8/fp32.onnx models/umxhq-drums.onnx
       - name: Add to branch sep-q8
         run: |
-          mkdir -p pub && cp results/* q8/quant.md q8/q8-mm.onnx q8/q8-all.onnx pub/
+          mkdir -p pub && cp results/* q8/quant.md q8/q8-*.onnx pub/
           printf '\nCommit: %s\n' "$(git rev-parse --short HEAD)" >> pub/quant.md
           cd pub && git init -q && git checkout -q -b sep-q8
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
