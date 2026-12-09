@@ -1428,9 +1428,11 @@ $('edShare').addEventListener('click', function(){
 });
 // ---------------- first-visit introduction ----------------
 function showIntro(){ $('intro').hidden=false; }
-$('introOk').addEventListener('click', function(){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} });
+function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} }
+$('introOk').addEventListener('click', closeIntro);
+$('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.13.0';
+var APP_VERSION='0.14.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

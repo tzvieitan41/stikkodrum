@@ -22,7 +22,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 body{padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-direction:column;align-items:center}
 .wrap{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:8px} .brand img{width:28px;height:28px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2px}
 #info{font-size:12.5px;color:var(--muted);white-space:nowrap}
 #stage{position:relative;background:#000;border:1px solid var(--line);border-radius:18px;overflow:hidden}
@@ -185,6 +186,19 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .introCard ol{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.45;color:#d7dae3}
 .introCard b{color:var(--accent2)}
 .introOk{width:100%;margin-top:14px;background:var(--accent);color:#1b1205}
+.introOk2{width:100%;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.introCard{text-align:center} .introCard ol{text-align:start}
+.introLogo{width:72px;height:72px;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.55);margin:2px auto 10px;display:block}
+.introSub{margin:0 0 14px;color:var(--muted);font-size:14.5px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 2px}
+.step{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:10px 4px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.step b{font-size:13.5px;color:var(--text)} .step span:last-child{font-size:12px;color:var(--muted);line-height:1.3}
+.stepIc{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(245,165,36,.14);color:var(--accent2)}
+.stepIc svg{width:19px;height:19px}
+.howto{margin-top:6px} .howto .step{background:transparent}
+.wrap.has-song .howto{display:none}
+.tips{margin-top:12px;text-align:start;font-size:14px} .tips summary{cursor:pointer;color:var(--accent2);font-weight:700;text-align:center;list-style-position:inside}
+.tips ol{margin-top:8px}
 .aboutLink{display:block;width:100%;margin-top:8px;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;padding:6px}
 .aboutCard{font-size:14px;line-height:1.5;color:#d7dae3}
 .aboutCard h3{margin:14px 0 4px;font-size:15px;color:var(--text)}
@@ -206,6 +220,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   .progress input[type=range]{height:26px}
   .file{grid-column:2;grid-row:1;min-height:44px;font-size:13px;padding:0 6px;gap:6px;line-height:1.15;text-align:center}
   .file svg{width:18px;height:18px;flex:0 0 auto}
+  .howto{display:none}
   .demoBtn{grid-column:2;grid-row:2;min-height:38px;font-size:12.5px;padding:0 6px}
   .transport{grid-column:2;grid-row:2;display:flex;justify-content:space-between;align-items:center;gap:4px}
   .round{width:44px;height:44px} .round svg{width:20px;height:20px}
@@ -263,7 +278,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 </head>
 <body>
 <div class="wrap">
-  <header><h1 data-i18n="appName">StikkoDrum</h1><div class="hdr"><button id="setBtn" class="help gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button><button id="langBtn" class="help lang" type="button" data-i18n="langBtn" data-i18n-aria="langBtnAria">EN</button><button id="helpBtn" class="help" type="button" data-i18n-aria="help" aria-label="איך משתמשים">?</button></div></header>
+  <header><div class="brand"><img src="icon-192.png" alt="" width="28" height="28"><h1 data-i18n="appName">StikkoDrum</h1></div><div class="hdr"><button id="setBtn" class="help gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button><button id="langBtn" class="help lang" type="button" data-i18n="langBtn" data-i18n-aria="langBtnAria">EN</button><button id="helpBtn" class="help" type="button" data-i18n-aria="help" aria-label="איך משתמשים">?</button></div></header>
 
   <div id="stage">
     <svg id="kit" viewBox="80 4 400 270" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-i18n-aria="kit" aria-label="מערכת תופים"></svg>
@@ -285,6 +300,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <input type="file" id="file" accept=".mp3,.m4a,.aac,.wav,.mp4,.mov,.m4v,audio/*,video/*">
   </label>
   <button type="button" id="demoBtn" class="demoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="demo">נסה שיר לדוגמה</span></button>
+  <div class="steps howto">
+      <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg></span><b data-i18n="step1T">בחר שיר</b><span data-i18n="step1D">מהטלפון, או שיר לדוגמה</span></div>
+      <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="11" rx="8" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 11v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 3l6 7M18 3l-6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><b data-i18n="step2T">התופים מזוהים</b><span data-i18n="step2D">כל מכה, בכל תוף</span></div>
+      <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span><b data-i18n="step3T">צפה ותנגן</b><span data-i18n="step3D">לאט, בלופ, או בעצמך</span></div>
+    </div>
   <div id="fname" data-i18n="noFile">לא נבחר קובץ</div>
   <div id="mySongs" hidden>
     <div class="msHead"><span data-i18n="mySongs">השירים שלי</span><span class="msNote" data-i18n="mySongsNote">נפתחים מיד, בלי לחכות שוב</span></div>
@@ -364,15 +384,24 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 
 <div id="intro" class="intro" hidden role="dialog" data-i18n-aria="help" aria-label="איך משתמשים">
   <div class="introCard">
+    <img class="introLogo" src="icon-192.png" alt="" width="72" height="72">
     <h2 data-i18n="introTitle">ברוך הבא ל-StikkoDrum</h2>
+    <p class="introSub" data-i18n="introSub">רואים את התופים של כל שיר, מכה אחרי מכה</p>
+    <div class="steps">
+      <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg></span><b data-i18n="step1T">בחר שיר</b><span data-i18n="step1D">מהטלפון, או שיר לדוגמה</span></div>
+      <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="11" rx="8" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 11v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 3l6 7M18 3l-6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><b data-i18n="step2T">התופים מזוהים</b><span data-i18n="step2D">כל מכה, בכל תוף</span></div>
+      <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span><b data-i18n="step3T">צפה ותנגן</b><span data-i18n="step3D">לאט, בלופ, או בעצמך</span></div>
+    </div>
+    <button type="button" id="introDemo" class="btn introOk"><span data-i18n="demo">נסה שיר לדוגמה</span></button>
+    <button type="button" id="introOk" class="btn introOk2" data-i18n="introOk">יאללה, מתחילים</button>
+    <details class="tips"><summary data-i18n="tipsT">טיפים</summary>
     <ol>
-      <li data-i18n-html="intro1"><b>בחר שיר או וידאו</b> מהטלפון. האפליקציה מפרידה את התופים ומזהה כל מכה. בפעם הראשונה שפותחים שיר זה לוקח קצת זמן.</li>
       <li data-i18n-html="intro2"><b>לחץ ▶</b> וצפה במערכת מנגנת יחד עם השיר. "רק תופים" ו"בלי תופים" משנים מה שומעים.</li>
       <li data-i18n-html="intro3"><b>הקש על התופים בתמונה</b> כדי לנגן בעצמך, גם יחד עם השיר. קצה ההיי-האט מנגן אותו פתוח, והרגל השמאלית סוגרת אותו.</li>
       <li data-i18n-html="intro4"><b>אוזניות בלוטות'?</b> לחץ "כיול בהקשות" כדי שהתמונה תתאים לצליל.</li>
-      <li data-i18n-html="intro5"><b>ראית מכה לא נכונה?</b> לחץ ✎, תקן, ושלח לנו את התיקונים. כך האפליקציה לומדת להיות מדויקת יותר.</li>
+      <li data-i18n-html="intro5"><b>ראית מכה לא נכונה?</b> לחץ "תיקון", תקן, ושלח לנו את התיקונים. כך האפליקציה לומדת להיות מדויקת יותר.</li>
     </ol>
-    <button type="button" id="introOk" class="btn introOk" data-i18n="introOk">יאללה, מתחילים</button>
+    </details>
     <button type="button" id="aboutBtn" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>
   </div>
 </div>

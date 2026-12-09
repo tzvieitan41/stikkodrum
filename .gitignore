@@ -7,3 +7,5 @@ node_modules/
 www/
 android/
 __pycache__/
+tools/brand/out/raw-*.png
+tools/brand/out/kit-*.png

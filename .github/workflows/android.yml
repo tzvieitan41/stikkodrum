@@ -32,7 +32,7 @@ jobs:
             printf '%s' "$KP" > "$RUNNER_TEMP/kp"
             openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in native/upload-key.jks.enc -out "$RUNNER_TEMP/upload.jks" -pass file:"$RUNNER_TEMP/kp"
             rm "$RUNNER_TEMP/kp"
-            { echo "DRUMSIGHT_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks"; echo "DRUMSIGHT_KEY_ALIAS=upload"; } >> "$GITHUB_ENV"
+            { echo "DRUMSIGHT_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks"; echo "DRUMSIGHT_KEY_ALIAS=upload"; echo "DRUMSIGHT_SIGNED=1"; } >> "$GITHUB_ENV"
           else echo "No DRUMSIGHT_KEY_PASS secret: the AAB stays unsigned"; fi
       - name: Build
         env:
@@ -57,6 +57,12 @@ jobs:
             gh release edit android-test --notes "$NOTE"
           else
             gh release create android-test out/StikkoDrum-test.apk --prerelease --title "StikkoDrum Android test build" --notes "$NOTE"
+          fi
+          # the signed bundle for Google Play at a fixed link too (release "play-upload"); upload it in Play Console
+          if [ -n "$DRUMSIGHT_SIGNED" ]; then
+            NOTE2="Signed app bundle for Google Play: build ${{ github.run_number }} (versionCode ${{ github.run_number }}) from $(git rev-parse --short HEAD). Upload StikkoDrum.aab in Play Console > Test and release."
+            if gh release view play-upload >/dev/null 2>&1; then gh release upload play-upload out/StikkoDrum.aab --clobber; gh release edit play-upload --notes "$NOTE2"
+            else gh release create play-upload out/StikkoDrum.aab --prerelease --title "StikkoDrum for Google Play" --notes "$NOTE2"; fi
           fi
   emulator:
     needs: build
