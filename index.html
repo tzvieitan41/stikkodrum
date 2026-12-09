@@ -53,8 +53,15 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #stage.angle{background:#0b0c10}
 #stage.angle #kit{display:none}
 #stage.angle #kit3{display:block;width:100%;height:auto;aspect-ratio:400/250;max-height:44vh;touch-action:none;cursor:pointer}
-#stage.angle #lane{display:block;width:100%;height:84px;border-top:1px solid rgba(255,255,255,.07)}
-#stage.angle #bigSnareBtn{bottom:92px}
+#stage{--laneH:84px}
+#stage.notes{--laneH:112px}
+#stage.angle #lane{display:block;width:100%;height:var(--laneH);border-top:1px solid rgba(255,255,255,.07)}
+#stage.angle #bigSnareBtn{bottom:calc(var(--laneH) + 8px)}
+#notesBtn{display:none;position:absolute;bottom:calc(var(--laneH) + 8px);inset-inline-end:8px;align-items:center;gap:5px;background:rgba(12,14,19,.72);color:#d7dae3;
+  border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;z-index:2}
+#notesBtn svg{width:14px;height:14px;flex:0 0 auto}
+#notesBtn[aria-pressed=true]{border-color:rgba(245,165,36,.6);color:var(--accent2)}
+#stage.angle #notesBtn{display:flex}
 #viewBtn{position:absolute;top:7px;inset-inline-end:8px;display:flex;align-items:center;gap:5px;background:rgba(12,14,19,.72);color:#d7dae3;
   border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;z-index:2}
 #viewBtn svg{width:15px;height:15px;flex:0 0 auto}
@@ -154,7 +161,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   .wrap{gap:7px} #kit{max-height:41vh} .btn{min-height:48px} .file{font-size:17px}
   .round{width:56px;height:56px} .round.big{width:66px;height:66px} .round.big svg{width:30px;height:30px}
   .sync{padding:6px 12px 4px} h1{font-size:17px} #fname{min-height:14px;font-size:12px}
-  #stage.angle #kit3{max-height:29vh} #stage.angle #lane{height:66px} #stage.angle #bigSnareBtn{bottom:74px}
+  #stage.angle #kit3{max-height:29vh} #stage{--laneH:66px} #stage.notes{--laneH:90px} #stage.angle.notes #kit3{max-height:25vh}
 }
 .hdr{display:flex;align-items:center;gap:8px}
 .help.lang{width:auto;padding:0 9px;font-size:12.5px}
@@ -243,9 +250,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   #drumName span{font-size:15px;padding:3px 12px}
   #stage.angle{display:flex;flex-direction:column}
   #stage.angle #kit3{flex:1 1 auto;min-height:0;height:auto;max-height:none;aspect-ratio:auto}
-  #stage.angle #lane{flex:none;height:62px}
-  #stage.angle #bigSnareBtn{bottom:70px}
-  #viewBtn{padding:3px 9px;font-size:12px}
+  #stage{--laneH:62px} #stage.notes{--laneH:84px} #stage.angle.notes #kit3{max-height:none}
+  #stage.angle #lane{flex:none}
+  #viewBtn,#notesBtn{padding:3px 9px;font-size:12px}
   .sheet{left:auto;right:0;top:0;bottom:0;margin:0;width:min(380px,55vw);max-width:none;border-radius:0 18px 18px 0;border-top:0;border-inline-end:1px solid var(--line);
     padding:max(8px,env(safe-area-inset-top)) 12px max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:auto}
   [dir="rtl"] .sheet{right:auto;left:0}
@@ -285,6 +292,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <svg id="kit" viewBox="80 4 400 270" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-i18n-aria="kit" aria-label="מערכת תופים"></svg>
     <canvas id="kit3" role="img" data-i18n-aria="kit" aria-label="מערכת תופים"></canvas>
     <canvas id="lane" role="img" data-i18n-aria="laneAria" aria-label="המכות הבאות"></canvas>
+    <button id="notesBtn" type="button" aria-pressed="false" data-i18n-aria="notesAria" aria-label="תווים במקום פס המכות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.2l11-2.2v12.5a3 3 0 1 1-2-2.83V7.4l-7 1.4z"/></svg><span data-i18n="notes">תווים</span></button>
     <div id="drumName"><span class="empty">—</span></div>
     <button id="viewBtn" type="button" data-i18n-aria="viewAria" aria-label="החלפת זווית הצפייה" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>בזווית</span></button>
     <button id="setBtn2" class="gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
@@ -864,6 +872,7 @@ function snapToGrid(hits, beats){
 <!-- ================= APP ================= -->
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="notation.js"></script>
 <script src="kit3d.js"></script>
 </body>
 </html>

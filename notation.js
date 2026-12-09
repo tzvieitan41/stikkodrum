@@ -1,0 +1,169 @@
+// Drum notation, in place of the lane under the angled kit: the hits written as drum music on a five-line staff,
+// scrolling with the song. Hands on stems up, feet on stems down; every beat is one group, in 16th notes, or in
+// 8th-note triplets when the beat swings. Bar lines come from the beat tracker (4/4). Drum positions are the
+// usual ones for drum kit: kick in the bottom space, floor tom, snare in the third space, toms above it, ride on
+// the top line, hi-hat above the staff and crash on a ledger line (cymbals with x noteheads).
+var NOTA=(function(){
+  //           kick snare hhC hhO  t1  t2  ft ride  c1  c2
+  var STEP  = [  1,   5,   9,  9,  7,  6,  3,  8,  10, 10];   // half-spaces above the bottom line
+  var XHEAD = [  0,   0,   1,  1,  0,  0,  0,  1,   1,  1];
+  var M=null;
+
+  // fractional beat number of a time; before the first and after the last beat, the median beat length
+  function makeFb(B, period){
+    var n=B.length;
+    return function(t){
+      if(t<B[0]) return (t-B[0])/period;
+      if(t>=B[n-1]) return n-1+(t-B[n-1])/period;
+      var l=0, h=n-1; while(h-l>1){ var m=(l+h)>>1; if(B[m]<=t) l=m; else h=m; }
+      return l+(t-B[l])/(B[l+1]-B[l]);
+    };
+  }
+
+  // hits -> beats, each with a grid (4 = 16ths, 3 = triplets) and its notes by slot, hands and feet apart
+  function prep(B, hits, down, period){
+    M=null; B=B||[]; hits=hits||[];
+    if(B.length<4 || !(period>0)) return;
+    var fb=makeFb(B, period), nb=B.length+8, beats=[], i, k;
+    for(k=0;k<nb;k++) beats.push({g:4, up:[], dn:[]});
+    var F=hits.map(function(h){ return fb(h.t); });
+    // a beat swings when its hits sit clearly better on thirds than on quarters of the beat
+    var e3=new Float64Array(nb), e4=new Float64Array(nb), cnt=new Int32Array(nb), off=new Int32Array(nb);
+    for(i=0;i<hits.length;i++){ k=Math.floor(F[i]+0.12); if(k<0||k>=nb) continue;
+      var f=F[i]-k, d4=Math.abs(f*4-Math.round(f*4))/4, d3=Math.abs(f*3-Math.round(f*3))/3;
+      e4[k]+=d4; e3[k]+=d3; cnt[k]++; if(d4>0.05 && d3<0.035) off[k]++; }
+    for(k=0;k<nb;k++) if(cnt[k]>=2 && off[k]>=1 && e3[k]<0.55*e4[k]) beats[k].g=3;
+    for(i=0;i<hits.length;i++){
+      var x=F[i]; if(x<-0.5) continue;
+      var q3=Math.round(x*3), k3=Math.floor(q3/3), slot, kk;
+      if(k3>=0 && k3<nb && beats[k3].g===3){ kk=k3; slot=q3-3*k3; }
+      else { var q4=Math.round(x*4); kk=Math.floor(q4/4); slot=q4-4*kk;
+        if(kk>=0 && kk<nb && beats[kk].g===3){ slot=Math.min(2, Math.max(0, Math.round((x-kk)*3))); } }
+      if(kk<0||kk>=nb) continue;
+      var h=hits[i], b=beats[kk], side=h.d===0?b.dn:b.up, notes=side[slot]||(side[slot]=[]), v=h.v||0.8, same=null;
+      for(var j=0;j<notes.length;j++) if(STEP[notes[j].d]===STEP[h.d]) same=notes[j];
+      if(same){ if(h.d===3) same.d=3; if(v>same.v){ same.v=v; same.t=h.t; } }   // one note per staff position
+      else notes.push({d:h.d, v:v, t:h.t});
+    }
+    M={fb:fb, beats:beats, down:down||0, period:period, nb:nb};
+  }
+
+  // ---- drawing ----
+  var c, g, yB, LW, LH, now, nowX, Wb, fbNow, cols, ink;
+  function Y(s){ return yB - s*g/2; }
+  function X(pos){ return nowX + (pos-fbNow)*Wb; }
+  function hexA(h, a){ var n=parseInt(h.slice(1),16); return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
+
+  function notehead(d, x, y, v, near, al){
+    var col=cols[d]||'#ddd'; c.globalAlpha=al;
+    if(near){ var gr=c.createRadialGradient(x,y,0,x,y,g*2.2); gr.addColorStop(0,hexA(col,0.6)); gr.addColorStop(1,hexA(col,0));
+      c.fillStyle=gr; c.beginPath(); c.arc(x,y,g*2.2,0,2*Math.PI); c.fill(); }
+    if(XHEAD[d]){
+      var q=g*0.48; c.strokeStyle=col; c.lineWidth=Math.max(1.4,g*0.2); c.lineCap='round';
+      c.beginPath(); c.moveTo(x-q,y-q); c.lineTo(x+q,y+q); c.moveTo(x+q,y-q); c.lineTo(x-q,y+q); c.stroke();
+    } else {
+      c.fillStyle=col; c.save(); c.translate(x,y); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,g*0.62,g*0.44,0,0,2*Math.PI); c.fill(); c.restore();
+      if(d===1 && v<0.38){ // ghost note: in parentheses
+        c.strokeStyle=col; c.lineWidth=Math.max(1,g*0.14); c.beginPath();
+        c.arc(x+g*0.25,y,g*1.05,Math.PI*0.72,Math.PI*1.28); c.stroke();
+        c.beginPath(); c.arc(x-g*0.25,y,g*1.05,-Math.PI*0.28,Math.PI*0.28); c.stroke(); }
+    }
+    if(STEP[d]>=10){ c.strokeStyle=ink; c.lineWidth=1; c.beginPath(); c.moveTo(x-g*0.95,Math.round(Y(10))+0.5); c.lineTo(x+g*0.95,Math.round(Y(10))+0.5); c.stroke(); }
+    c.globalAlpha=1;
+  }
+  function rest(x, up, sixteenth, dotted){
+    var y0=up?Y(5.5):Y(1.6), r=g*0.24;
+    c.fillStyle=ink; c.strokeStyle=ink; c.lineWidth=Math.max(1.1,g*0.15); c.lineCap='round';
+    var hooks=sixteenth?2:1;
+    for(var h=0;h<hooks;h++){ var yy=y0+h*g*0.9, xx=x-h*g*0.22;
+      c.beginPath(); c.arc(xx-g*0.28,yy,r,0,2*Math.PI); c.fill();
+      c.beginPath(); c.moveTo(xx-g*0.28,yy+r*0.4); c.quadraticCurveTo(xx,yy+g*0.25,xx+g*0.3,yy-g*0.3); c.stroke(); }
+    c.beginPath(); c.moveTo(x+g*0.3,y0-g*0.3); c.lineTo(x-g*0.25-(hooks-1)*g*0.22,y0+g*(1.6+0.9*(hooks-1))); c.stroke();
+    if(dotted){ c.beginPath(); c.arc(x+g*0.75,y0,g*0.16,0,2*Math.PI); c.fill(); }
+  }
+  function flag(sx, tip, up, n){
+    c.strokeStyle=ink; c.lineWidth=Math.max(1.2,g*0.2); c.lineCap='round';
+    for(var i=0;i<n;i++){ var y0=tip+(up?1:-1)*i*g*0.8;
+      c.beginPath(); c.moveTo(sx,y0); c.bezierCurveTo(sx+g*0.2,y0+(up?1:-1)*g*0.9, sx+g*1.1,y0+(up?1:-1)*g*1.2, sx+g*0.65,y0+(up?1:-1)*g*2.2); c.stroke(); }
+  }
+
+  // one voice of one beat: notes, stems, beams or flags, rests, dots, triplet mark
+  function group(k, b, up){
+    var side=up?b.up:b.dn, G=b.g, P=[];
+    for(var s=0;s<G;s++) if(side[s] && side[s].length) P.push(s);
+    if(!P.length) return;
+    var dir=up?-1:1, xs=[], tips=[], durs=[], i, j, n=P.length;
+    for(i=0;i<n;i++) durs.push((i+1<n?P[i+1]:G)-P[i]);
+    var quarter = (n===1 && P[0]===0);
+    var beamed = !quarter && n>=2;
+    // where the stems end: one flat beam for the group, 3.4 spaces past the outermost note
+    var far=up?99:-99;
+    for(i=0;i<n;i++){ var st=side[P[i]].map(function(o){ return STEP[o.d]; });
+      var e=up?Math.max.apply(null,st):Math.min.apply(null,st); far=up?Math.min(far,Y(e)-3.4*g):Math.max(far,Y(e)+3.4*g); }
+    if(up) far=Math.max(Math.min(far, Y(8)+g*0.2), g*2.4); else far=Math.min(Math.max(far, Y(0)-g*0.2), LH-2);
+    for(i=0;i<n;i++){
+      var pos=k+P[i]/G, x=X(pos), notes=side[P[i]].slice().sort(function(a,b2){ return STEP[a.d]-STEP[b2.d]; });
+      var sx=up?x+g*0.58:x-g*0.58, near=false, al=1, lastSt=-99, shifted=false, yLow=-1e9, yHigh=1e9;
+      for(j=0;j<notes.length;j++){ var o=notes[j], stp=STEP[o.d], dt=o.t-now;
+        if(Math.abs(dt)<0.07) near=true;
+        al = dt<0 ? Math.max(0.25, 1+dt/(2.5*M.period)) : 1;
+        var nx=x; if(stp-lastSt===1 && !shifted){ nx = up ? x+g*1.16 : x-g*1.16; shifted=true; } else shifted=false;
+        lastSt=stp; var ny=Y(stp); yLow=Math.max(yLow,ny); yHigh=Math.min(yHigh,ny);
+        notehead(o.d, nx, ny, o.v, Math.abs(dt)<0.07, al);
+        if(o.d===3 && up){ var oy=Math.max(g*0.45,(beamed?far:yHigh-3.4*g)-g*(G===3?2.3:1.0)); c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.arc(sx,oy,g*0.38,0,2*Math.PI); c.stroke(); }
+      }
+      var tip = beamed ? far : (up ? yHigh-3.4*g : yLow+3.4*g);
+      c.strokeStyle=ink; c.lineWidth=Math.max(1,g*0.13);
+      c.beginPath(); c.moveTo(sx, up?yLow:yHigh); c.lineTo(sx, tip); c.stroke();
+      if(durs[i]===3 && G===4 && !quarter){ c.fillStyle=ink; var sp=up?Y(Math.max.apply(null,notes.map(function(o){return STEP[o.d];}))|1):Y(1); c.beginPath(); c.arc(x+g*1.0, sp-(up?0:0), g*0.17, 0, 2*Math.PI); c.fill(); }
+      if(!beamed && !quarter) flag(sx, tip, up, (G===4 && durs[i]===1)?2:1);
+      xs.push(sx); tips.push(tip);
+    }
+    // rests: before the first note (16ths), or in every empty slot (triplets)
+    if(G===4 && P[0]>0) rest(X(k)+g*0.2, up, P[0]===1, P[0]===3);
+    if(G===3 && !quarter) for(var e2=0;e2<3;e2++) if(P.indexOf(e2)<0) rest(X(k+e2/3)+g*0.2, up, false, false);
+    if(beamed){
+      var bw=g*0.46, y1=far, y2=far+(up?1:-1)*g*0.78;
+      c.fillStyle=ink;
+      c.fillRect(xs[0]-0.5, up?y1:y1-bw, xs[n-1]-xs[0]+1, bw);
+      if(G===4) for(i=0;i<n;i++){ if(durs[i]!==1) continue;
+        var prev=i>0 && durs[i-1]===1, next=i+1<n && durs[i+1]===1;
+        if(next){ c.fillRect(xs[i]-0.5, up?y2:y2-bw, xs[i+1]-xs[i]+1, bw); }
+        else if(!prev){ var stub=g*1.1, toLeft=(i===n-1); c.fillRect(toLeft?xs[i]-stub:xs[i]-0.5, up?y2:y2-bw, stub+0.5, bw); } }
+    }
+    if(G===3 && !quarter && up){ c.fillStyle=ink; c.font='italic 700 '+(g*1.35).toFixed(1)+'px Georgia,serif'; c.textAlign='center'; c.textBaseline='middle';
+      var xm=(X(k)+X(k+2/3))/2+g*0.58; c.fillText('3', xm, far-g*1.15); }
+  }
+
+  function render(ctx, w, h, v, colors, sel){
+    c=ctx; LW=w; LH=h; now=v; cols=colors; ink='rgba(226,230,238,.86)';
+    var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0f121a'); bg.addColorStop(1,'#0a0c12'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
+    if(!M) return false;
+    g=Math.max(4.5, Math.min(8.2, (LH-6)/12.4));
+    yB=3+5.3*g+4*g;
+    nowX=Math.round(LW*0.2); Wb=Math.max(52, Math.min(120, (LW-nowX)/4.6));
+    fbNow=M.fb(v);
+    // staff
+    c.strokeStyle='rgba(255,255,255,.26)'; c.lineWidth=1;
+    for(var s=0;s<=8;s+=2){ var y=Math.round(Y(s))+0.5; c.beginPath(); c.moveTo(0,y); c.lineTo(LW,y); c.stroke(); }
+    var k0=Math.max(0, Math.floor(fbNow-nowX/Wb)-1), k1=Math.min(M.nb-1, Math.ceil(fbNow+(LW-nowX)/Wb)+1), k;
+    // bar lines and bar numbers
+    c.font='600 '+Math.max(8,g*1.2).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='alphabetic';
+    for(k=k0;k<=k1;k++){ if(((k-M.down)%4+4)%4) continue;
+      var xb=Math.round(X(k)-g*0.9)+0.5; c.strokeStyle='rgba(255,255,255,.5)'; c.lineWidth=1.2;
+      c.beginPath(); c.moveTo(xb,Y(8)); c.lineTo(xb,Y(0)); c.stroke();
+      var bar=Math.floor((k-M.down)/4)+1; if(bar>=1){ c.fillStyle='rgba(255,205,120,.8)'; c.textBaseline='top'; c.fillText(String(bar), xb+3, 2); c.textBaseline='alphabetic'; }
+      c.strokeStyle='rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(xb,0); c.lineTo(xb,Y(8)); c.stroke(); }
+    // notes, beat by beat
+    for(k=k0;k<=k1;k++){ var b=M.beats[k]; if(!b) continue; group(k,b,true); group(k,b,false); }
+    // the corrected hit, while correcting
+    if(sel){ var xs=X(M.fb(sel.t)); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,0,14,LH); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,0,2,LH); }
+    // the past fades out
+    var fg=c.createLinearGradient(0,0,nowX,0); fg.addColorStop(0,'rgba(10,12,18,.86)'); fg.addColorStop(1,'rgba(10,12,18,0)'); c.fillStyle=fg; c.fillRect(0,0,nowX,LH);
+    // now line
+    c.fillStyle='rgba(255,255,255,.07)'; c.fillRect(nowX-6,0,12,LH);
+    c.fillStyle='rgba(255,255,255,.9)'; c.fillRect(nowX-0.75,2,1.5,LH-4);
+    return true;
+  }
+  return {prep:prep, render:render, model:function(){ return M; }, STEP:STEP};
+})();

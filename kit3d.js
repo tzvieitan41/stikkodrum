@@ -427,7 +427,8 @@ function render(v){
 var ROW_OF=[4,3,1,1,2,2,2,0,0,0], TOM_OFF={4:-0.28,5:0,6:0.28};
 var NOTE_COL=[ACC.kick,ACC.snare,ACC.hh,ACC.hh,ACC.t1,ACC.t2,ACC.ft,ACC.ride,ACC.c1,ACC.c2];
 var DOWN=0, PERIOD=0.5;
-function prep(){
+function prep(){ prepBars(); if(window.NOTA) NOTA.prep(S.beats, S.hits, DOWN, PERIOD); }
+function prepBars(){
   // the beat period, and which beat starts the bar: kicks on 1 (and 3), snare on 2 and 4, crashes on 1
   var B=S.beats||[], hits=S.hits||[];
   if(B.length>2){ var d=[]; for(var i=1;i<B.length;i++) d.push(B[i]-B[i-1]); d.sort(function(a,b){return a-b;}); PERIOD=d[d.length>>1]; }
@@ -464,6 +465,8 @@ function glyph(c, d, x, y, r, al, vel){
 function renderLane(v){
   if(!lane) return; if(LW<10){ layoutLane(); if(LW<10) return; }
   var c=lctx; c.setTransform(DPR,0,0,DPR,0,0);
+  // drum notation instead of the lane, when chosen (and the song has beats to write it on)
+  if(api.notes && window.NOTA && NOTA.render(c, LW, LH, v, NOTE_COL, (ED && ED.sel && !$('editSheet').hidden) ? ED.sel : null)) return;
   var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0d1017'); bg.addColorStop(1,'#090b10'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
   var head=Math.min(14,LH*0.17), rowH=(LH-head-3)/5, nowX=Math.round(LW*0.2), P=PERIOD||0.5;
   var pps=(LW-nowX)/(5.5*P), t0=v-nowX/pps, t1=v+(LW-nowX)/pps;
@@ -527,7 +530,15 @@ function snareZone(hit){ // same zones as the big snare: center, edge, rim, and 
 }
 
 // ---------- switching views ----------
-var api={on:false, render:render, prep:prep, layout:layout, pick:pick, KIT:KIT, HH_PEDAL:HH_PEDAL, proj:function(p){ return proj(p); }, hitPoint:hitPoint};
+var api={on:false, notes:false, render:render, prep:prep, layout:layout, pick:pick, KIT:KIT, HH_PEDAL:HH_PEDAL, proj:function(p){ return proj(p); }, hitPoint:hitPoint};
+// the lane or drum notation under the kit (remembered)
+function setNotes(on, silent){
+  api.notes=!!on; var st=$('stage'); st.classList.toggle('notes', api.notes);
+  var b=$('notesBtn'); if(b) b.setAttribute('aria-pressed', api.notes?'true':'false');
+  try{ if(!silent) localStorage.setItem('laneMode', api.notes?'notes':'lane'); }catch(e){}
+  LW=0;
+}
+api.setNotes=setNotes;
 function setView(angle, silent){
   api.on=!!angle; var st=$('stage'); st.classList.toggle('angle', api.on);
   var b=$('viewBtn'); if(b){ b.querySelector('span').textContent=t(api.on?'viewTop':'viewAngle'); b.setAttribute('aria-pressed', api.on?'true':'false'); }
@@ -552,6 +563,9 @@ function init(){
     hitPad(hit.id);
   });
   $('viewBtn').addEventListener('click', function(){ setView(!api.on); });
+  var nb=$('notesBtn'); if(nb) nb.addEventListener('click', function(){ setNotes(!api.notes); });
+  var nm='lane'; try{ nm=localStorage.getItem('laneMode')||'lane'; }catch(e){}
+  setNotes(nm==='notes', true);
   var pref='angle'; try{ pref=localStorage.getItem('kitView')||'angle'; }catch(e){}
   setView(pref==='angle', true);
   var prevLang=window.onLangChange;
