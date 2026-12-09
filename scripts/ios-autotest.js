@@ -31,6 +31,15 @@
     var ok2=await until(function(){ return !!__drum.clean; }, 300000);
     log('drumsOnly', {ok:ok2, seconds:(Date.now()-t2)/1000});
     await wait(2500);                                  // the kit, playing, is photographed here
+    // native extras: a haptic tap, and "Open in StikkoDrum" with the song the check put in the Inbox
+    try{ var H=Capacitor.Plugins.Haptics; await H.impact({style:'LIGHT'}); log('haptics', {ok:true}); }catch(e){ log('haptics', {ok:false, error:String(e.message||e)}); }
+    try{
+      var u=await Capacitor.Plugins.Filesystem.getUri({directory:'DOCUMENTS', path:'Inbox/shared-test.mp3'});
+      var before=__drum.songName, t3=Date.now(); openShared(u.uri);
+      var ok3=await until(function(){ return __drum.songName==='shared-test.mp3' && !__drum.loading && document.getElementById('overlay').hidden; }, 300000);
+      var left=null; try{ await Capacitor.Plugins.Filesystem.stat({path:u.uri}); left=true; }catch(e){ left=false; }
+      log('openIn', {ok:ok3, seconds:(Date.now()-t3)/1000, song:__drum.songName, hits:(__drum.hits||[]).length, inboxCopyLeft:left});
+    }catch(e){ log('openIn', {ok:false, error:String(e.message||e)}); }
     log('done', {errors:errs, seconds:(Date.now()-t0)/1000}); window.__doneFlag=true;
   });
 })();

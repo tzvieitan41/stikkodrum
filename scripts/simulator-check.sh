@@ -18,6 +18,8 @@ print(best[-1]['udid'], best[-1]['name'], file=sys.stdout)
 UDID=${DEV%% *}; echo "device: $DEV" > shots/info.txt
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP"
+# a song waiting in the app's Inbox, as iOS leaves it after "Open in StikkoDrum" (the self-test opens it)
+DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data) && mkdir -p "$DATA/Documents/Inbox" && cp demo/demo.mp3 "$DATA/Documents/Inbox/shared-test.mp3"
 xcrun simctl launch --console-pty "$UDID" "$BID" > shots/console.txt 2>&1 &
 LP=$!
 # the first launch on a fresh simulator is slow: wait until the page is up, then photograph the welcome

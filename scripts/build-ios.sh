@@ -26,6 +26,9 @@ plutil -replace NSMicrophoneUsageDescription -string "Only for the sound of a vi
 plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your iPhone." $PL
 plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
 plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL
+# "Open in StikkoDrum" / share menu for songs and videos: iOS copies the file into the app (Documents/Inbox)
+plutil -replace CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Audio","LSHandlerRank":"Alternate","LSItemContentTypes":["public.audio"]},{"CFBundleTypeName":"Video","LSHandlerRank":"Alternate","LSItemContentTypes":["public.movie"]}]' $PL
+plutil -replace LSSupportsOpeningDocumentsInPlace -bool NO $PL
 plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX

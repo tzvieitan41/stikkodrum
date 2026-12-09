@@ -1123,8 +1123,14 @@ function padAt(clientX, clientY){
   ORDER.slice().reverse().forEach(function(id){ var g=GEOM[id], sc=g.sc||1, d=Math.hypot((p.x-g.cx)/(g.rx*sc),(p.y-g.cy)/(g.ry*sc)); if(d<bd){ bd=d; best=id; } });
   return best;
 }
+// a light tap felt under the finger, in the iPhone and Android apps (browsers on iPhone cannot vibrate)
+function feel(strong){
+  var H=window.NATIVE && Capacitor.Plugins && Capacitor.Plugins.Haptics; if(!H) return;
+  try{ var p=H.impact({style: strong?'MEDIUM':'LIGHT'}); if(p && p.catch) p.catch(function(){}); }catch(e){}
+}
 function hitPad(id){
   if(id==='hh'){ playHat('closed'); return; }
+  feel(id==='kick'||id==='c1'||id==='c2');
   var c=ensureCtx();
   var g=GEOM[id]; g.tapT=performance.now()/1000; g.tapV=0.9; showName(PAD_D[id]);
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
@@ -1143,6 +1149,7 @@ function padSound(c, b, key){
 // The hi-hat: closed (center), open (edge: rings for almost two seconds), or the foot closing it (pedal).
 // Like a real one, closing it - with the foot or a closed hit - cuts off the ringing open sound.
 function playHat(kind){
+  feel(false);
   var c=ensureCtx(), g=GEOM.hh, now=performance.now()/1000;
   g.tapT=now; g.tapV= kind==='pedal' ? 0.35 : 0.9;
   HAT_TAP.open = kind==='open'; HAT_TAP.t=now;
@@ -1191,7 +1198,7 @@ var ART_NAME={shot:'artShot', center:'artCenter', edge:'artEdge', ghost:'artGhos
 // art: center | edge | rim | side.  vel: 0..1.  when: audio-clock time (for rolls scheduled ahead), or now.
 function playSnare(art, vel, when, quiet){
   var c=ensureCtx(); vel=Math.max(0.03, Math.min(1, vel));
-  if(!quiet){ var g=GEOM.snare; g.tapT=performance.now()/1000; g.tapV=0.35+0.65*vel; showName(1); }
+  if(!quiet){ var g=GEOM.snare; g.tapT=performance.now()/1000; g.tapV=0.35+0.65*vel; showName(1); if(!when) feel(art==='rim'); }
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   loadSnareKit().then(function(buf){
     if(!buf){ if(!quiet) hitPad('snare'); return; }
@@ -1578,10 +1585,30 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden &&
 // ---------------- inside the Android or iPhone app ----------------
 // The apps (Capacitor) carry every file inside them, so they need no offline cache; Android's back button
 // closes whatever is open, then pauses, then leaves the app.
-var NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+var NATIVE = window.NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+// "Open in StikkoDrum" from Files, WhatsApp, Voice Memos or any share menu: the phone hands the app the file's
+// address (iPhone: a copy in the app's Inbox, file://; Android: content://)
+function openShared(url){
+  if(!url || !/^(file|content):/.test(url)) return;
+  var name=decodeURIComponent(String(url).split('?')[0].split('/').pop()||'song'), FS=Capacitor.Plugins && Capacitor.Plugins.Filesystem;
+  var got = /^file:/.test(url)
+    ? fetch(Capacitor.convertFileSrc(url)).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.blob(); })
+    : FS.readFile({path:url}).then(function(r){ var bin=atob(r.data), a=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a]); });
+  got.then(function(b){
+    ['intro','about','diag'].forEach(function(id){ if($(id)) $(id).hidden=true; });
+    if(!$('setSheet').hidden) closeSettings();
+    loadFile(new File([b], name, {type:b.type||''}));
+    // the copy in the Inbox is no longer needed: the song is kept in "My songs"
+    if(/^file:/.test(url) && /\/Inbox\//.test(url) && FS) FS.deleteFile({path:url}).catch(function(){});
+  }).catch(function(e){ console.warn('shared file', e); setMsg(t('openFailed')+name); });
+}
 if(NATIVE){
   document.documentElement.classList.add('native');
   var CapApp = Capacitor.Plugins && Capacitor.Plugins.App;
+  if(CapApp){
+    CapApp.addListener('appUrlOpen', function(e){ openShared(e && e.url); });
+    if(CapApp.getLaunchUrl) CapApp.getLaunchUrl().then(function(r){ if(r && r.url) openShared(r.url); }).catch(function(){});
+  }
   if(CapApp) CapApp.addListener('backButton', function(){
     var pc=document.getElementById('problemCard');
     if(pc && pc.style.display!=='none'){ pc.style.display='none'; return; }
