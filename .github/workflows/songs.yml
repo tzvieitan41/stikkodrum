@@ -37,7 +37,7 @@ jobs:
       - name: Score
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          M=current; for f in tools/bench/models/*.json; do M="$M,$f"; done
+          M=current; for f in tools/bench/models/mix-*.json; do M="$M,$f"; done   # hit models only (art.json is the strokes model)
           mkdir -p results && node tools/bench/songs_eval.js songs results/songs --models "$M"
           node tools/bench/songs_eval.js songs-perc results/songs-perc --models "$M"
           node tools/bench/songs_eval.js songs-live results/songs-live --models "$M"
