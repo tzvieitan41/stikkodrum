@@ -1,0 +1,1 @@
+Rows from E-GMD train-split drumming with generated accompaniment (50% also with claps, tambourine or shaker; 40% as concert recordings with applause), after drum separation in the app. Seeds 301-308. crowd3: the audience numbers of every half second (label 1 = audience only, 0 = music, 2 = both).
