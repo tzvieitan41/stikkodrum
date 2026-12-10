@@ -514,11 +514,11 @@ function analyze(input, inSr){
   var env = onsetEnvelopes(spec, Sp); progress(0.72);
   var frames = detectEvents(env);     progress(0.76); self.__frames=frames;
   var hits = classify(frames, spec, Sp, env); progress(0.82);
-  refineTimes(hits, x); hits=dedupe(hits); progress(0.88);
+  refineTimes(hits, x); hits=dedupe(hits); articulate(hits); progress(0.88);
   var tempo = beatTrack(env.odf);     progress(0.96);
   var gshift = snapToGrid(hits, tempo.beats) || 0;
   hits.sort(function(a,b){return a.t-b.t || a.d-b.d;});
-  var out = hits.map(function(h){ var o={t:Math.round(h.t*10000)/10000, d:h.d, v:Math.round(h.v*100)/100}; if(h.x) o.x=h.x.map(function(v){return Math.round(v*1e4)/1e4;}); return o; });
+  var out = hits.map(function(h){ var o={t:Math.round(h.t*10000)/10000, d:h.d, v:Math.round(h.v*100)/100}; if(h.a) o.a=h.a; if(h.x) o.x=h.x.map(function(v){return Math.round(v*1e4)/1e4;}); return o; });
   progress(1);
   return {hits:out, bpm:tempo.bpm, beats:tempo.beats.map(function(b){ return Math.round((b+gshift)*1000)/1000; }), onsets:frames.map(function(f){return Math.round(f*HOP/SR*1000)/1000;}), model:(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.th)?'real':''};
 }
@@ -714,7 +714,7 @@ function classify(frames, spec, Sp, env){
     var dprof=[];
     for(g=0;g<G;g++){ var pk2=0,pi2=t; for(k=t;k<=Math.min(nF-1,t+6);k++) if(E[g][k]>pk2){pk2=E[g][k];pi2=k;}
       [0.03,0.08,0.16].forEach(function(dt){ var j=pi2+Math.round(dt*FPS); dprof.push(pk2>0? Math.min(1.5, fmean(E[g],j-1,j+1)/pk2) : 0); }); }
-    ev.push({t:t, f:f, dec:dec, tau:tau, r60:r60, pm:pm, pitch:pitch, toneDec:dec[tgrp], gapS:(nextT-t)/FPS, shape:shape, dprof:dprof});
+    ev.push({t:t, f:f, dec:dec, tau:tau, r60:r60, pm:pm, pitch:pitch, toneDec:dec[tgrp], gapS:(nextT-t)/FPS, shape:shape, dprof:dprof, ax:artFeat(t, spec, Sp, E, nF, NB)});
   }
   self.__ev = ev;
   var norm=[]; for(g=0;g<G;g++){ var vals=ev.map(function(e){return e.f[g];}); var p=percentile(vals,0.9), mx=percentile(vals,1);
@@ -760,10 +760,10 @@ function classify(frames, spec, Sp, env){
     if(!kick && !snare && !tom && !cymbal) return;
     var lowOnly = kick && !snare && !cymbal && !tom, n0=hits.length;
     if(kick) hits.push({t:tS, d:0, v:vel(low), lp:lowOnly});
-    if(snare) hits.push({t:tS, d:1, v:vel(Math.max(mid,mh)), lp:false});
+    if(snare) hits.push({t:tS, d:1, v:vel(Math.max(mid,mh)), lp:false, ax:e.ax, xa:e.x});
     if(tom){ var h={t:tS, d:tomCls>0?tomCls:5, v:vel(Math.max(lmid,mid,low)), lp:false, pitch:e.pitch, fixed:tomCls>0}; hits.push(h); if(!h.fixed) toms.push(h); }
     if(STEM) for(var hx=n0;hx<hits.length;hx++) hits[hx].x=e.x;
-    if(cymbal) (cyms || [cymCls]).forEach(function(cc){ var c={t:tS, d:cc>0?cc:2, v:vel(hi), lp:false, tau:e.tau, r60:e.r60, hi:hi, ring:e.dec[4], fixed:cc>0}; if(STEM) c.x=e.x; hits.push(c); if(!c.fixed) cymIdx.push(c); else if(c.d===8) crashFixed.push(c); });
+    if(cymbal) (cyms || [cymCls]).forEach(function(cc){ var c={t:tS, d:cc>0?cc:2, v:vel(hi), lp:false, tau:e.tau, r60:e.r60, hi:hi, ring:e.dec[4], fixed:cc>0, ax:e.ax, xa:e.x}; if(STEM) c.x=e.x; hits.push(c); if(!c.fixed) cymIdx.push(c); else if(c.d===8) crashFixed.push(c); });
   });
   // toms -> high / mid / floor by relative pitch
   if(toms.length){
@@ -808,6 +808,78 @@ function featVec(e, loudMed){
   return x;
 }
 function vel(r){ return Math.max(0.2, Math.min(1, 0.25+0.6*r)); }
+
+// ---------- how a snare or ride was struck ----------
+// 25 numbers about one attack, for telling a rimshot, a cross-stick or a ghost note from a plain snare hit,
+// and the bell or the edge of the ride from its bow: the shape of the attack in 16 bands (150 Hz - 11 kHz),
+// how much of the sound after it is tone (a rimshot and the bell ring, a plain hit is mostly noise),
+// how noise-like the attack is, its brightness, its level, how fast it dies away, and how much low body it has.
+var AX_N=25;
+function artFeat(t, spec, Sp, E, nF, NB){
+  var x=new Array(AX_N).fill(0), b, k, g, hz, lo=Math.log(150), span=Math.log(11000)-lo, tot=0, cen=0;
+  for(b=0;b<NB;b++){ hz=spec.bandHz[b]; if(hz<150) continue;
+    var a=0,n=0,m=0; for(k=t-8;k<=t-3;k++){ if(k>=0){ a+=Sp[k*NB+b]; n++; } }
+    for(k=t;k<=Math.min(nF-1,t+4);k++) if(Sp[k*NB+b]>m) m=Sp[k*NB+b];
+    var inc=Math.max(0,m-(n?a/n:0)), q=Math.min(15,Math.floor((Math.log(hz)-lo)/span*16));
+    x[q]+=inc; tot+=inc; cen+=inc*Math.log(hz/1000); }
+  for(q=0;q<16;q++) x[q]=tot>0?x[q]/tot:0;
+  // tone share after the attack, 350-1500 Hz and 1.5-5 kHz
+  [2,3].forEach(function(gr,i){ var s=0, p=0;
+    for(k=t+3;k<=Math.min(nF-1,t+14);k++) for(b=0;b<NB;b++) if(spec.groupOf[b]===gr){ s+=spec.S[k*NB+b]; p+=Sp[k*NB+b]; }
+    x[16+i]= s>0 ? Math.max(0,Math.min(1,1-p/s)) : 0; });
+  // spectral flatness of the attack, 1-8 kHz (noise = near 1, a ringing tone = low)
+  var lg=0, ar=0, nn=0;
+  for(k=t;k<=Math.min(nF-1,t+2);k++) for(b=0;b<NB;b++){ hz=spec.bandHz[b]; if(hz<1000||hz>8000) continue; var v=spec.S[k*NB+b]+1e-9; lg+=Math.log(v); ar+=v; nn++; }
+  x[18]= nn&&ar>0 ? Math.exp(lg/nn)/(ar/nn) : 0;
+  x[19]= tot>0 ? cen/tot : 0;
+  // level and decay of the whole sound
+  var pk=0, pi=t, G=E.length;
+  for(k=t;k<=Math.min(nF-1,t+6);k++){ var s2=0; for(g=0;g<G;g++) s2+=E[g][k]; if(s2>pk){ pk=s2; pi=k; } }
+  x[20]=10*Math.log(pk+1e-12)/Math.LN10;
+  [0.025,0.05,0.12].forEach(function(dt,i){ var j=pi+Math.round(dt*FPS), s3=0, c=0;
+    for(k=j-1;k<=j+1;k++) if(k>=0&&k<nF){ for(g=0;g<G;g++) s3+=E[g][k]; c++; }
+    x[21+i]= pk>0&&c ? Math.min(1.5, s3/c/pk) : 0; });
+  x[24]= pk>0 ? (E[0][pi]+E[1][pi])/pk : 0;
+  return x;
+}
+// Snare hits get a: 'center' | 'rim' (rimshot) | 'side' (cross-stick) | 'ghost'; ride hits get a: 'bow' | 'bell' | 'edge'.
+// A level is judged against the song's own snare hits (a ghost note is soft compared with the backbeat),
+// so the 21st number is replaced by "dB above or below this song's typical snare / ride".
+function articulate(hits){
+  [[1,'snare'],[7,'ride']].forEach(function(pair){
+    var d=pair[0], hs=hits.filter(function(h){ return h.d===d && h.ax; }); if(!hs.length) return;
+    var lv=hs.map(function(h){ return h.ax[20]; }).sort(function(a,b){ return a-b; }), med=lv[lv.length>>1];
+    var M=(typeof ART!=='undefined' && ART[pair[1]]) || null;
+    hs.forEach(function(h){
+      var f=h.ax.slice(); f[20]-=med; var cls;
+      if(M){ var p=artNet(M, h.xa.concat(f)); var bi=0; for(var i=1;i<p.length;i++) if(p[i]*(M.w?M.w[i]:1)>p[bi]*(M.w?M.w[bi]:1)) bi=i; cls=M.labels[bi]; }
+      else cls=artRule(d, f);
+      if(d===1 && cls==='center' && hs.length>=8 && f[20] < ((M&&M.ghost)||-11)) cls='ghost';
+      h.a=cls;
+    });
+  });
+  hits.forEach(function(h){ delete h.ax; delete h.xa; });
+}
+// until a trained model is embedded: hand rules on the same numbers
+function artRule(d, f){
+  var wires=f[11]+f[12]+f[13]+f[14]+f[15], tone=0.5*(f[16]+f[17]);
+  if(d===1){
+    if(f[20]<-4 && wires<0.18 && f[21]<0.45) return 'side';
+    if(f[20]>2.5 && tone>0.35) return 'rim';
+    return 'center';
+  }
+  if(tone>0.55 && f[18]<0.25) return 'bell';
+  if(f[20]>5 && f[23]>0.35) return 'edge';
+  return 'bow';
+}
+function artNet(M, x){
+  var a=x.map(function(v,i){ return (v-M.mean[i])/(M.scale[i]||1); });
+  for(var l=0;l<M.W.length;l++){ var W=M.W[l], b=M.b[l], o=new Array(b.length);
+    for(var j=0;j<b.length;j++){ var s=b[j]; for(var i=0;i<a.length;i++) s+=a[i]*W[i][j]; o[j]= l<M.W.length-1 ? Math.max(0,s) : s; }
+    a=o; }
+  var mx=Math.max.apply(null,a), ex=a.map(function(v){ return Math.exp(v-mx); }), sm=ex.reduce(function(p,q){ return p+q; },0);
+  return ex.map(function(v){ return v/sm; });
+}
 
 // ---------- move each onset back to the start of its attack (time domain, ~1 ms) ----------
 function refineTimes(hits, x){

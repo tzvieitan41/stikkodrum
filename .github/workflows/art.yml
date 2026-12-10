@@ -1,0 +1,44 @@
+# How the snare and ride were struck: E-GMD performances (Google, CC BY 4.0) rich in rimshots, cross-sticks,
+# ride bell and ride edge are read out of the archive, the app's detector runs on them, two small networks are
+# trained (kits held out for the scores), and art.json + art.md go to the branch "art-model".
+# Runs when this file changes on the branch art-train, or on demand.
+name: Snare and ride strokes
+on:
+  workflow_dispatch:
+    inputs:
+      n: { description: 'performances', default: '900' }
+  push:
+    branches: [art-train]
+    paths: ['.github/workflows/art.yml', 'tools/bench/art_*', 'tools/bench/train_art.py']
+permissions:
+  contents: write
+jobs:
+  art:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      N: ${{ github.event.inputs.n || '900' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install --quiet remotezip numpy scipy scikit-learn
+      - uses: actions/cache@v4
+        with:
+          path: data/art
+          key: art-${{ env.N }}-${{ hashFiles('tools/bench/art_fetch.py') }}
+      - name: Fetch performances with special strokes
+        run: cd tools/bench && python3 art_fetch.py ../../data/art --n "$N" --seed 5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Detector features
+        run: mkdir -p out && node tools/bench/art_feats.js data/art out/art-rows.csv && gzip -9 out/art-rows.csv
+      - name: Train
+        run: python3 tools/bench/train_art.py out/art-rows.csv.gz --out out/art.json --md out/art.md
+      - name: Publish to branch art-model
+        run: |
+          cd out && printf '\nCommit: %s\n' "$(git -C .. rev-parse --short HEAD)" >> art.md
+          git init -q && git checkout -q -b art-model
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "snare and ride strokes ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" art-model
