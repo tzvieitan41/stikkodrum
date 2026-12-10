@@ -393,8 +393,21 @@ function swing(id, lh, strength){ // cymbal swing after a hit: the edge nearest 
   var n2=rot(o.n,[1,0,0],ang*D2R);
   return rot(n2,[0,1,0],0.35*amp*Math.sin(lh.age*2*Math.PI*1.7)*D2R);
 }
+// iPhone: while something covers the app (the Music library, another app), iOS may throw away the pictures
+// kept for drawing (floor, drums, cymbals). Look at one pixel of the floor now and then, and when coming back,
+// and draw them all again if it is gone.
+// (iOS only: elsewhere reading pixels back can slow a canvas down, and nothing is thrown away)
+var lastCheck=0, IOS=/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+function cachesLost(){
+  try{ return !!BG && BG.getContext('2d').getImageData(1,1,1,1).data[3]===0; }catch(e){ return false; }
+}
+function recheck(){ lastCheck=0; }
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) recheck(); });
+window.addEventListener('focus', recheck); window.addEventListener('pageshow', recheck);
 function render(v){
   if(!ready) layout(); if(!ready) return;
+  var nowMs=performance.now();
+  if(IOS && nowMs-lastCheck>2000){ lastCheck=nowMs; if(cachesLost()){ console.warn('kit pictures lost: drawing them again'); layout(); if(!ready) return; } }
   var c=ctx; c.setTransform(DPR,0,0,DPR,0,0); c.drawImage(BG,0,0,W,H);
   var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), kp=kickPress(v);
   var lhs={}; IDS.forEach(function(id){ lhs[id]=lastHit(id,v); });
@@ -530,7 +543,7 @@ function snareZone(hit){ // same zones as the big snare: center, edge, rim, and 
 }
 
 // ---------- switching views ----------
-var api={on:false, notes:false, render:render, prep:prep, layout:layout, pick:pick, KIT:KIT, HH_PEDAL:HH_PEDAL, proj:function(p){ return proj(p); }, hitPoint:hitPoint};
+var api={on:false, notes:false, recheck:recheck, _bgCanvas:function(){ return BG; }, render:render, prep:prep, layout:layout, pick:pick, KIT:KIT, HH_PEDAL:HH_PEDAL, proj:function(p){ return proj(p); }, hitPoint:hitPoint};
 // the lane or drum notation under the kit (remembered)
 function setNotes(on, silent){
   api.notes=!!on; var st=$('stage'); st.classList.toggle('notes', api.notes);

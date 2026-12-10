@@ -1614,7 +1614,8 @@ function openShared(url){
 function pickFromMusic(){
   var MP=Capacitor.Plugins.MusicPicker||Capacitor.registerPlugin('MusicPicker'), FS=Capacitor.Plugins.Filesystem;
   ensureCtx();
-  MP.pick({prompt:t('srcMusicPrompt')}).then(function(r){
+  var back=function(){ if(window.K3 && K3.recheck) K3.recheck(); };   // the picker covered the app: redraw if needed
+  MP.pick({prompt:t('srcMusicPrompt')}).then(function(r){ back();
     overlay(true, t('musicCopying'), 0.02);
     return FS.readFile({path:r.path}).then(function(x){
       var name=(r.artist ? r.artist+' – ' : '')+(r.title||'Song')+'.m4a';
@@ -1622,7 +1623,7 @@ function pickFromMusic(){
       loadFile(new File([b64Blob(x.data,'audio/mp4')], name, {type:'audio/mp4'}));
     });
   }).catch(function(e){
-    var code=e && e.code; if(code==='CANCELLED') return;
+    back(); var code=e && e.code; if(code==='CANCELLED') return;
     overlay(false); console.warn('music library: '+code+' '+(e && e.message));
     setMsg(t(code==='PROTECTED'?'musicProtected':code==='DENIED'?'musicDenied':'musicFailed'));
   });
@@ -1646,6 +1647,7 @@ if(NATIVE){
   var CapApp = Capacitor.Plugins && Capacitor.Plugins.App;
   if(CapApp){
     CapApp.addListener('appUrlOpen', function(e){ openShared(e && e.url); });
+    CapApp.addListener('appStateChange', function(st){ if(st && st.isActive && window.K3 && K3.recheck) K3.recheck(); });
     if(CapApp.getLaunchUrl) CapApp.getLaunchUrl().then(function(r){ if(r && r.url) openShared(r.url); }).catch(function(){});
   }
   if(CapApp) CapApp.addListener('backButton', function(){
