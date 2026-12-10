@@ -1,0 +1,25 @@
+# The demo drummer's MIDI note numbers (E-GMD, CC BY 4.0) to branch "demo-notes", for the demo's snare and ride strokes.
+name: Demo notes
+on:
+  workflow_dispatch:
+  push:
+    branches: [art-train]
+    paths: ['.github/workflows/demo-notes.yml', 'tools/demo/demo_notes.py']
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install --quiet remotezip numpy scipy
+      - run: mkdir -p out && python3 tools/demo/demo_notes.py out/demo-notes.json
+      - name: Publish
+        run: |
+          cd out && git init -q && git checkout -q -b demo-notes
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "demo notes"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" demo-notes
