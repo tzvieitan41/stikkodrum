@@ -2,7 +2,7 @@
 generated here (bass, chords, plucked guitar, a singing-like voice), mixed at random levels, so the app's
 whole path (drum separation, then hit detection) can be measured the way users meet it.
 
-Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30]
+Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30] [--perc 0.5] [--live 0.4]
 Writes NAME.wav (44.1 kHz stereo, 16-bit) and NAME.json (labels as in egmd_fetch.py, plus the mix settings).
 Nothing here comes from a copyrighted recording; the accompaniment is synthesised from scratch.
 """
@@ -13,6 +13,7 @@ from scipy.signal import lfilter, butter, resample_poly
 
 sys.path.insert(0, os.path.dirname(__file__))
 from egmd_fetch import open_archive, read_midi_notes, NOTE_CLASS, audio_onsets, best_shift
+from crowd import live as concert
 
 SR = 44100
 
@@ -191,6 +192,7 @@ def main():
     ap.add_argument('out'); ap.add_argument('--split', default='test'); ap.add_argument('--n', type=int, default=60)
     ap.add_argument('--seed', type=int, default=3); ap.add_argument('--max-dur', type=float, default=30)
     ap.add_argument('--perc', type=float, default=0, help='share of songs that also get claps, tambourine or shaker')
+    ap.add_argument('--live', type=float, default=0, help='share of songs made into a concert recording: applause before/after, the hall, clapping along (crowd.py)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     z = open_archive(); names = z.namelist()
@@ -232,13 +234,19 @@ def main():
         if a.perc > 0 and prnd.random_sample() < a.perc:
             ps, perc = percussion(len(d), float(r['bpm'] or 120), prnd, labels)
             mix = mix + ps * (rms(d) / rms(ps) * float(prnd.uniform(0.25, 0.7)))
+        live = None
+        lrnd = np.random.RandomState(a.seed * 1000 + i + 500000)   # own random stream again
+        if a.live > 0 and lrnd.random_sample() < a.live:
+            mix, pre, live = concert(mix, float(r['bpm'] or 120), lrnd, rms(d))
+            labels = [[round(t + pre, 4), c, v] for t, c, v in labels]
+            live['musicStart'] = round(pre, 3); live['musicEnd'] = round(pre + len(d) / SR, 3)
         mix *= 0.89 / max(1e-6, np.abs(mix).max())
         wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
         json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
-                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'duration': len(d) / SR},
+                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'duration': len(mix) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         if i % 10 == 0:
-            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc}', flush=True)
+            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live}', flush=True)
     print('done', flush=True)
 
 

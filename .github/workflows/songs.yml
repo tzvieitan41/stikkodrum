@@ -1,13 +1,14 @@
 # The whole app on song-like material: real E-GMD drumming (Google, CC BY 4.0) plus a generated
 # accompaniment, analysed in a headless browser exactly as on a phone (separation, then detection).
 #  - test: scores the current model and the candidates in tools/bench/models -> branch bench-results (songs.md)
-#  - rows: training rows from the train split, with separation, in 4 parallel parts -> branch train-songs
+#  - rows: training rows (and audience numbers) from the train split, with separation, in 8 parallel parts
+#    -> branch train-songs3 (only when started by hand or with [rows] in the commit message)
 name: Song benchmark
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/bench/models/**', 'tools/bench/songs_eval.js', 'tools/bench/egmd_songs.py', '.github/workflows/songs.yml']
+    paths: ['tools/bench/models/**', 'tools/bench/songs_eval.js', 'tools/bench/egmd_songs.py', 'tools/bench/crowd.py', '.github/workflows/songs.yml']
 permissions:
   contents: write
 jobs:
@@ -26,6 +27,10 @@ jobs:
         with: { path: songs-perc, key: "songs-perc-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py') }}" }
       # a second set where every song also has claps, tambourine or shaker (not drums: they must not be drawn)
       - run: python3 tools/bench/egmd_songs.py songs-perc --split test --n 60 --seed 5 --max-dur 30 --perc 1
+      - uses: actions/cache@v4
+        with: { path: songs-live, key: "songs-live-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py', 'tools/bench/crowd.py') }}" }
+      # a third set: concert recordings, applause before and after the music (none of it may be drawn)
+      - run: python3 tools/bench/egmd_songs.py songs-live --split test --n 60 --seed 7 --max-dur 30 --perc 0.3 --live 1
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
@@ -35,12 +40,13 @@ jobs:
           M=current; for f in tools/bench/models/*.json; do M="$M,$f"; done
           mkdir -p results && node tools/bench/songs_eval.js songs results/songs --models "$M"
           node tools/bench/songs_eval.js songs-perc results/songs-perc --models "$M"
+          node tools/bench/songs_eval.js songs-live results/songs-live --models "$M"
       - name: Add to branch bench-results
         run: |
           mkdir -p pub
           if git fetch -q origin bench-results; then for f in bench.md bench.json; do git show FETCH_HEAD:$f > pub/$f 2>/dev/null || rm -f pub/$f; done; fi
-          cp results/songs.md results/songs.json results/songs-perc.md results/songs-perc.json pub/
-          for f in pub/songs.md pub/songs-perc.md; do printf '\nCommit: %s\n' "$(git rev-parse --short HEAD)" >> $f; done
+          cp results/songs.md results/songs.json results/songs-perc.md results/songs-perc.json results/songs-live.md results/songs-live.json pub/
+          for f in pub/songs.md pub/songs-perc.md pub/songs-live.md; do printf '\nCommit: %s\n' "$(git rev-parse --short HEAD)" >> $f; done
           cd pub && git init -q && git checkout -q -b bench-results
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "song benchmark ${{ github.run_number }}"
@@ -56,17 +62,18 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install --quiet remotezip numpy scipy
-      # new seeds (the first 600 songs used 101-104), and 60% of the songs with claps / tambourine / shaker
-      - run: python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $((200 + ${{ matrix.part }})) --max-dur 30 --perc 0.6
+      # new seeds (earlier sets used 101-104 and 201-208); half the songs with claps / tambourine / shaker,
+      # 40% made into concert recordings (applause before and after, the hall, clapping along)
+      - run: python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $((300 + ${{ matrix.part }})) --max-dur 30 --perc 0.5 --live 0.4
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - name: Rows (attacks found on the separated drum track)
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          mkdir -p out && node tools/bench/songs_eval.js songs out/part --models tools/bench/models/mix-v3.json --rows out/rows-${{ matrix.part }}.csv
+          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/rows-${{ matrix.part }}.csv --crowd out/crowd-${{ matrix.part }}.csv
       - uses: actions/upload-artifact@v4
-        with: { name: 'rows-${{ matrix.part }}', path: 'out/rows-${{ matrix.part }}.csv', retention-days: 7 }
+        with: { name: 'rows-${{ matrix.part }}', path: 'out/*-${{ matrix.part }}.csv', retention-days: 7 }
   publish-rows:
     needs: rows
     runs-on: ubuntu-latest
@@ -74,9 +81,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: parts, pattern: 'rows-*', merge-multiple: true }
       - run: |
-          mkdir -p out && cat parts/*.csv | gzip -9 > out/songs2.csv.gz && ls -la out
-          cd out && printf 'Rows from E-GMD train-split drumming with generated accompaniment (60%% also with claps, tambourine or shaker), after drum separation in the app. Seeds 201-208.\n' > README.txt
-          git init -q && git checkout -q -b train-songs2
+          mkdir -p out && cat parts/rows-*.csv | gzip -9 > out/songs3.csv.gz && cat parts/crowd-*.csv | gzip -9 > out/crowd3.csv.gz && ls -la out
+          cd out && printf 'Rows from E-GMD train-split drumming with generated accompaniment (50%% also with claps, tambourine or shaker; 40%% as concert recordings with applause), after drum separation in the app. Seeds 301-308. crowd3: the audience numbers of every half second (label 1 = audience only, 0 = music, 2 = both).\n' > README.txt
+          git init -q && git checkout -q -b train-songs3
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "song training rows"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-songs2
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-songs3

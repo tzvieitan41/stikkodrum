@@ -185,6 +185,17 @@ function decode(ab){
     try{ var p = S.ctx.decodeAudioData(ab, res, rej); if(p && p.then) p.then(res,rej); }catch(err){ rej(err); }
   });
 }
+// hits where the full-song pass found only audience (applause, cheering: concert recordings) are dropped;
+// the pass marks each half second (crowdFeatures in the worker, a = audience)
+var CROWD_HOP=0.5;
+function crowdGate(hits, crowd){
+  S.crowdDropped=0;
+  if(!crowd || !crowd.length || crowd[0].a===undefined) return hits;
+  var t0=crowd[0].t, n=crowd.length;
+  var keep=hits.filter(function(h){ var i=Math.round((h.t-t0)/CROWD_HOP); return i<0 || i>=n || !crowd[i].a; });
+  S.crowdDropped=hits.length-keep.length;
+  return keep;
+}
 var BIG_FILE=300*1024*1024, MAX_SONG_SEC=600, LONG_SONG_SEC=360;
 function trimBuffer(buf, sec){
   var n=Math.floor(sec*buf.sampleRate), b=S.ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
@@ -232,7 +243,8 @@ function loadFile(file, fromList){
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
       overlay(true,t('analyzing'),0.05);
-      if(!stem) return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false); }); });
+      if(!stem) return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false); }); })
+        .then(function(rm){ if(rm){ S.crowd=rm.crowd||null; rm.hits=crowdGate(rm.hits, rm.crowd); } return rm; });
       // two passes: the drum track (kick, snare, hi-hat stay clean of bass and guitar)
       // and the full song (toms and cymbals, which the separation model partly removes; already under way)
       return anaP.then(function(a){
@@ -241,7 +253,8 @@ function loadFile(file, fromList){
         if(token!==S.fileToken) return null;
         return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, (long||lowMem)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[];
-          var out = rm && {hits:timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
+          if(rm) S.crowd=rm.crowd||null;
+          var out = rm && {hits:crowdGate(timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), rm.crowd), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
           if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents});
           return out;
         });
