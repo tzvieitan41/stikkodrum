@@ -147,6 +147,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .listen button[aria-pressed="true"]{background:var(--panel2);color:var(--accent2)}
 .sync{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 14px 6px}
 .sync .row{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.sizeSet small{color:var(--muted);font-weight:500;font-size:12px}
 .sync output{font-variant-numeric:tabular-nums;color:var(--accent2);direction:ltr;unicode-bidi:isolate}
 .sync .row button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;font:inherit;font-size:12px;padding:4px 8px;margin-inline-start:8px}
 .diag{direction:ltr;text-align:left;font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);background:#0d1017;border-radius:8px;padding:6px 8px;margin:4px 0;white-space:pre-wrap}
@@ -391,6 +392,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <input type="range" id="sync" min="-200" max="200" step="5" value="0" data-i18n-aria="sync" aria-label="סנכרון">
     <div id="diag" class="diag" hidden></div>
     <div class="hint" data-i18n="syncHint">ימינה = התופים מאחרים · באוזניות בלוטות׳ לחץ "כיול בהקשות"</div>
+  </div>
+  <div class="sync sizeSet">
+    <div class="row"><span><span data-i18n="kitSize">גודל התופים</span> <small id="kitSizeWhere"></small></span><span><output id="kitSizeVal">100%</output><button id="kitSizeReset" type="button" data-i18n="reset">איפוס</button></span></div>
+    <input type="range" id="kitSize" min="80" max="180" step="5" value="100" data-i18n-aria="kitSize" aria-label="גודל התופים">
+    <div class="hint" data-i18n="kitSizeHint">גדול יותר = קל יותר לתופף על המסך. נשמר בנפרד לטלפון לרוחב ולאורך.</div>
   </div>
   <label class="mixRow" id="mixRow"><input type="checkbox" id="mixOthers"><span class="sw" aria-hidden="true"></span><span data-i18n="mixLabel">לנגן עם שיר מאפליקציה אחרת</span></label>
   <div class="mixHint" id="mixHint" hidden data-i18n="mixHint">הפעל שיר בספוטיפיי או באפליקציה אחרת, וחזור לכאן לתופף. מתג השקט: על צלצול.</div>

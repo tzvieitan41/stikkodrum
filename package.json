@@ -1,6 +1,6 @@
 {
   "name": "stikkodrum",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "private": true,
   "description": "StikkoDrum: see how the drums of any song are played. Android and iPhone app wrappers (Capacitor) around the web app in this folder.",
   "scripts": {

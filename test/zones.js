@@ -50,6 +50,15 @@ const {chromium}=require('playwright'), fs=require('fs');
   const mic=await p.evaluate(()=>({on:MIC.on, heard:MIC.total, seen:MIC.seen.length, name:document.querySelector('#drumName span').textContent}));
   ok(mic.on && mic.heard>48000 && mic.seen>0, 'microphone: hears and finds hits '+JSON.stringify(mic));
   await p.click('#micBtn'); ok(!(await p.evaluate(()=>MIC.on)) && (await p.getAttribute('#micBtn','aria-pressed'))==='false', 'microphone stops');
+  // drum size: larger by default sideways, adjustable in Settings, kept per orientation
+  const q=await b.newPage({viewport:{width:844,height:390}}); q.on('pageerror',e=>errs.push(e.message));
+  await q.addInitScript(()=>{ localStorage.setItem('introSeen','1'); localStorage.setItem('lang','he'); localStorage.setItem('kitView','top'); });
+  await q.goto('http://localhost:8766/index.html'); await q.waitForTimeout(400);
+  const vb0=await q.getAttribute('#kit','viewBox');
+  await q.evaluate(()=>{ const el=document.getElementById('kitSize'); el.value=170; el.dispatchEvent(new Event('input')); });
+  const z=await q.evaluate(()=>({land:localStorage.getItem('kitSize-land'), port:localStorage.getItem('kitSize-port'), zoom:kitZoom(), vb:document.getElementById('kit').getAttribute('viewBox')}));
+  ok(vb0.split(' ')[2]<400 && z.land==='170' && z.port===null && z.zoom===1.7 && +z.vb.split(' ')[2] < +vb0.split(' ')[2], 'drum size: sideways default larger, slider closes in, kept for sideways only '+vb0+' -> '+JSON.stringify(z));
+  await q.close();
   ok(errs.length===0, 'no page errors '+errs.join('|'));
   await b.close(); console.log(fails? fails+' FAILED':'all passed'); process.exit(fails?1:0);
 })();

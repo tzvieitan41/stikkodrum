@@ -123,9 +123,18 @@ function fit(){
   pts.push(proj(KICK_PEDAL.heel), proj(HH_PEDAL.heel));
   var x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; pts.forEach(function(p){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); });
   var top=Math.min(40, H*0.14), bot=6, side=8;
-  var s=Math.min((W-2*side)/(x1-x0), (H-top-bot)/(y1-y0));
-  VW={s:s, ox:W/2-s*(x0+x1)/2, oy:top+(H-top-bot)/2-s*(y0+y1)/2};
+  var s=Math.min((W-2*side)/(x1-x0), (H-top-bot)/(y1-y0)), cx=(x0+x1)/2, cy=(y0+y1)/2;
+  // drum size (Settings): larger than "whole kit in view", centered on the drums; the outer cymbals may run off the edge
+  var z=ZOOM();
+  if(z>1.001){
+    var d=[]; ['snare','t1','t2','ft','kick','hh'].forEach(function(id){ var o=KIT[id]; d=d.concat(ring(o.c,o.a,o.b,o.r,12)); });
+    var a0=1e9,a1=-1e9,b0=1e9,b1=-1e9; d.forEach(function(p){ a0=Math.min(a0,p[0]); a1=Math.max(a1,p[0]); b0=Math.min(b0,p[1]); b1=Math.max(b1,p[1]); });
+    var k=Math.min(1,(z-1)/0.35); cx=cx*(1-0.4*k)+(a0+a1)/2*0.4*k; cy=cy*(1-k)+(b0+b1)/2*k;
+    s*=z;
+  }
+  VW={s:s, ox:W/2-s*cx, oy:top+(H-top-bot)/2-s*cy};
 }
+function ZOOM(){ return (typeof kitZoom==='function') ? kitZoom() : 1; }
 
 // ---------- background: floor, rug, contact shadows and all the stands ----------
 function drawBG(){
@@ -627,6 +636,7 @@ function setView(angle, silent){
   if(api.on){ requestAnimationFrame(function(){ layout(); layoutLane(); }); }
 }
 api.setView=setView;
+api.relayout=function(){ ready=false; LW=0; if(api.on) requestAnimationFrame(function(){ layout(); layoutLane(); }); };
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
   cv=$('kit3'); lane=$('lane'); if(!cv) return;

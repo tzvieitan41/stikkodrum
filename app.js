@@ -873,6 +873,27 @@ function setSync(v){ v=Math.max(-200,Math.min(200,Math.round(+v))); S.syncMs=v; 
 syncEl.addEventListener('input', function(){ setSync(syncEl.value); });
 $('syncReset').addEventListener('click', function(){ setSync(0); });
 try{ var sv=localStorage.getItem('drumSync'); setSync(sv!==null ? +sv : 0); }catch(e){ setSync(0); }
+// ---------------- drum size ----------------
+// Settings > Drum size: how large the kit is drawn, kept apart for the phone held sideways (where the kit is short
+// and wide, and drumming on the screen is easiest: larger by default) and upright. Above 100% the view closes in
+// on the drums; the outer cymbals may run off the edge.
+var LAND_MQ=window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 540px)') : null;
+function isLand(){ return !!(LAND_MQ && LAND_MQ.matches); }
+var ZOOM_DEF={land:135, port:100};
+function zoomPct(){ var k=isLand()?'land':'port'; try{ var v=localStorage.getItem('kitSize-'+k); if(v!==null && isFinite(+v)) return +v; }catch(e){} return ZOOM_DEF[k]; }
+function kitZoom(){ return zoomPct()/100; }
+function applyZoom(){
+  // the photo is less sharp than the drawn kit: it closes in a little less
+  var z=1+(kitZoom()-1)*0.65, W0=400, H0=270, cx=280, cy=139, k=Math.min(1,Math.max(0,(z-1)/0.25));
+  cx=cx*(1-k)+262*k; cy=cy*(1-k)+146*k;               // toward the drums' center in the photo
+  var w=W0/z, h=H0/z; $('kit').setAttribute('viewBox', (cx-w/2).toFixed(1)+' '+(cy-h/2).toFixed(1)+' '+w.toFixed(1)+' '+h.toFixed(1));
+  if(window.K3 && K3.relayout) K3.relayout();
+  var el=$('kitSize'); if(el){ el.value=zoomPct(); paintRange(el); $('kitSizeVal').textContent='\u2066'+zoomPct()+'%\u2069'; $('kitSizeWhere').textContent=t(isLand()?'sizeLand':'sizePort'); }
+}
+$('kitSize').addEventListener('input', function(){ try{ localStorage.setItem('kitSize-'+(isLand()?'land':'port'), String(+this.value)); }catch(e){} applyZoom(); });
+$('kitSizeReset').addEventListener('click', function(){ try{ localStorage.removeItem('kitSize-'+(isLand()?'land':'port')); }catch(e){} applyZoom(); });
+if(LAND_MQ){ if(LAND_MQ.addEventListener) LAND_MQ.addEventListener('change', applyZoom); else if(LAND_MQ.addListener) LAND_MQ.addListener(applyZoom); }
+applyZoom();
 function paintRange(el, centered){
   var p=(el.value-el.min)/(el.max-el.min)*100;
   if(centered){ el.style.setProperty('--a', Math.min(50,p)+'%'); el.style.setProperty('--b', Math.max(50,p)+'%'); }
@@ -1676,7 +1697,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.17.0';
+var APP_VERSION='0.17.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

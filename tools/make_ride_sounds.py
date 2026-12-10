@@ -2,9 +2,9 @@
 
 The library behind sounds/ (Sonic Pi samples, CC0) has no ride cymbal: sounds/ride.wav is its soft crash
 played slower, and stays the ride's bow ("ping"). The two other ways of playing a ride are built from it:
-  bell  the cup near the center: a clear, bell-like tone that cuts through. Made from a dozen inharmonic
-        partials (a cup rings like a small bell: strong partials from about 0.6 to 4 kHz, slowly decaying),
-        a short stick click, and a little of the bow's wash.
+  bell  the cup near the center: a bright, glassy ping that cuts through and dies in about a second. The bow's
+        own sound with its low part removed and a shorter tail, a short high metallic edge on the attack,
+        and a stick click.
   edge  the outer edge, struck with the shoulder of the stick: a big washy crash-like roar. The bow played
         slower and louder, mixed with the soft crash (c1.wav), with more low wash and a longer tail.
 Both are deterministic (fixed random seed) and, like their sources, CC0.
@@ -44,21 +44,21 @@ def main():
     rng = np.random.RandomState(53)
     bow = load('sounds/ride.wav'); crash = load('sounds/c1.wav')
     # ---- bell ----
-    dur = 2.6; t = np.arange(int(SR * dur)) / SR
-    parts = [(612, 1.0, 1.9), (1047, 0.8, 1.6), (1530, 0.65, 1.3), (2186, 0.55, 1.1), (2655, 0.35, 0.9),
-             (3302, 0.4, 0.8), (3914, 0.25, 0.6), (4630, 0.18, 0.45), (5480, 0.12, 0.35), (6720, 0.08, 0.25)]
-    bell = np.zeros_like(t)
-    for f, a, tau in parts:
-        for det in (-1.6, 1.6):          # each partial is a close pair: the slow beating of a real cup
-            ff = f * (1 + det / 1000 * rng.uniform(0.5, 1.2))
-            bell += a * 0.5 * np.sin(2 * np.pi * ff * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / tau)
-    att = np.minimum(1, t / 0.0015); bell *= att
-    click = rng.randn(len(t)) * np.exp(-t / 0.004)
-    click = sosfilt(butter(2, [2500, 9000], 'bandpass', fs=SR, output='sos'), click)
-    wash = np.zeros_like(t); wb = sosfilt(butter(2, 3000, 'highpass', fs=SR, output='sos'), bow)
-    wash[:min(len(t), len(wb))] = wb[:len(t)]
-    bell = bell / np.abs(bell).max() + 0.55 * click / (np.abs(click).max() + 1e-12) + 0.32 * wash
-    save('sounds/ride-bell.wav', fade(bell))
+    # (a first version rang a dozen long, pure partials: it sounded like a church bell. A ride's cup is struck
+    # hard and is mostly a bright, glassy "ping" that dies in about a second, with only a little tone.)
+    dur = 1.5; t = np.arange(int(SR * dur)) / SR
+    head = np.zeros_like(t); hb = sosfilt(butter(4, 1400, 'highpass', fs=SR, output='sos'), bow)
+    head[:min(len(t), len(hb))] = hb[:len(t)]
+    head *= np.exp(-t / 0.55)                      # a shorter tail than the bow
+    ping = np.zeros_like(t)
+    for f, a, tau in [(2310, 1.0, 0.16), (3470, 0.7, 0.12), (5120, 0.45, 0.08)]:   # a short, high, metallic edge on the attack
+        ping += a * np.sin(2 * np.pi * f * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / tau)
+    ping *= np.minimum(1, t / 0.001)
+    click = rng.randn(len(t)) * np.exp(-t / 0.003)
+    click = sosfilt(butter(2, [3000, 10000], 'bandpass', fs=SR, output='sos'), click)
+    nz = lambda v: v / (np.abs(v).max() + 1e-12)
+    bell = 1.0 * nz(head) + 0.32 * nz(ping) + 0.5 * nz(click)
+    save('sounds/ride-bell.wav', fade(bell, 80))
     # ---- edge ----
     a = slow(bow, 0.9); b = crash
     n = max(len(a), len(b)) + int(0.4 * SR); edge = np.zeros(n)
