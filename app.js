@@ -1591,16 +1591,20 @@ var NATIVE = window.NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform &
 function openShared(url){
   if(!url || !/^(file|content):/.test(url)) return;
   var name=decodeURIComponent(String(url).split('?')[0].split('/').pop()||'song'), FS=Capacitor.Plugins && Capacitor.Plugins.Filesystem;
-  var got = /^file:/.test(url)
-    ? fetch(Capacitor.convertFileSrc(url)).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.blob(); })
-    : FS.readFile({path:url}).then(function(r){ var bin=atob(r.data), a=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a]); });
+  // through the Filesystem plugin (the web view's own file server does not answer fetch() on iPhone); straight
+  // from the file server only where the plugin is missing
+  var viaPlugin=function(){ return FS.readFile({path:url}).then(function(r){
+    if(r.data instanceof Blob) return r.data;
+    var bin=atob(r.data), a=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a]); }); };
+  var got = FS ? viaPlugin()
+    : fetch(Capacitor.convertFileSrc(url)).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.blob(); });
   got.then(function(b){
     ['intro','about','diag'].forEach(function(id){ if($(id)) $(id).hidden=true; });
     if(!$('setSheet').hidden) closeSettings();
     loadFile(new File([b], name, {type:b.type||''}));
     // the copy in the Inbox is no longer needed: the song is kept in "My songs"
     if(/^file:/.test(url) && /\/Inbox\//.test(url) && FS) FS.deleteFile({path:url}).catch(function(){});
-  }).catch(function(e){ console.warn('shared file', e); setMsg(t('openFailed')+name); });
+  }).catch(function(e){ console.warn('shared file: '+(e && e.message || e)); setMsg(t('openFailed')+name); });
 }
 if(NATIVE){
   document.documentElement.classList.add('native');
