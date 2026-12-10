@@ -192,7 +192,10 @@ function crowdGate(hits, crowd){
   S.crowdDropped=0;
   if(!crowd || !crowd.length || crowd[0].a===undefined) return hits;
   var t0=crowd[0].t, n=crowd.length;
-  var keep=hits.filter(function(h){ var i=Math.round((h.t-t0)/CROWD_HOP); return i<0 || i>=n || !crowd[i].a; });
+  // a hit goes only when its half second and both neighbours are audience: the half second where the music
+  // starts or stops keeps its hits (the first and last notes matter more than a few claps)
+  var aud=function(i){ return i<0 || i>=n || crowd[i].a; };
+  var keep=hits.filter(function(h){ var i=Math.round((h.t-t0)/CROWD_HOP); return i<0 || i>=n || !(crowd[i].a && aud(i-1) && aud(i+1)); });
   S.crowdDropped=hits.length-keep.length;
   return keep;
 }
