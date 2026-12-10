@@ -1,5 +1,7 @@
-// StikkoDrum's own iPhone code, added to the Capacitor project by scripts/build-ios.sh (appended to
-// AppDelegate.swift, so no change to the Xcode project's file list is needed).
+// StikkoDrum's own iPhone code, added to the Capacitor project by scripts/build-ios.sh: appended to
+// AppDelegate.swift (so the Xcode project's file list stays as Capacitor made it), and listed in the
+// generated capacitor.config.json (packageClassList), so Capacitor starts it with its own plugins and the
+// web app sees it from the first moment.
 //
 // MusicPicker: the iPhone's own Music library picker. The chosen song is copied out of the library as an .m4a
 // file in the app's temporary folder, and its path handed to the web app, which reads it and opens it like
@@ -84,12 +86,5 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
                 call.reject("Copy failed: \(export.error?.localizedDescription ?? "unknown")", "EXPORT")
             }
         }
-    }
-}
-
-// The app's web view controller, which registers our plugins (set in Main.storyboard by build-ios.sh)
-class MainViewController: CAPBridgeViewController {
-    override open func capacitorDidLoad() {
-        bridge?.registerPluginInstance(MusicPickerPlugin())
     }
 }

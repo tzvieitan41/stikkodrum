@@ -1612,7 +1612,7 @@ function openShared(url){
 // iPhone app: "Choose a song" first asks where from: the iPhone's Music library (our native picker,
 // native/ios/StikkoNative.swift) or Files and Photos (the usual file chooser)
 function pickFromMusic(){
-  var MP=Capacitor.Plugins.MusicPicker, FS=Capacitor.Plugins.Filesystem;
+  var MP=Capacitor.Plugins.MusicPicker||Capacitor.registerPlugin('MusicPicker'), FS=Capacitor.Plugins.Filesystem;
   ensureCtx();
   MP.pick({prompt:t('srcMusicPrompt')}).then(function(r){
     overlay(true, t('musicCopying'), 0.02);
@@ -1629,7 +1629,7 @@ function pickFromMusic(){
 }
 function setupMusicLibrary(){
   if(!(NATIVE && Capacitor.getPlatform && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('MusicPicker'))) return;
-  var MP=Capacitor.Plugins.MusicPicker;
+  var MP=Capacitor.Plugins.MusicPicker||Capacitor.registerPlugin('MusicPicker');
   MP.addListener('picked', function(){ overlay(true, t('musicCopying'), 0.02); });
   var letThrough=false;                               // set by "Files and Photos": open the real chooser
   $('file').addEventListener('click', function(e){

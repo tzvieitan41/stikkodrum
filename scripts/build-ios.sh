@@ -43,9 +43,12 @@ for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.
 perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
-# our own native code (the Music library picker), and the view controller that registers it
+# our own native code (the Music library picker)
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
-perl -0pi -e 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App" customModuleProvider="target"/' $A/Base.lproj/Main.storyboard
-grep -n 'customClass="MainViewController"' $A/Base.lproj/Main.storyboard
 npx cap sync ios
+# Capacitor starts the plugins listed here (by class name) when the app opens: add ours, after the sync wrote it
+node -e "
+const f='$A/capacitor.config.json', c=JSON.parse(require('fs').readFileSync(f,'utf8'));
+c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin'])];
+require('fs').writeFileSync(f, JSON.stringify(c, null, 2)); console.log('plugins:', c.packageClassList.join(', '));"
 echo "ios/: $(du -sh ios | cut -f1)"
