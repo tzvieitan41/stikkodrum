@@ -22,7 +22,7 @@ plutil -replace CFBundleDisplayName -string "StikkoDrum" $PL
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO $PL
 # the file picker can offer "Take Video": iOS needs a reason for the camera and microphone, or it closes the app
 plutil -replace NSCameraUsageDescription -string "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded." $PL
-plutil -replace NSMicrophoneUsageDescription -string "Only for the sound of a video you choose to record to open in StikkoDrum. Nothing is uploaded." $PL
+plutil -replace NSMicrophoneUsageDescription -string "To hear the drums you play and show each hit on the kit, and for the sound of a video you choose to record. Nothing is recorded or uploaded." $PL
 plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your iPhone." $PL
 plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
 plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL

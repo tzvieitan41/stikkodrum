@@ -22,6 +22,8 @@ find $A/res -name 'splash.png' -delete
 for d in native/res/mipmap-*; do cp $d/*.png $A/res/$(basename $d)/; done
 cp native/res/drawable/splash.png $A/res/drawable/splash.png
 cp native/res/values-ic_launcher_background.xml $A/res/values/ic_launcher_background.xml
+# the microphone: "Mic" listens to the drums you play (the web view asks for it when the button is pressed)
+grep -q RECORD_AUDIO $A/AndroidManifest.xml || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' $A/AndroidManifest.xml
 # keep the screen on while the app is open (it is used while playing drums)
 PKG_DIR=$A/java/$(echo "$APP_ID" | tr . /)
 cat > $PKG_DIR/MainActivity.java <<JAVA

@@ -3,14 +3,15 @@
 snare: center (38) / rim = rimshot (40) / side = cross-stick (37);  ride: bow (51) / bell (53) / edge (59).
 Also finds the level (dB under the song's typical snare) below which a plain snare hit counts as a ghost note
 (MIDI velocity under 40 of 127).
-Kits are held out for the scores (a kit never appears in both training and test), then the final networks are
-trained on everything. Writes art.json (for the app) and art.md (scores).
+Scores come from 5 folds with kits held out (a kit is never in both training and test); a stroke other than the
+plain one is said only above a threshold chosen there for precision. Then the final networks are trained on everything. Writes art.json (for the app) and art.md (scores).
 Usage: python3 train_art.py ROWS.csv[.gz] [--out art.json] [--hidden 32]
 """
 import argparse, gzip, json
 import numpy as np
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import GroupKFold
 
 SETS = {'snare': {38: 'center', 40: 'rim', 37: 'side'}, 'ride': {51: 'bow', 53: 'bell', 59: 'edge'}}
 
@@ -45,21 +46,30 @@ def scores(pred, y, labels):
     return out
 
 
-def tune_weights(P, y, classes):
-    """per-class multipliers on the probabilities, chosen for the best mean F1 on held-out kits"""
-    w = np.ones(len(classes))
-    def macro(wv):
-        pred = classes[(P * wv).argmax(1)]
-        s = scores(pred, y, classes)
-        return np.mean([2 * v['precision'] * v['recall'] / max(1e-9, v['precision'] + v['recall']) for v in s.values()])
-    best = macro(w)
-    for _ in range(3):
-        for i in range(1, len(classes)):
-            for m in [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 3]:
-                wv = w.copy(); wv[i] = m; s = macro(wv)
-                if s > best + 1e-4:
-                    best, w = s, wv
-    return w, best
+def thresholds(P, y, classes, default, target=0.7, fallback=0.9):
+    """A stroke other than the plain one is said only when the network is sure enough: per stroke, the lowest
+    threshold whose precision on held-out kits reaches TARGET (or FALLBACK, the most careful, if none does)."""
+    th = []
+    for ci, c in enumerate(classes):
+        if c == default:
+            th.append(0.0); continue
+        pick = fallback
+        for t in np.arange(0.3, 0.991, 0.01):
+            pred = P[:, ci] >= t; tp = (pred & (y == c)).sum()
+            if pred.sum() >= 5 and tp / pred.sum() >= target:
+                pick = float(t); break
+        th.append(round(pick, 2))
+    return np.array(th)
+
+
+def decide(P, classes, th, default):
+    di = list(classes).index(default); out = np.full(len(P), default, dtype=object)
+    best = np.zeros(len(P))
+    for ci, c in enumerate(classes):
+        if ci == di: continue
+        r = np.where(P[:, ci] >= th[ci], P[:, ci] / th[ci], 0)
+        m = r > best; out[m] = c; best[m] = r[m]
+    return out
 
 
 def main():
@@ -76,37 +86,41 @@ def main():
         rows = [r for r in D[kind] if r[1] in names]
         X = np.array([r[3] for r in rows], np.float32); y = np.array([names[r[1]] for r in rows]); kits = np.array([r[0] for r in rows])
         vel = np.array([r[2] for r in rows])
-        uk = np.unique(kits); rng = np.random.RandomState(7); rng.shuffle(uk)
-        test_k = set(uk[:max(2, len(uk) // 5)]); te = np.array([k in test_k for k in kits])
-        md.append(f'\n## {kind}: {len(rows)} attacks, {len(uk)} kits ({len(test_k)} held out)\n')
+        default = 'center' if kind == 'snare' else 'bow'
+        uk = np.unique(kits)
+        md.append(f'\n## {kind}: {len(rows)} attacks, {len(uk)} kits, 5-fold with kits held out\n')
         md.append('counts: ' + ', '.join(f'{c} {int((y == c).sum())}' for c in names.values()) + '\n')
-        sc, clf = fit(X[~te], y[~te], hidden)
-        P = clf.predict_proba(sc.transform(X[te])); classes = clf.classes_
-        base = scores(classes[P.argmax(1)], y[te], classes)
-        w, mf = tune_weights(P, y[te], classes)
-        tuned = scores(classes[(P * w).argmax(1)], y[te], classes)
-        md.append(f'\n| stroke | held-out notes | precision | recall | precision (tuned) | recall (tuned) |\n|---|---|---|---|---|---|\n')
-        for c in classes:
-            md.append(f'| {c} | {base[c]["n"]} | {base[c]["precision"]:.2f} | {base[c]["recall"]:.2f} | {tuned[c]["precision"]:.2f} | {tuned[c]["recall"]:.2f} |\n')
-        pred = classes[(P * w).argmax(1)]
+        P = None
+        for tr, te in GroupKFold(5).split(X, y, kits):
+            sc, clf = fit(X[tr], y[tr], hidden)
+            p = clf.predict_proba(sc.transform(X[te]))
+            if P is None: P = np.zeros((len(X), p.shape[1])); classes = clf.classes_
+            P[te] = p
+        th = thresholds(P, y, classes, default)
+        pred = decide(P, classes, th, default)
+        sc_ = scores(pred, y, classes)
+        md.append(f'\n| stroke | notes | precision | recall | threshold |\n|---|---|---|---|---|\n')
+        for ci, c in enumerate(classes):
+            md.append(f'| {c} | {sc_[c]["n"]} | {sc_[c]["precision"]:.2f} | {sc_[c]["recall"]:.2f} | {th[ci]} |\n')
         md.append('\nconfusion (rows = true, columns = said): ' + ' / '.join(c for c in classes) + '\n\n')
         for c in classes:
-            md.append('    ' + c.ljust(7) + ' ' + ' '.join(str(int(((y[te] == c) & (pred == d)).sum())).rjust(6) for d in classes) + '\n')
+            md.append('    ' + c.ljust(7) + ' ' + ' '.join(str(int(((y == c) & (pred == d)).sum())).rjust(6) for d in classes) + '\n')
         entry = {}
         if kind == 'snare':
             # ghost notes: a plain hit whose level is far under the file's typical snare
             m = y == 'center'; lv = X[m, 46 + 20]; g = vel[m] < 40 / 127
-            best = (-11.0, 0.0)
-            for th in np.arange(-20, -3, 0.5):
-                p = lv < th; tp = (p & g).sum(); f1 = 2 * tp / max(1, 2 * tp + (p & ~g).sum() + (~p & g).sum())
-                if f1 > best[1]:
-                    best = (float(th), float(f1))
+            # careful here too: the loudest threshold whose precision reaches 0.6, at most -6 dB
+            best = (-12.0, 0.0, 0.0)
+            for th_ in np.arange(-6, -16, -0.5):
+                p = lv < th_; tp = (p & g).sum(); pr = tp / max(1, p.sum())
+                if pr >= 0.6:
+                    best = (float(th_), float(pr), float(tp / max(1, g.sum()))); break
             entry['ghost'] = best[0]
             md.append(f'\nghost notes (velocity < 40): {int(g.sum())} of {int(m.sum())} plain hits; below {best[0]} dB '
-                      f'under the typical snare: F1 {best[1]:.2f}\n')
+                      f'under the typical snare: precision {best[1]:.2f}, recall {best[2]:.2f}\n')
         # final network on every kit
         sc, clf = fit(X, y, hidden, seed=1)
-        entry.update({'labels': [str(c) for c in clf.classes_], 'w': [round(float(v), 3) for v in w],
+        entry.update({'labels': [str(c) for c in clf.classes_], 'th': [float(v) for v in th], 'default': default,
                       'mean': [round(float(v), 6) for v in sc.mean_], 'scale': [round(float(v), 6) for v in sc.scale_],
                       'W': [np.round(c, 5).tolist() for c in clf.coefs_], 'b': [np.round(c, 5).tolist() for c in clf.intercepts_]})
         model[kind] = entry

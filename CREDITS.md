@@ -28,6 +28,7 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
 - Source: [sonic-pi-net/sonic-pi](https://github.com/sonic-pi-net/sonic-pi), `etc/samples`. Originally recorded by menegass on freesound.org.
 - Licence: **CC0 1.0** (public domain). Commercial use: **allowed**. The Sonic Pi samples README is kept as `sounds/SONIC-PI-SAMPLES-README.md`.
 - The ride uses the soft crash recording played slower; the library has no ride cymbal.
+- The ride's bell and edge (`sounds/ride-bell.wav`, `sounds/ride-edge.wav`) are made by `tools/make_ride_sounds.py` from those same CC0 recordings plus synthesized bell partials and noise; CC0 like their sources.
 
 ## Drum kit picture
 

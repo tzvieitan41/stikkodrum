@@ -22,13 +22,15 @@ function clamp(x,a,b){ return x<a?a:x>b?b:x; }
 function facing(towardMe, inward){ return unit([Math.sin(inward*D2R), -Math.sin(towardMe*D2R), Math.cos(towardMe*D2R)]); }
 var KIT = {
   kick: {kind:'kick', c:[4,38,28],   r:27.5, depth:44, n:[0,-1,0]},
-  snare:{kind:'drum', c:[-20,8,62],  r:17.8, depth:18, n:facing(5,2), metal:1, lugs:10},
+  // the snare and the ride are drawn larger than life (about 18" and 26"), so their zones - and the stroke
+  // that was played on them - are easy to see and to tap on a phone
+  snare:{kind:'drum', c:[-19,4,63],  r:22.5, depth:18, n:facing(9,2), metal:1, lugs:10},
   t1:   {kind:'drum', c:[-13,50,80], r:12.7, depth:20, n:facing(22,9), lugs:6},
   t2:   {kind:'drum', c:[19,52,80],  r:15.2, depth:23, n:facing(22,-9), lugs:6},
   ft:   {kind:'drum', c:[46,12,58],  r:20.3, depth:40, n:facing(2,-2), lugs:8, legs:1},
   hh:   {kind:'hh',   c:[-50,18,80], r:17.8, n:facing(4,0)},
   c1:   {kind:'cym',  c:[-40,64,112],r:22.9, n:facing(16,14)},
-  ride: {kind:'cym',  c:[58,58,94],  r:27,   n:facing(9,-8)},
+  ride: {kind:'cym',  c:[66,44,90],  r:33,   n:facing(14,-8)},
   c2:   {kind:'cym',  c:[80,90,114], r:22.9, n:facing(16,-16)}
 };
 var IDS = ['kick','snare','t1','t2','ft','hh','c1','ride','c2'];
@@ -52,9 +54,14 @@ IDS.forEach(function(id){ var o=KIT[id], ref=Math.abs(o.n[2])>0.5?[0,1,0]:[0,0,1
   o.b = unit(cross(o.n,o.a)); if(Math.abs(o.n[2])>0.5 && o.b[1]<0) o.b=mul(o.b,-1); if(Math.abs(o.n[2])<=0.5 && o.b[2]<0) o.b=mul(o.b,-1);
 });
 function onHead(id, x, y, up){ var o=KIT[id]; return add(add(add(o.c, mul(o.a,x)), mul(o.b,y)), mul(o.n, up||0)); }
-function hitPoint(k, d){
+function hitPoint(k, d, a){
   var id=EL3[d], s=STRIKE[k][d]||[0,0], up=0.6;
   if(id==='hh') return add(onHead('hh', s[0], s[1], 0), [0,0,1.2]);
+  if(a && (d===1 || d===7)){ var r=KIT[id].r, sg=k==='L'?-1:1;   // where that stroke lands (see ZONES)
+    if(a==='rim') s=[sg*0.4*r, -0.86*r];          // rimshot: on the rim nearest the drummer
+    else if(a==='side') s=[-0.25*r, -0.62*r];     // cross-stick: the stick lies over the near rim
+    else if(a==='bell') s=[0.03*r, -0.08*r];
+    else if(a==='edge' && d===7) s=[-0.5*r, -0.82*r]; }
   return onHead(id, s[0], s[1], up);
 }
 function restPoint(k){ return k==='L' ? add(hitPoint('L',1),[2,-4,9]) : add(hitPoint('R',2),[4,-3,9]); }
@@ -136,13 +143,14 @@ function drawBG(){
   function shadow(x,y,rx,ry,a){ var sp=[]; for(var i=0;i<=36;i++){ var f=i/36*2*Math.PI; sp.push(proj([x+rx*Math.cos(f), y+ry*Math.sin(f), 0])); }
     var p=proj([x,y,0]), rr=Math.max(rx,ry)*pxPerCm([x,y,0]); var gg=c.createRadialGradient(p[0],p[1],0,p[0],p[1],rr); gg.addColorStop(0,'rgba(0,0,0,'+a+')'); gg.addColorStop(1,'rgba(0,0,0,0)');
     poly(c, sp, true); c.fillStyle=gg; c.fill(); }
-  shadow(4,60,34,30,0.75); shadow(-20,8,24,24,0.55); shadow(46,12,28,26,0.65); shadow(-50,18,24,22,0.5); shadow(-40,68,26,22,0.4); shadow(58,62,26,22,0.4); shadow(80,94,24,20,0.35);
+  shadow(4,60,34,30,0.75); shadow(KIT.snare.c[0],KIT.snare.c[1],28,28,0.55); shadow(46,12,28,26,0.65); shadow(-50,18,24,22,0.5); shadow(-40,68,26,22,0.4); shadow(KIT.ride.c[0],KIT.ride.c[1]+4,26,22,0.4); shadow(80,94,24,20,0.35);
   // stands: tripods and poles (the drums and cymbals are drawn over them)
   function tripod(x,y,top,spread){ var hub=[x,y,14]; [0,120,240].forEach(function(a){ var f=(a+30)*D2R; tube3(c,[x+spread*Math.cos(f), y+spread*Math.sin(f), 0], hub, 1.6); }); tube3(c,[x,y,0],[x,y,top],2.2); }
-  tripod(-40,70,104,26); tripod(58,64,86,28); tripod(80,96,106,26);
+  tripod(-40,70,104,26); tripod(KIT.ride.c[0],KIT.ride.c[1]+6,KIT.ride.c[2]-8,28); tripod(80,96,106,26);
   tripod(-50,22,0.1,24); tube3(c,[-50,22,0],[-50,22,77],2.4);         // hi-hat stand up to the bottom cymbal
-  tripod(-20,10,0.1,20); tube3(c,[-20,10,4],[-20,10,40],2.2);          // snare stand
-  [[-14,-4],[14,4],[-2,14]].forEach(function(q,i){ var o=KIT.snare, f=(i*120+60)*D2R; tube3(c,[-20,10,40], add(sub(o.c,mul(o.n,o.depth+1)),[o.r*0.8*Math.cos(f),o.r*0.8*Math.sin(f),0]),1.4); });
+  var SX=KIT.snare.c[0], SY=KIT.snare.c[1]+2;
+  tripod(SX,SY,0.1,20); tube3(c,[SX,SY,4],[SX,SY,40],2.2);          // snare stand
+  [[-14,-4],[14,4],[-2,14]].forEach(function(q,i){ var o=KIT.snare, f=(i*120+60)*D2R; tube3(c,[SX,SY,40], add(sub(o.c,mul(o.n,o.depth+1)),[o.r*0.8*Math.cos(f),o.r*0.8*Math.sin(f),0]),1.4); });
   // floor tom legs
   [40,160,280].forEach(function(a){ var o=KIT.ft, f=a*D2R, top=add(sub(o.c,mul(o.n,o.depth*0.35)),[ (o.r+1.5)*Math.cos(f), (o.r+1.5)*Math.sin(f), 0]);
     tube3(c, [top[0]+5*Math.cos(f), top[1]+5*Math.sin(f), 0], top, 1.8); });
@@ -372,12 +380,13 @@ function layoutLane(){
 function lastHit(id, v){
   var g=GEOM[id], arr=S.byEl[id]||[], i=adv('e'+id,arr,v), last=i>0?arr[i-1]:null, age=last?v-last.t:99;
   var tapAge=g&&g.tapT?performance.now()/1000-g.tapT:99;
-  if(tapAge<age || !(age>=0)){ age=tapAge; last=tapAge<99?{v:g.tapV}:null; }
-  return {age:age, v:last?(last.v||0.8):0};
+  if(tapAge<age || !(age>=0)){ age=tapAge; last=tapAge<99?{v:g.tapV, a:g.tapA}:null; }
+  return {age:age, v:last?(last.v||0.8):0, a:last?last.a:null};
 }
 function drumFlash(c, id, lh){
   var s=SPR[id], dur=0.45; if(!s || !(lh.age>=0) || lh.age>dur) return;
   var a=lh.age/dur, vel=lh.v, m=s.tr, col=ACC[id];
+  if(id==='snare' && (lh.a==='rim' || lh.a==='side')){ zoneFlash(c, 'snare', lh, m, s); return; }
   c.save(); poly(c,s.head,true); c.clip(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
   var al=Math.min(1,0.75*vel*Math.exp(-lh.age/0.09)+0.0);
   var g=c.createRadialGradient(0,0,0,0,0,1); g.addColorStop(0,'rgba(255,255,255,'+al+')'); g.addColorStop(0.5,hexA(col,0.55*al)); g.addColorStop(1,hexA(col,0.15*al)); c.fillStyle=g; c.fillRect(-1.2,-1.2,2.4,2.4);
@@ -414,7 +423,7 @@ function render(v){
   ORDER3.forEach(function(id){
     if(id==='kpedal'){ kickPedal(c,kp); return; }
     var o=KIT[id], lh=lhs[id];
-    if(SPR[id]){ var s=SPR[id]; c.drawImage(s.img,s.x,s.y,s.w,s.h); drumFlash(c,id,lh); return; }
+    if(SPR[id]){ var s=SPR[id]; c.drawImage(s.img,s.x,s.y,s.w,s.h); drumFlash(c,id,lh); if(id==='snare') zones(c,'snare',s.tr,lh); return; }
     var glow = lh.age>=0 && lh.age<0.7 ? Math.max(0,1-lh.age/0.7)*Math.min(1,lh.v+0.2) : 0;
     if(id==='hh'){ // closed, the two cymbals are clamped together; open, the top one rings and rocks
       var bot=[o.c[0],o.c[1],o.c[2]-1.4], top=add(o.c,[0,0,0.2+4.6*hatOpen]);   // the gap is a little wider than real, so it reads on a phone
@@ -426,6 +435,9 @@ function render(v){
       return;
     }
     var swn=swing(id,lh,id==='ride'?2.2:6);
+    if(id==='ride'){ // the ride shows where it was struck: its own glow per zone instead of the whole-cymbal flash
+      if(swn) cymbal(c, o.c, swn, o.r, 0, ACC[id]); else cymCached(c, id, o.c, o.n, o.r, 0, ACC[id]);
+      var rb=cymBasis(swn||o.n); zones(c, 'ride', discT(o.c, rb[0], rb[1], o.r), lh, glow); return; }
     if(swn) cymbal(c, o.c, swn, o.r, glow, ACC[id]); else cymCached(c, id, o.c, o.n, o.r, glow, ACC[id]);
   });
   // feet on the pedals: right on the kick, left on the hi-hat (down = closed)
@@ -434,6 +446,61 @@ function render(v){
   var gL=stick(c,'L',pl), gR=stick(c,'R',pr2);
   badge(c,gL.grip,'L',7.5); badge(c,gR.grip,'R',7.5);
   renderLane(v);
+}
+
+// ---------- zones on the snare and the ride ----------
+// Each zone is labelled, and lights up when it is struck (a hit in the song, or a tap). In the disc's own
+// coordinates: x across, y away from the drummer (negative = the side nearest the drummer), 1 = the edge.
+var ZONES = {
+  snare:[{k:'center', at:[0,0.06]}, {k:'edge', at:[0,0.76]}, {k:'rim', at:[0.98,0.62], out:1}, {k:'side', at:[0,-1.2], out:1}],
+  ride: [{k:'bell', at:[0,-0.42]}, {k:'bow', at:[-0.56,0.05]}, {k:'edge', at:[0.42,-0.86]}]
+};
+var ZFONT=null;
+function zoneKey(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='bell'||a==='edge' ? a : 'bow'; }
+function tx(m, x, y){ return [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]]; }
+function zoneFlash(c, id, lh, m, s){ // rimshot and cross-stick on the snare: the rim lights up, the head only a little
+  var age=lh.age, g=Math.max(0,1-age/0.4)*Math.min(1,lh.v+0.3), col=ACC.snare;
+  c.save(); poly(c,s.head,true); c.clip(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
+  var hg=c.createRadialGradient(0,0,0,0,0,1); hg.addColorStop(0,'rgba(255,255,255,'+(0.25*g)+')'); hg.addColorStop(1,hexA(col,0.1*g)); c.fillStyle=hg; c.fillRect(-1.2,-1.2,2.4,2.4);
+  c.restore();
+  if(lh.a==='rim') glowRing(c, s.hoop, '#ffd36b', g*1.2);
+  else { c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]); c.beginPath(); c.arc(0,0,1.0,1.25*Math.PI,1.75*Math.PI);
+    c.lineCap='round'; c.strokeStyle=hexA('#ffd36b',0.35*g); c.lineWidth=0.16; c.stroke(); c.strokeStyle=hexA('#ffd36b',0.95*g); c.lineWidth=0.06; c.stroke(); c.restore(); }
+}
+function zones(c, id, m, lh, glow){
+  var hot = lh.age>=0 && lh.age<0.8 ? Math.max(0,1-lh.age/0.8)*Math.min(1,lh.v+0.3) : 0, zk = hot>0 ? zoneKey(id, lh.a) : null, acc=ACC[id];
+  c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
+  if(id==='ride' && hot>0.02){ // the struck zone glows
+    var h=hot*(glow!==undefined?1:1), g;
+    if(zk==='bell'){ g=c.createRadialGradient(0,0,0,0,0,0.34); g.addColorStop(0,'rgba(255,250,225,'+(0.95*h)+')'); g.addColorStop(0.6,hexA(acc,0.5*h)); g.addColorStop(1,'rgba(255,255,255,0)');
+      c.fillStyle=g; c.beginPath(); c.arc(0,0,0.34,0,2*Math.PI); c.fill(); }
+    else if(zk==='edge'){ c.beginPath(); c.arc(0,0,0.92,0,2*Math.PI); c.arc(0,0,1.0,0,2*Math.PI,true);
+      c.fillStyle=hexA(acc,0.55*h); c.fill('evenodd'); }
+    else { g=c.createRadialGradient(0,0,0.24,0,0,0.82); g.addColorStop(0,'rgba(255,250,230,0)'); g.addColorStop(0.35,'rgba(255,250,230,'+(0.55*h)+')'); g.addColorStop(1,hexA(acc,0.12*h));
+      c.fillStyle=g; c.beginPath(); c.arc(0,0,0.8,0,2*Math.PI); c.arc(0,0,0.24,0,2*Math.PI,true); c.fill('evenodd'); }
+  }
+  // zone borders: dashed lines in the disc's plane
+  var ppx=Math.hypot(m[0],m[1]); c.lineWidth=1.1/ppx; c.setLineDash([4/ppx,4/ppx]);
+  c.strokeStyle = id==='snare' ? 'rgba(70,78,92,.45)' : 'rgba(70,45,10,.55)';
+  (id==='snare' ? [0.55] : [0.24,0.8]).forEach(function(r){ c.beginPath(); c.arc(0,0,r,0,2*Math.PI); c.stroke(); });
+  c.setLineDash([]);
+  if(id==='snare'){ // the part of the rim nearest the drummer is the cross-stick
+    c.beginPath(); c.arc(0,0,1.0,1.25*Math.PI,1.75*Math.PI); c.lineCap='round'; c.lineWidth=2.6/ppx; c.strokeStyle='rgba(245,165,36,.55)'; c.stroke(); }
+  c.restore();
+  // labels, upright on the screen
+  if(!ZFONT){ try{ ZFONT=getComputedStyle(document.body).fontFamily; }catch(e){ ZFONT='sans-serif'; } }
+  c.save(); c.textAlign='center'; c.textBaseline='middle';
+  ZONES[id].forEach(function(z){
+    var p=tx(m, z.at[0], z.at[1]), on = zk===z.k, txt=t('zn_'+id+'_'+z.k);
+    c.font=(on?'700 ':'600 ')+(on?12:10.5)+'px '+ZFONT;
+    if(z.out || id==='ride'){ // on the dark floor or on the gold: a small dark pill under the word
+      var w=c.measureText(txt).width+8; c.fillStyle= on ? 'rgba(12,14,19,.85)' : 'rgba(12,14,19,.5)';
+      c.beginPath(); if(c.roundRect) c.roundRect(p[0]-w/2,p[1]-8,w,16,8); else c.rect(p[0]-w/2,p[1]-8,w,16); c.fill();
+      c.fillStyle= on ? '#ffd36b' : 'rgba(235,238,245,.82)';
+    } else c.fillStyle= on ? '#1d6fd1' : 'rgba(70,78,92,.7)';
+    c.fillText(txt, p[0], p[1]+0.5);
+  });
+  c.restore();
 }
 
 // ---------- the lane of coming hits ----------
@@ -573,6 +640,7 @@ function init(){
     if(hit.id==='hh'){ var hz=hatZone(hit.r); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
     if(editing){ toggleDrum(norm(PAD_D[hit.id])); return; }
     if(hit.id==='snare' && hit.u!==undefined){ var z=snareZone(hit); playSnare(z.art, z.vel); armLongPress(e); return; }
+    if(hit.id==='ride' && hit.r!==undefined){ var rz=rideZone(hit.r); playRide(rz.art, rz.vel); armLongPress(e, openBigRide); return; }
     hitPad(hit.id);
   });
   $('viewBtn').addEventListener('click', function(){ setView(!api.on); });

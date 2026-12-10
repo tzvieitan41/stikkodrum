@@ -42,8 +42,8 @@ var NOTA=(function(){
       if(kk<0||kk>=nb) continue;
       var h=hits[i], b=beats[kk], side=h.d===0?b.dn:b.up, notes=side[slot]||(side[slot]=[]), v=h.v||0.8, same=null;
       for(var j=0;j<notes.length;j++) if(STEP[notes[j].d]===STEP[h.d]) same=notes[j];
-      if(same){ if(h.d===3) same.d=3; if(v>same.v){ same.v=v; same.t=h.t; } }   // one note per staff position
-      else notes.push({d:h.d, v:v, t:h.t});
+      if(same){ if(h.d===3) same.d=3; if(v>same.v){ same.v=v; same.t=h.t; same.a=h.a; } }   // one note per staff position
+      else notes.push({d:h.d, v:v, t:h.t, a:h.a});
     }
     M={fb:fb, beats:beats, down:down||0, period:period, nb:nb};
   }
@@ -54,16 +54,22 @@ var NOTA=(function(){
   function X(pos){ return nowX + (pos-fbNow)*Wb; }
   function hexA(h, a){ var n=parseInt(h.slice(1),16); return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
 
-  function notehead(d, x, y, v, near, al){
+  // how the snare or ride was struck, written the usual way: cross-stick = an x on the snare, rimshot = a slash
+  // through the notehead, ghost note = in parentheses; ride bell = a diamond, ride edge = an x in a circle
+  function notehead(d, x, y, v, near, al, a){
     var col=cols[d]||'#ddd'; c.globalAlpha=al;
     if(near){ var gr=c.createRadialGradient(x,y,0,x,y,g*2.2); gr.addColorStop(0,hexA(col,0.6)); gr.addColorStop(1,hexA(col,0));
       c.fillStyle=gr; c.beginPath(); c.arc(x,y,g*2.2,0,2*Math.PI); c.fill(); }
-    if(XHEAD[d]){
+    if(d===7 && a==='bell'){
+      var dq=g*0.62; c.fillStyle=cols[d]||'#ddd'; c.beginPath(); c.moveTo(x,y-dq); c.lineTo(x+dq,y); c.lineTo(x,y+dq); c.lineTo(x-dq,y); c.closePath(); c.fill();
+    } else if(XHEAD[d] || (d===1 && a==='side')){
       var q=g*0.48; c.strokeStyle=col; c.lineWidth=Math.max(1.4,g*0.2); c.lineCap='round';
       c.beginPath(); c.moveTo(x-q,y-q); c.lineTo(x+q,y+q); c.moveTo(x+q,y-q); c.lineTo(x-q,y+q); c.stroke();
+      if(d===7 && a==='edge'){ c.lineWidth=Math.max(1,g*0.13); c.beginPath(); c.arc(x,y,g*0.82,0,2*Math.PI); c.stroke(); }
     } else {
       c.fillStyle=col; c.save(); c.translate(x,y); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,g*0.62,g*0.44,0,0,2*Math.PI); c.fill(); c.restore();
-      if(d===1 && v<0.38){ // ghost note: in parentheses
+      if(d===1 && a==='rim'){ c.strokeStyle=ink; c.lineWidth=Math.max(1.2,g*0.16); c.beginPath(); c.moveTo(x-g*0.85,y+g*0.7); c.lineTo(x+g*0.85,y-g*0.7); c.stroke(); }
+      if(d===1 && (a==='ghost' || (!a && v<0.38))){ // ghost note: in parentheses
         c.strokeStyle=col; c.lineWidth=Math.max(1,g*0.14); c.beginPath();
         c.arc(x+g*0.25,y,g*1.05,Math.PI*0.72,Math.PI*1.28); c.stroke();
         c.beginPath(); c.arc(x-g*0.25,y,g*1.05,-Math.PI*0.28,Math.PI*0.28); c.stroke(); }
@@ -109,7 +115,7 @@ var NOTA=(function(){
         al = dt<0 ? Math.max(0.25, 1+dt/(2.5*M.period)) : 1;
         var nx=x; if(stp-lastSt===1 && !shifted){ nx = up ? x+g*1.16 : x-g*1.16; shifted=true; } else shifted=false;
         lastSt=stp; var ny=Y(stp); yLow=Math.max(yLow,ny); yHigh=Math.min(yHigh,ny);
-        notehead(o.d, nx, ny, o.v, Math.abs(dt)<0.07, al);
+        notehead(o.d, nx, ny, o.v, Math.abs(dt)<0.07, al, o.a);
         if(o.d===3 && up){ var oy=Math.max(g*0.45,(beamed?far:yHigh-3.4*g)-g*(G===3?2.3:1.0)); c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.arc(sx,oy,g*0.38,0,2*Math.PI); c.stroke(); }
       }
       var tip = beamed ? far : (up ? yHigh-3.4*g : yLow+3.4*g);
