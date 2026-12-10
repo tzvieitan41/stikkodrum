@@ -1588,14 +1588,17 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden &&
 var NATIVE = window.NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
 // "Open in StikkoDrum" from Files, WhatsApp, Voice Memos or any share menu: the phone hands the app the file's
 // address (iPhone: a copy in the app's Inbox, file://; Android: content://)
+function b64Blob(data, type){
+  if(data instanceof Blob) return data;
+  var bin=atob(data), a=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);
+  return new Blob([a], type?{type:type}:undefined);
+}
 function openShared(url){
   if(!url || !/^(file|content):/.test(url)) return;
   var name=decodeURIComponent(String(url).split('?')[0].split('/').pop()||'song'), FS=Capacitor.Plugins && Capacitor.Plugins.Filesystem;
   // through the Filesystem plugin (the web view's own file server does not answer fetch() on iPhone); straight
   // from the file server only where the plugin is missing
-  var viaPlugin=function(){ return FS.readFile({path:url}).then(function(r){
-    if(r.data instanceof Blob) return r.data;
-    var bin=atob(r.data), a=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a]); }); };
+  var viaPlugin=function(){ return FS.readFile({path:url}).then(function(r){ return b64Blob(r.data); }); };
   var got = FS ? viaPlugin()
     : fetch(Capacitor.convertFileSrc(url)).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.blob(); });
   got.then(function(b){
@@ -1606,8 +1609,40 @@ function openShared(url){
     if(/^file:/.test(url) && /\/Inbox\//.test(url) && FS) FS.deleteFile({path:url}).catch(function(){});
   }).catch(function(e){ console.warn('shared file: '+(e && e.message || e)); setMsg(t('openFailed')+name); });
 }
+// iPhone app: "Choose a song" first asks where from: the iPhone's Music library (our native picker,
+// native/ios/StikkoNative.swift) or Files and Photos (the usual file chooser)
+function pickFromMusic(){
+  var MP=Capacitor.Plugins.MusicPicker, FS=Capacitor.Plugins.Filesystem;
+  ensureCtx();
+  MP.pick({prompt:t('srcMusicPrompt')}).then(function(r){
+    overlay(true, t('musicCopying'), 0.02);
+    return FS.readFile({path:r.path}).then(function(x){
+      var name=(r.artist ? r.artist+' – ' : '')+(r.title||'Song')+'.m4a';
+      FS.deleteFile({path:r.path}).catch(function(){});
+      loadFile(new File([b64Blob(x.data,'audio/mp4')], name, {type:'audio/mp4'}));
+    });
+  }).catch(function(e){
+    var code=e && e.code; if(code==='CANCELLED') return;
+    overlay(false); console.warn('music library: '+code+' '+(e && e.message));
+    setMsg(t(code==='PROTECTED'?'musicProtected':code==='DENIED'?'musicDenied':'musicFailed'));
+  });
+}
+function setupMusicLibrary(){
+  if(!(NATIVE && Capacitor.getPlatform && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('MusicPicker'))) return;
+  var MP=Capacitor.Plugins.MusicPicker;
+  MP.addListener('picked', function(){ overlay(true, t('musicCopying'), 0.02); });
+  var letThrough=false;                               // set by "Files and Photos": open the real chooser
+  $('file').addEventListener('click', function(e){
+    if(letThrough){ letThrough=false; return; }
+    e.preventDefault(); $('srcSheet').hidden=false;
+  });
+  $('srcFiles').addEventListener('click', function(){ $('srcSheet').hidden=true; letThrough=true; $('file').click(); });
+  $('srcMusic').addEventListener('click', function(){ $('srcSheet').hidden=true; pickFromMusic(); });
+  $('srcDone').addEventListener('click', function(){ $('srcSheet').hidden=true; });
+}
 if(NATIVE){
   document.documentElement.classList.add('native');
+  setupMusicLibrary();
   var CapApp = Capacitor.Plugins && Capacitor.Plugins.App;
   if(CapApp){
     CapApp.addListener('appUrlOpen', function(e){ openShared(e && e.url); });

@@ -40,6 +40,20 @@
       var left=null; try{ await Capacitor.Plugins.Filesystem.stat({path:u.uri}); left=true; }catch(e){ left=false; }
       log('openIn', {ok:ok3, seconds:(Date.now()-t3)/1000, song:__drum.songName, hits:(__drum.hits||[]).length, inboxCopyLeft:left});
     }catch(e){ log('openIn', {ok:false, error:String(e.message||e)}); }
+    // the "open from" chooser, and our native Music library picker: shown (photographed), then closed
+    try{
+      document.getElementById('file').click(); await wait(600);
+      log('chooser', {shown:!document.getElementById('srcSheet').hidden}); document.getElementById('srcDone').click();
+      var avail=!!(Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('MusicPicker'));
+      if(avail){
+        var MP=Capacitor.Plugins.MusicPicker;
+        var res=MP.pick({prompt:'StikkoDrum self-test'}).then(function(r){ return {resolved:r}; }, function(e){ return {code:e.code, message:e.message}; });
+        var early=await Promise.race([res, wait(6000).then(function(){ return null; })]);
+        log('musicShown', {available:true, endedEarly:early});
+        await wait(9000); await MP.close();
+        log('music', await res);
+      } else log('music', {available:false});
+    }catch(e){ log('music', {error:String(e.message||e)}); }
     log('done', {errors:errs, seconds:(Date.now()-t0)/1000}); window.__doneFlag=true;
   });
 })();

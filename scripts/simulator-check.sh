@@ -19,6 +19,8 @@ UDID=${DEV%% *}; echo "device: $DEV" > shots/info.txt
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP"
 # a song waiting in the app's Inbox, as iOS leaves it after "Open in StikkoDrum" (the self-test opens it)
+# the Music library permission, granted ahead (nobody can tap "Allow" here)
+xcrun simctl privacy "$UDID" grant media-library "$BID" || true
 DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data) && mkdir -p "$DATA/Documents/Inbox" && cp demo/demo.mp3 "$DATA/Documents/Inbox/shared-test.mp3"
 xcrun simctl launch --console-pty "$UDID" "$BID" > shots/console.txt 2>&1 &
 LP=$!
@@ -27,8 +29,12 @@ for i in $(seq 1 60); do grep -q "AUTOTEST start" shots/console.txt && break; sl
 sleep 3; xcrun simctl io "$UDID" screenshot shots/1-welcome.png
 for i in $(seq 1 200); do grep -q "AUTOTEST song" shots/console.txt && break; sleep 3; done
 sleep 2; xcrun simctl io "$UDID" screenshot shots/2-song-ready.png
+for i in $(seq 1 100); do grep -q "AUTOTEST drumsOnly" shots/console.txt && break; sleep 3; done
+sleep 1; xcrun simctl io "$UDID" screenshot shots/3-playing.png
+for i in $(seq 1 120); do grep -q "AUTOTEST musicShown\|AUTOTEST music \|AUTOTEST done" shots/console.txt && break; sleep 2; done
+xcrun simctl io "$UDID" screenshot shots/4-music-library.png
 for i in $(seq 1 120); do grep -q "AUTOTEST done" shots/console.txt && break; sleep 3; done
-xcrun simctl io "$UDID" screenshot shots/3-playing.png
+xcrun simctl io "$UDID" screenshot shots/5-end.png
 grep "AUTOTEST" shots/console.txt | sed 's/^.*AUTOTEST/AUTOTEST/' > shots/autotest.txt
 kill $LP 2>/dev/null
 xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "App" OR subsystem CONTAINS "WebKit"' 2>/dev/null | grep -iE "error|fail|crash|wasm|worker|jetsam" | tail -200 > shots/syslog.txt

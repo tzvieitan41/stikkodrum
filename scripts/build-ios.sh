@@ -29,6 +29,8 @@ plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL
 # "Open in StikkoDrum" / share menu for songs and videos: iOS copies the file into the app (Documents/Inbox)
 plutil -replace CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Audio","LSHandlerRank":"Alternate","LSItemContentTypes":["public.audio"]},{"CFBundleTypeName":"Video","LSHandlerRank":"Alternate","LSItemContentTypes":["public.movie"]}]' $PL
 plutil -replace LSSupportsOpeningDocumentsInPlace -bool NO $PL
+# the Music library picker (native/ios/StikkoNative.swift) asks once for access
+plutil -replace NSAppleMusicUsageDescription -string "To open a song from your music library that is on this iPhone. Nothing is uploaded." $PL
 plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
@@ -38,8 +40,12 @@ grep -E "MARKETING_VERSION|CURRENT_PROJECT_VERSION|TARGETED_DEVICE_FAMILY|IPHONE
 for f in $A/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/ios/AppIcon-1024.png "$f"; done
 for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.png "$f"; done
 # sound plays with the silent switch on (it is a music app), and the screen stays on while the app is open
-perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\n/' $A/AppDelegate.swift
+perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
+# our own native code (the Music library picker), and the view controller that registers it
+printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
+perl -0pi -e 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App" customModuleProvider="target"/' $A/Base.lproj/Main.storyboard
+grep -n 'customClass="MainViewController"' $A/Base.lproj/Main.storyboard
 npx cap sync ios
 echo "ios/: $(du -sh ios | cut -f1)"
