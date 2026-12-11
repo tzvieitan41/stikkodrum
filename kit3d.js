@@ -453,7 +453,7 @@ function render(v){
 // Each zone is labelled, and lights up when it is struck (a hit in the song, or a tap). In the disc's own
 // coordinates: x across, y away from the drummer (negative = the side nearest the drummer), 1 = the edge.
 var ZONES = {
-  snare:[{k:'center', at:[0,0.06]}, {k:'edge', at:[0,0.76]}, {k:'rim', at:[0.98,0.62], out:1}, {k:'side', at:[0,-1.2], out:1}],
+  snare:[{k:'center', at:[0,0.06]}, {k:'edge', at:[0,0.76]}, {k:'rim', at:[0.8,-0.6], out:1}, {k:'side', at:[0,-1.2], out:1}],
   ride: [{k:'bow', at:[-0.56,0.05]}, {k:'edge', at:[0.42,-0.86]}]
 };
 var ZFONT=null;
