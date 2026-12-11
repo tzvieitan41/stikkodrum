@@ -27,7 +27,7 @@ function hitPt(k,d,a){
   var p=HITPT[d], o=HOFF[k][d]; return o?[p[0]+o[0],p[1]+o[1]]:p; }
 var EL3Z={1:'snare',7:'ride'};
 // the stick tip for each stroke, in units of the drum's radius from its center (y down = toward the drummer)
-var STROKE_AT={ rim:{L:[-0.45,0.86],R:[0.45,0.86]}, side:{L:[-0.3,0.6],R:[-0.3,0.6]}, bell:{L:[0.02,0.06],R:[0.02,0.06]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
+var STROKE_AT={ rim:{L:[-0.45,0.86],R:[0.45,0.86]}, side:{L:[-0.3,0.6],R:[-0.3,0.6]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
 var KPEDAL = {x:258, y:214}, HPEDAL = {x:155, y:233, rot:-40};
 
 // ---------------- SVG kit built on the photo ----------------
@@ -66,7 +66,7 @@ function buildKit(){
 // ---- zones drawn inside the snare and the ride, each labelled, each lighting up when it is struck ----
 // (positions in units of the drum's radius from its center; y down = the side nearest the drummer)
 var ZONE_LABELS={ snare:[['center',0,0.04],['edge',0,-0.74],['rim',0.8,-0.68,1],['side',0,0.9,1]],
-                  ride:[['bell',0,0.37,1],['bow',-0.52,-0.06,1],['edge',0.36,0.86,1]] };
+                  ride:[['bow',-0.52,-0.06,1],['edge',0.36,0.86,1]] };
 function zoneLabelsText(){ ['snare','ride'].forEach(function(id){ var g=GEOM[id]; if(!g.zl) return;
   ZONE_LABELS[id].forEach(function(z){ var el=g.zl[z[0]], tx=el.querySelector('text'), rc=el.querySelector('rect'), txt=t('zn_'+id+'_'+z[0]); tx.textContent=txt;
     if(rc){ var fs=+tx.getAttribute('font-size'), w=txt.length*fs*0.58+5; rc.setAttribute('width',w.toFixed(1)); rc.setAttribute('x',(+tx.getAttribute('x')-w/2).toFixed(1)); } }); }); }
@@ -86,9 +86,8 @@ function zoneSVG(id, g){
     h.push(el(0.98,'data-zh="rim" fill="none" stroke="#ffd36b" stroke-width="3.2" opacity="0"'));
     h.push('<path data-zh="side" d="'+arc(0.98,45,135)+'" fill="none" stroke="#ffd36b" stroke-width="4.5" stroke-linecap="round" opacity="0"/>');
   } else {
-    h.push(el(0.24,dash+' stroke="rgba(70,45,10,.6)"')); h.push(el(0.8,dash+' stroke="rgba(70,45,10,.6)"'));
-    h.push(el(0.24,'data-zh="bell" fill="url(#gFlashC)" opacity="0"'));
-    h.push('<path data-zh="bow" d="'+ann(0.24,0.8)+'" fill="#fff3cf" fill-rule="evenodd" opacity="0"/>');
+    h.push(el(0.8,dash+' stroke="rgba(70,45,10,.6)"'));   // the ride has two zones: the bow (all of the middle) and the edge
+    h.push(el(0.8,'data-zh="bow" fill="#fff3cf" opacity="0"'));
     h.push('<path data-zh="edge" d="'+ann(0.8,1)+'" fill="#ffd36b" fill-rule="evenodd" opacity="0"/>');
   }
   ZONE_LABELS[id].forEach(function(z){ var x=cx+z[1]*rx, y=cy+z[2]*ry, fs=id==='snare'?8:7.6, txt=t('zn_'+id+'_'+z[0]), w=txt.length*fs*0.58+5;
@@ -265,7 +264,7 @@ function loadFile(file, fromList){
       });
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
-      S.loading=false; S.hits=res.hits; S.bpm=res.bpm; S.beats=res.beats||[]; loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
+      S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[]; loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
     });
   }).catch(function(err){
     if(token!==S.fileToken) return;
@@ -1052,10 +1051,10 @@ function hatClosed(v){
 // a tapped hi-hat: open after a tap on its edge until the sound has rung out, closed by the foot or a closed hit
 var HAT_TAP={open:false, t:0};
 function hatTapOpen(){ if(!HAT_TAP.open) return 0; var a=performance.now()/1000-HAT_TAP.t; return a<1.6 ? Math.min(1,a/0.03) : Math.max(0,1-(a-1.6)/0.15); }
-// "Snare · Rimshot", "Ride · Bell": the drum, and how it was struck when that is not the plain stroke
+// "Snare · Rimshot", "Ride · Edge": the drum, and how it was struck when that is not the plain stroke
 function strokeName(d, a){
   if(!a || a==='center' || a==='bow' || !(d===1||d===7)) return d;
-  var k = d===7 ? {bell:'artBell', edge:'artRideEdge'}[a] : ART_NAME[a];
+  var k = d===7 ? {edge:'artRideEdge'}[a] : ART_NAME[a];
   return k ? NAMES[d]+' · '+t(k) : d;
 }
 function showName(d){
@@ -1071,7 +1070,7 @@ function render(v){
     var tapAge=g.tapT?performance.now()/1000-g.tapT:99;
     if(tapAge<age || !(age>=0)){ age=tapAge; last=tapAge<99?{v:g.tapV, a:g.tapA}:null; }
     var dur=g.cym?0.75:0.4, a=age/dur, tr='', s=last?last.v:0;
-    var SC=g.sc||1, special=last && (last.a==='rim'||last.a==='side'||last.a==='bell'||(id==='ride'&&last.a==='edge'));
+    var SC=g.sc||1, special=last && (last.a==='rim'||last.a==='side'||(id==='ride'&&last.a==='edge'));
     if(last && a<1 && age>=0){
       g.fl.setAttribute('opacity', (g.cym?0.75:0.65)*s*Math.exp(-age/(g.cym?0.2:0.08))*(special?0.3:1));
       g.ring.setAttribute('rx', g.rx*SC*(1+0.5*a)); g.ring.setAttribute('ry', g.ry*SC*(1+0.5*a));
@@ -1092,7 +1091,7 @@ function render(v){
   drawHand('L', handPose('L',v)); drawHand('R', handPose('R',v));
 }
 // the zone of the last stroke lights up (and its label), fading over 0.8 s
-function zoneKeyOf(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='bell'||a==='edge' ? a : 'bow'; }
+function zoneKeyOf(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='edge' ? 'edge' : 'bow'; }
 function zoneLight(id, g, last, age){
   var zk=null, hot=0;
   if(last && age>=0 && age<0.8){ hot=Math.max(0,1-age/0.8)*Math.min(1,(last.v||0.8)+0.3); zk=zoneKeyOf(id, last.a); }
@@ -1161,18 +1160,18 @@ function renderPad(kind){
 }
 // Real drum recordings (Sonic Pi samples, CC0 public domain) — fetched early so the first tap is ready.
 // If a file can't be loaded, that drum falls back to the synthesized sound above.
-var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-bell','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
+var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
 var PAD_RAW={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ return r.ok?r.arrayBuffer():null; }).catch(function(){ return null; }); });
 // how each drum sits in the mix: level, stereo position from the drummer's seat, pitch
 var PAD_MIX={kick:{g:1.0,p:0}, snare:{g:0.8,p:-0.12}, hh:{g:0.45,p:-0.45}, hho:{g:0.42,p:-0.45}, hhp:{g:0.5,p:-0.4}, t1:{g:0.75,p:-0.15}, t2:{g:0.75,p:0.12},
-  ft:{g:0.85,p:0.4}, ride:{g:0.5,p:0.5,r:0.82}, 'ride-bell':{g:0.42,p:0.5}, 'ride-edge':{g:0.55,p:0.5}, c1:{g:0.55,p:-0.55}, c2:{g:0.5,p:0.6}};
+  ft:{g:0.85,p:0.4}, ride:{g:0.5,p:0.5,r:0.82}, 'ride-edge':{g:0.55,p:0.5}, c1:{g:0.55,p:-0.55}, c2:{g:0.5,p:0.6}};
 function loadPads(){
   if(PADS) return PADS;
   var bufs={}; ensureCtx();
   PADS=Promise.all(PAD_KEYS.map(function(k){
     return PAD_RAW[k].then(function(ab){ return ab ? decode(ab.slice(0)) : null; }).catch(function(){ return null; })
       .then(function(b){ return b || (k.indexOf('ride-')===0 ? null : renderPad(k)); }).then(function(b){ bufs[k]=b; });
-  })).then(function(){ if(!bufs['ride-bell']) bufs['ride-bell']=bufs.ride; if(!bufs['ride-edge']) bufs['ride-edge']=bufs.ride; return bufs; });
+  })).then(function(){ if(!bufs['ride-edge']) bufs['ride-edge']=bufs.ride; return bufs; });
   return PADS;
 }
 // small room + gentle bus compression, the way a recorded kit is mixed
@@ -1303,14 +1302,13 @@ function playSnare(art, vel, when, quiet){
 
 function tapName(d, art){ var k = d===7 ? RIDE_NAME[art] : ART_NAME[art]; return k ? NAMES[d]+' · '+t(k) : d; }
 
-// ---------------- ride sounds: bow, bell, edge, and the hand that stops it ----------------
-// bow = sounds/ride.wav (the "ping"), bell = ride-bell.wav, edge = ride-edge.wav (see tools/make_ride_sounds.py).
-// Zones by distance from the center (1 = the edge): under 0.24 the bell, 0.24-0.8 the bow, beyond 0.8 the edge.
-var RIDE_NAME={bow:'artBow', bell:'artBell', edge:'artRideEdge', choke:'artChoke'};
+// ---------------- ride sounds: bow, edge, and the hand that stops it ----------------
+// bow = sounds/ride.wav (the "ping"), edge = ride-edge.wav (see tools/make_ride_sounds.py). No separate bell
+// sound: the middle of the cymbal, cup included, plays the ride's own ping. Zones by distance from the center (1 = the edge): under 0.8 the bow.
+var RIDE_NAME={bow:'artBow', edge:'artRideEdge', choke:'artChoke'};
 S.rideRing=[];
 function rideZone(r){
-  if(r<0.24) return {art:'bell', vel:0.9};
-  if(r<0.8) return {art:'bow', vel:0.85-0.25*(r-0.24)/0.56};
+  if(r<0.8) return {art:'bow', vel:0.85-0.25*Math.max(0,r-0.24)/0.56};
   return {art:'edge', vel:0.95};
 }
 function kitRideZone(x,y){
@@ -1323,7 +1321,7 @@ function playRide(art, vel, quiet){
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   if(art==='choke'){ chokeRide(c); return; }
   loadPads().then(function(b){
-    var key = art==='bell' ? 'ride-bell' : art==='edge' ? 'ride-edge' : 'ride', s=padSound(c, b, key); if(!s) return;
+    var key = art==='edge' ? 'ride-edge' : 'ride', s=padSound(c, b, key); if(!s) return;
     s.gn.gain.value*= (0.35+0.65*vel);
     S.rideRing.push(s); if(S.rideRing.length>6) S.rideRing.shift();
   });
@@ -1519,7 +1517,7 @@ function bsStartBuzz(id){
   $('bigSnareBtn').addEventListener('pointerdown', function(e){ e.stopPropagation(); });
 })();
 // ---- the big ride screen ----
-// The cymbal fills the screen: the raised bell in the middle, the bow, the edge (see rideZone). A press held
+// The cymbal fills the screen: the bow (the raised cup in the middle plays like it), the edge (see rideZone). A press held
 // still for a moment is a hand grabbing the cymbal: the ringing stops (a choke).
 var BR={holdT:null};
 function buildBigRide(){
@@ -1533,12 +1531,10 @@ function buildBigRide(){
   for(var q=30;q<R;q+=4.5) h.push('<circle r="'+q+'" fill="none" stroke="'+((q|0)%2?'rgba(70,45,10,.16)':'rgba(255,240,200,.12)')+'" stroke-width=".7"/>');
   h.push('<circle r="'+R+'" fill="none" stroke="rgba(60,40,10,.8)" stroke-width="1.4"/>',
     '<path id="brEdgeHi" d="'+annulus(0.8*R,R)+'" fill="#ffd36b" fill-rule="evenodd" opacity="0"/>',
-    '<path id="brBowHi" d="'+annulus(0.24*R,0.8*R)+'" fill="#fff3cf" fill-rule="evenodd" opacity="0"/>',
+    '<circle id="brBowHi" r="'+(0.8*R)+'" fill="#fff3cf" opacity="0"/>',
     '<circle r="'+(0.8*R)+'" fill="none" stroke="rgba(60,38,8,.65)" stroke-width=".9" stroke-dasharray="3 4"/>',
     '<circle r="'+(0.24*R+2)+'" fill="rgba(0,0,0,.25)"/>','<circle r="'+(0.24*R)+'" fill="url(#brBell)" stroke="rgba(90,60,15,.7)" stroke-width=".8"/>',
-    '<circle id="brBellHi" r="'+(0.24*R)+'" fill="url(#brFlash)" opacity="0"/>',
     '<circle r="4.5" fill="#1b1b1d"/><circle r="2" fill="#3a3a3e"/>',
-    '<text y="'+(0.24*R*0.55)+'" text-anchor="middle" font-size="8.5" font-weight="700" fill="#5a3d0e" class="brZ" data-z="zn_ride_bell"></text>',
     '<text y="-50" text-anchor="middle" font-size="10" font-weight="700" fill="#4a320c" class="brZ" data-z="zn_ride_bow"></text>',
     '<text y="-93" text-anchor="middle" font-size="9" font-weight="700" fill="#3a270a" class="brZ" data-z="zn_ride_edge"></text>',
     '<text y="'+(R+10)+'" text-anchor="middle" font-size="8" fill="#c9cdd8" class="brZ" data-z="brHold"></text>',
@@ -1549,7 +1545,7 @@ function annulus(r0,r1){ return 'M'+(-r1)+' 0a'+r1+' '+r1+' 0 1 0 '+(2*r1)+' 0a'
 function brLabels(){ Array.prototype.forEach.call(document.querySelectorAll('#brSvg .brZ'), function(el){ el.textContent=t(el.getAttribute('data-z')); }); }
 function brShow(z, p){
   $('brArt').textContent=t(RIDE_NAME[z.art]);
-  var on={bell:$('brBellHi'), bow:$('brBowHi'), edge:$('brEdgeHi')};
+  var on={bow:$('brBowHi'), edge:$('brEdgeHi')};
   Object.keys(on).forEach(function(k){ var el=on[k]; el.style.transition='none'; el.setAttribute('opacity', k===z.art ? (k==='bow'?0.45:0.85)*(0.5+0.5*z.vel) : 0); });
   requestAnimationFrame(function(){ requestAnimationFrame(function(){ Object.keys(on).forEach(function(k){ on[k].style.transition='opacity .6s ease-out'; on[k].setAttribute('opacity',0); }); }); });
   if(p){ var g=$('brRip'), c=document.createElementNS(NS,'circle');
@@ -1692,7 +1688,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.0';
+var APP_VERSION='0.18.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1741,7 +1737,7 @@ $('mixOthers').addEventListener('change', function(){
 // ---------------- listening through the microphone ----------------
 // Play real drums (or pads) near the phone: the same hit finder that reads songs listens to the last 3 seconds
 // of the microphone, 6-7 times a second, and each drum it hears lights up in the kit with its name and stroke
-// (rimshot, cross-stick, bell...). A hit counts once two readings in a row agree on it, about a quarter of a
+// (rimshot, cross-stick, ride edge...). A hit counts once two readings in a row agree on it, about a quarter of a
 // second after it was played (the finder needs to hear how the sound rings out).
 // The phone's voice processing (echo cancelling, noise suppression, automatic level) is turned off: it would
 // swallow the attacks. Nothing is recorded or sent anywhere.

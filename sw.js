@@ -1,10 +1,10 @@
 // Offline cache for the drum app. Network first (so updates arrive), cache as fallback.
 // The 9 MB separation model is cached by separator-worker.js itself (cache "drum-models-v2"), not here.
-const CACHE = 'drummer-v42';
+const CACHE = 'drummer-v43';
 const ASSETS = ['./', './index.html', './report.js', './i18n.js', './app.js', './notation.js', './kit3d.js', './kit.jpg', './separator-worker.js',
   './vendor/ort.wasm.min.js', './manifest.webmanifest',
   './sounds/kick.wav', './sounds/snare.wav', './sounds/snare-kit.wav', './demo/demo.mp3', './demo/demo.json', './sounds/hh.wav', './sounds/hho.wav', './sounds/hhp.wav', './sounds/t1.wav', './sounds/t2.wav', './sounds/ft.wav',
-  './sounds/ride.wav', './sounds/ride-bell.wav', './sounds/ride-edge.wav', './sounds/c1.wav', './sounds/c2.wav', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+  './sounds/ride.wav', './sounds/ride-edge.wav', './sounds/c1.wav', './sounds/c2.wav', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

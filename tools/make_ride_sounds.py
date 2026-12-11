@@ -1,4 +1,4 @@
-"""Makes the ride's bell and edge sounds (sounds/ride-bell.wav, sounds/ride-edge.wav).
+"""Makes the ride's edge sound (sounds/ride-edge.wav). The bell sound (sounds/ride-bell.wav) was removed in 0.18.1.
 
 The library behind sounds/ (Sonic Pi samples, CC0) has no ride cymbal: sounds/ride.wav is its soft crash
 played slower, and stays the ride's bow ("ping"). The two other ways of playing a ride are built from it:
@@ -58,7 +58,8 @@ def main():
     wash = np.zeros_like(t); wb = sosfilt(butter(2, 3000, 'highpass', fs=SR, output='sos'), bow)
     wash[:min(len(t), len(wb))] = wb[:len(t)]
     bell = bell / np.abs(bell).max() + 0.55 * click / (np.abs(click).max() + 1e-12) + 0.32 * wash
-    save('sounds/ride-bell.wav', fade(bell))
+    # the app has no bell sound any more (0.18.1): the bell is still made here but not saved
+    # save('sounds/ride-bell.wav', fade(bell))
     # ---- edge ----
     a = slow(bow, 0.9); b = crash
     n = max(len(a), len(b)) + int(0.4 * SR); edge = np.zeros(n)

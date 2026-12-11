@@ -55,14 +55,12 @@ var NOTA=(function(){
   function hexA(h, a){ var n=parseInt(h.slice(1),16); return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
 
   // how the snare or ride was struck, written the usual way: cross-stick = an x on the snare, rimshot = a slash
-  // through the notehead, ghost note = in parentheses; ride bell = a diamond, ride edge = an x in a circle
+  // through the notehead, ghost note = in parentheses; ride edge = an x in a circle
   function notehead(d, x, y, v, near, al, a){
     var col=cols[d]||'#ddd'; c.globalAlpha=al;
     if(near){ var gr=c.createRadialGradient(x,y,0,x,y,g*2.2); gr.addColorStop(0,hexA(col,0.6)); gr.addColorStop(1,hexA(col,0));
       c.fillStyle=gr; c.beginPath(); c.arc(x,y,g*2.2,0,2*Math.PI); c.fill(); }
-    if(d===7 && a==='bell'){
-      var dq=g*0.62; c.fillStyle=cols[d]||'#ddd'; c.beginPath(); c.moveTo(x,y-dq); c.lineTo(x+dq,y); c.lineTo(x,y+dq); c.lineTo(x-dq,y); c.closePath(); c.fill();
-    } else if(XHEAD[d] || (d===1 && a==='side')){
+    if(XHEAD[d] || (d===1 && a==='side')){
       var q=g*0.48; c.strokeStyle=col; c.lineWidth=Math.max(1.4,g*0.2); c.lineCap='round';
       c.beginPath(); c.moveTo(x-q,y-q); c.lineTo(x+q,y+q); c.moveTo(x+q,y-q); c.lineTo(x-q,y+q); c.stroke();
       if(d===7 && a==='edge'){ c.lineWidth=Math.max(1,g*0.13); c.beginPath(); c.arc(x,y,g*0.82,0,2*Math.PI); c.stroke(); }

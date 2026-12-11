@@ -501,7 +501,7 @@ SOFTWARE.</pre></details>
   <div id="brArt" class="bsArt">&nbsp;</div>
   <svg id="brSvg" viewBox="-120 -120 240 240" xmlns="http://www.w3.org/2000/svg"></svg>
   <ul class="bsHelp">
-    <li data-i18n-html="brHelp1"></li><li data-i18n-html="brHelp2"></li><li data-i18n-html="brHelp3"></li><li data-i18n-html="brHelp4"></li>
+    <li data-i18n-html="brHelp2"></li><li data-i18n-html="brHelp3"></li><li data-i18n-html="brHelp4"></li>
   </ul>
 </div>
 
@@ -912,7 +912,8 @@ function artFeat(t, spec, Sp, E, nF, NB){
   x[24]= pk>0 ? (E[0][pi]+E[1][pi])/pk : 0;
   return x;
 }
-// Snare hits get a: 'center' | 'rim' (rimshot) | 'side' (cross-stick) | 'ghost'; ride hits get a: 'bow' | 'bell' | 'edge'.
+// Snare hits get a: 'center' | 'rim' (rimshot) | 'side' (cross-stick) | 'ghost'; ride hits get a: 'bow' | 'edge'
+// (the app has no ride bell: a hit the network calls a bell is shown and played as the plain ride, 'bow').
 // A level is judged against the song's own snare hits (a ghost note is soft compared with the backbeat),
 // so the 21st number is replaced by "dB above or below this song's typical snare / ride".
 function articulate(hits){
@@ -929,6 +930,7 @@ function articulate(hits){
           var r=p[i]/M.th[i]; if(r>best){ best=r; cls=M.labels[i]; } } }
       else cls=artRule(d, f);
       if(d===1 && cls==='center' && hs.length>=(LIVE?3:8) && f[20] < ((M&&M.ghost)||-11)) cls='ghost';
+      if(cls==='bell') cls='bow';
       h.a=cls;
     });
   });
@@ -942,7 +944,6 @@ function artRule(d, f){
     if(f[20]>2.5 && tone>0.35) return 'rim';
     return 'center';
   }
-  if(tone>0.55 && f[18]<0.25) return 'bell';
   if(f[20]>5 && f[23]>0.35) return 'edge';
   return 'bow';
 }

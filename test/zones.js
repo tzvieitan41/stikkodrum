@@ -1,5 +1,5 @@
 // Snare and ride zones: taps on each zone (top and angled views) name the stroke and light that zone; the big
-// ride plays bell / bow / edge and a held press stops it; songs come back with the stroke of every snare and ride
+// ride plays bow / edge (no bell: its middle plays the ride's ping) and a held press stops it; songs come back with the stroke of every snare and ride
 // hit; the microphone (a fake one playing the demo) lights drums up with their names.
 // Usage: node test/zones.js   (server on :8766, like the other tests)
 const {chromium}=require('playwright'), fs=require('fs');
@@ -16,7 +16,7 @@ const {chromium}=require('playwright'), fs=require('fs');
   const at3=(id,u,w)=>p.evaluate(([id,u,w])=>{ const r=document.getElementById('kit3').getBoundingClientRect(), o=K3.KIT[id];
     const P=[0,1,2].map(i=>o.c[i]+o.a[i]*u*o.r+o.b[i]*w*o.r), q=K3.proj(P); return [r.left+q[0], r.top+q[1]]; }, [id,u,w]);
   for(const [id,u,w,want] of [['snare',0,0,'סנר · מכה במרכז'],['snare',0,0.7,'סנר · מכה בשוליים'],['snare',0.7,0.68,'סנר · רימשוט'],['snare',0,-0.97,'סנר · קרוס סטיק'],
-                              ['ride',0.05,0,'רייד · פעמון'],['ride',-0.5,0.1,'רייד · גוף'],['ride',0.3,-0.88,'רייד · קצה']]){
+                              ['ride',0.05,0,'רייד · גוף'],['ride',-0.5,0.1,'רייד · גוף'],['ride',0.3,-0.88,'רייד · קצה']]){
     const [x,y]=await at3(id,u,w); await p.mouse.click(x,y); await p.waitForTimeout(60);
     ok((await name())===want, 'angled view, '+id+' at '+u+','+w+': '+(await name()));
   }
@@ -24,7 +24,7 @@ const {chromium}=require('playwright'), fs=require('fs');
   await p.click('#viewBtn'); await p.waitForTimeout(200);
   const at2=(id,u,w)=>p.evaluate(([id,u,w])=>{ const g=GEOM[id], sc=g.sc||1, svg=document.getElementById('kit'), pt=svg.createSVGPoint();
     pt.x=g.cx+u*g.rx*sc; pt.y=g.cy+w*g.ry*sc; const q=pt.matrixTransform(svg.getScreenCTM()); return [q.x,q.y]; }, [id,u,w]);
-  for(const [id,u,w,want] of [['ride',0,0.05,'רייד · פעמון'],['ride',-0.5,0,'רייד · גוף'],['ride',0.6,0.72,'רייד · קצה'],['snare',0,0,'סנר · מכה במרכז'],['snare',0,0.96,'סנר · קרוס סטיק']]){
+  for(const [id,u,w,want] of [['ride',0,0.05,'רייד · גוף'],['ride',-0.5,0,'רייד · גוף'],['ride',0.6,0.72,'רייד · קצה'],['snare',0,0,'סנר · מכה במרכז'],['snare',0,0.96,'סנר · קרוס סטיק']]){
     const [x,y]=await at2(id,u,w); await p.mouse.click(x,y); await p.waitForTimeout(60);
     ok((await name())===want, 'top view, '+id+' at '+u+','+w+': '+(await name()));
   }
@@ -34,17 +34,18 @@ const {chromium}=require('playwright'), fs=require('fs');
   // big ride
   await p.click('#bigRideBtn'); const box=await (await p.$('#brSvg')).boundingBox(), cx=box.x+box.width/2, cy=box.y+box.height/2, R=box.width/2*108/120;
   const arts=[]; for(const r of [0.1,0.5,0.9]){ await p.mouse.click(cx+r*R, cy); await p.waitForTimeout(40); arts.push(await p.textContent('#brArt')); }
-  ok(arts.join('|')==='פעמון|גוף|קצה', 'big ride zones: '+arts.join('|'));
+  ok(arts.join('|')==='גוף|גוף|קצה', 'big ride zones: '+arts.join('|'));
   await p.mouse.move(cx, cy-0.5*R); await p.mouse.down(); await p.waitForTimeout(500); const ch=await p.textContent('#brArt'); await p.mouse.up();
   ok(ch==='עצירה ביד', 'big ride: a held press chokes it ('+ch+')');
-  ok(await p.evaluate(()=>{ return PADS.then(b=>!!(b['ride-bell']&&b['ride-edge'])); }), 'bell and edge sounds loaded');
+  ok(await p.evaluate(()=>{ return PADS.then(b=>!b['ride-bell']&&!!b['ride-edge']); }), 'edge sound loaded, no bell sound');
+  ok(await p.evaluate(()=>!document.querySelector('#brSvg [data-z="zn_ride_bell"]') && !GEOM.ride.zh.bell && !GEOM.ride.zl.bell), 'no bell zone or label on the ride');
   await p.click('#brClose');
   // a song: every snare and ride hit carries its stroke
   await p.setInputFiles('#file','test/hard112.wav');
   await p.waitForFunction(()=>__drum.hits.length>0&&document.getElementById('overlay').hidden,{timeout:300000});
   const st=await p.evaluate(()=>{ const h=__drum.hits, sn=h.filter(x=>x.d===1), ri=h.filter(x=>x.d===7), c={};
     h.forEach(x=>{ if(x.a) c[x.d+':'+x.a]=(c[x.d+':'+x.a]||0)+1; }); return {sn:sn.length, snA:sn.filter(x=>x.a).length, ri:ri.length, riA:ri.filter(x=>x.a).length, c}; });
-  ok(st.sn>0 && st.snA===st.sn && st.riA===st.ri, 'song: every snare and ride hit has its stroke '+JSON.stringify(st));
+  ok(st.sn>0 && st.snA===st.sn && st.riA===st.ri && !st.c['7:bell'], 'song: every snare and ride hit has its stroke '+JSON.stringify(st));
   // microphone
   await p.click('#micBtn'); await p.waitForTimeout(5000);
   const mic=await p.evaluate(()=>({on:MIC.on, heard:MIC.total, seen:MIC.seen.length, name:document.querySelector('#drumName span').textContent}));

@@ -19,7 +19,7 @@ const groove=()=>{ const P=60/112, hits=[], beats=[]; for(let k=0;k<40;k++) beat
   // taps on the drawn kit
   const at=async id=>p.evaluate(id=>{ const r=document.getElementById('kit3').getBoundingClientRect(), q=K3.proj(K3.KIT[id].c); return [r.left+q[0], r.top+q[1]]; }, id);
   let [x,y]=await at('ride'); await p.mouse.click(x,y); await p.waitForTimeout(80);
-  ok((await p.textContent('#drumName span'))==='רייד · פעמון', 'tap on the ride\'s center names it, with the zone (bell)');
+  ok((await p.textContent('#drumName span'))==='רייד · גוף', 'tap on the ride\'s center names it, with the zone (bow: no bell)');
   [x,y]=await at('snare'); await p.mouse.click(x,y); await p.waitForTimeout(80);
   ok((await p.textContent('#drumName span'))==='סנר · מכה במרכז' && await p.evaluate(()=>GEOM.snare.tapT>0), 'tap on the snare\'s center plays it, with the zone');
   await p.mouse.move(x,y); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up();

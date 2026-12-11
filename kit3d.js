@@ -60,7 +60,6 @@ function hitPoint(k, d, a){
   if(a && (d===1 || d===7)){ var r=KIT[id].r, sg=k==='L'?-1:1;   // where that stroke lands (see ZONES)
     if(a==='rim') s=[sg*0.4*r, -0.86*r];          // rimshot: on the rim nearest the drummer
     else if(a==='side') s=[-0.25*r, -0.62*r];     // cross-stick: the stick lies over the near rim
-    else if(a==='bell') s=[0.03*r, -0.08*r];
     else if(a==='edge' && d===7) s=[-0.5*r, -0.82*r]; }
   return onHead(id, s[0], s[1], up);
 }
@@ -453,10 +452,10 @@ function render(v){
 // coordinates: x across, y away from the drummer (negative = the side nearest the drummer), 1 = the edge.
 var ZONES = {
   snare:[{k:'center', at:[0,0.06]}, {k:'edge', at:[0,0.76]}, {k:'rim', at:[0.98,0.62], out:1}, {k:'side', at:[0,-1.2], out:1}],
-  ride: [{k:'bell', at:[0,-0.42]}, {k:'bow', at:[-0.56,0.05]}, {k:'edge', at:[0.42,-0.86]}]
+  ride: [{k:'bow', at:[-0.56,0.05]}, {k:'edge', at:[0.42,-0.86]}]
 };
 var ZFONT=null;
-function zoneKey(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='bell'||a==='edge' ? a : 'bow'; }
+function zoneKey(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='edge' ? 'edge' : 'bow'; }
 function tx(m, x, y){ return [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]]; }
 function zoneFlash(c, id, lh, m, s){ // rimshot and cross-stick on the snare: the rim lights up, the head only a little
   var age=lh.age, g=Math.max(0,1-age/0.4)*Math.min(1,lh.v+0.3), col=ACC.snare;
@@ -472,17 +471,15 @@ function zones(c, id, m, lh, glow){
   c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
   if(id==='ride' && hot>0.02){ // the struck zone glows
     var h=hot*(glow!==undefined?1:1), g;
-    if(zk==='bell'){ g=c.createRadialGradient(0,0,0,0,0,0.34); g.addColorStop(0,'rgba(255,250,225,'+(0.95*h)+')'); g.addColorStop(0.6,hexA(acc,0.5*h)); g.addColorStop(1,'rgba(255,255,255,0)');
-      c.fillStyle=g; c.beginPath(); c.arc(0,0,0.34,0,2*Math.PI); c.fill(); }
-    else if(zk==='edge'){ c.beginPath(); c.arc(0,0,0.92,0,2*Math.PI); c.arc(0,0,1.0,0,2*Math.PI,true);
+    if(zk==='edge'){ c.beginPath(); c.arc(0,0,0.92,0,2*Math.PI); c.arc(0,0,1.0,0,2*Math.PI,true);
       c.fillStyle=hexA(acc,0.55*h); c.fill('evenodd'); }
-    else { g=c.createRadialGradient(0,0,0.24,0,0,0.82); g.addColorStop(0,'rgba(255,250,230,0)'); g.addColorStop(0.35,'rgba(255,250,230,'+(0.55*h)+')'); g.addColorStop(1,hexA(acc,0.12*h));
-      c.fillStyle=g; c.beginPath(); c.arc(0,0,0.8,0,2*Math.PI); c.arc(0,0,0.24,0,2*Math.PI,true); c.fill('evenodd'); }
+    else { g=c.createRadialGradient(0,0,0,0,0,0.82); g.addColorStop(0,'rgba(255,250,230,'+(0.45*h)+')'); g.addColorStop(0.45,'rgba(255,250,230,'+(0.55*h)+')'); g.addColorStop(1,hexA(acc,0.12*h));
+      c.fillStyle=g; c.beginPath(); c.arc(0,0,0.8,0,2*Math.PI); c.fill(); }
   }
   // zone borders: dashed lines in the disc's plane
   var ppx=Math.hypot(m[0],m[1]); c.lineWidth=1.1/ppx; c.setLineDash([4/ppx,4/ppx]);
   c.strokeStyle = id==='snare' ? 'rgba(70,78,92,.45)' : 'rgba(70,45,10,.55)';
-  (id==='snare' ? [0.55] : [0.24,0.8]).forEach(function(r){ c.beginPath(); c.arc(0,0,r,0,2*Math.PI); c.stroke(); });
+  (id==='snare' ? [0.55] : [0.8]).forEach(function(r){ c.beginPath(); c.arc(0,0,r,0,2*Math.PI); c.stroke(); });
   c.setLineDash([]);
   if(id==='snare'){ // the part of the rim nearest the drummer is the cross-stick
     c.beginPath(); c.arc(0,0,1.0,1.25*Math.PI,1.75*Math.PI); c.lineCap='round'; c.lineWidth=2.6/ppx; c.strokeStyle='rgba(245,165,36,.55)'; c.stroke(); }
