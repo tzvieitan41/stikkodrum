@@ -17,34 +17,36 @@ function rot(v, ax, ang){ // Rodrigues: v turned by ang around unit axis ax
 }
 function clamp(x,a,b){ return x<a?a:x>b?b:x; }
 
-// ---------- the kit (sizes of a real 5-piece kit: 22" kick, 14" snare, 10/12/16" toms) ----------
+// ---------- the kit (a 5-piece kit: 10/12/16" toms; the kick about 25", the snare about 24") ----------
+// Set up wider than a real kit (positions spread 1.3x across from the kick), so on a wide screen the kick shows
+// between the snare and the floor tom and the kit fills the width at the same scale.
 // n = the direction the head faces; toms lean toward the drummer and slightly inward
 function facing(towardMe, inward){ return unit([Math.sin(inward*D2R), -Math.sin(towardMe*D2R), Math.cos(towardMe*D2R)]); }
 var KIT = {
-  kick: {kind:'kick', c:[4,38,28],   r:27.5, depth:44, n:[0,-1,0]},
+  kick: {kind:'kick', c:[4,38,32.5], r:32, depth:44, n:[0,-1,0]},
   // the snare and the ride are drawn larger than life (about 24" and 26"), so their zones - and the stroke
   // that was played on them - are easy to see and to tap on a phone
-  snare:{kind:'drum', c:[-21,-1,63], r:30.5, depth:18, n:facing(9,2), metal:1, lugs:10},
-  t1:   {kind:'drum', c:[-13,50,80], r:12.7, depth:20, n:facing(22,9), lugs:6},
-  t2:   {kind:'drum', c:[19,52,80],  r:15.2, depth:23, n:facing(22,-9), lugs:6},
-  ft:   {kind:'drum', c:[46,12,58],  r:20.3, depth:40, n:facing(2,-2), lugs:8, legs:1},
-  hh:   {kind:'hh',   c:[-58,20,82], r:17.8, n:facing(4,0)},
-  c1:   {kind:'cym',  c:[-40,64,112],r:22.9, n:facing(16,14)},
-  ride: {kind:'cym',  c:[66,44,90],  r:33,   n:facing(14,-8)},
-  c2:   {kind:'cym',  c:[80,90,114], r:22.9, n:facing(16,-16)}
+  snare:{kind:'drum', c:[-28.5,-1,63], r:30.5, depth:18, n:facing(9,2), metal:1, lugs:10},
+  t1:   {kind:'drum', c:[-18.1,50,80], r:12.7, depth:20, n:facing(22,9), lugs:6},
+  t2:   {kind:'drum', c:[23.5,52,80],  r:15.2, depth:23, n:facing(22,-9), lugs:6},
+  ft:   {kind:'drum', c:[58.6,12,58],  r:20.3, depth:40, n:facing(2,-2), lugs:8, legs:1},
+  hh:   {kind:'hh',   c:[-76.6,20,82], r:17.8, n:facing(4,0)},
+  c1:   {kind:'cym',  c:[-53.2,64,112],r:22.9, n:facing(16,14)},
+  ride: {kind:'cym',  c:[84.6,44,90],  r:33,   n:facing(14,-8)},
+  c2:   {kind:'cym',  c:[102.8,90,114], r:22.9, n:facing(16,-16)}
 };
 var IDS = ['kick','snare','t1','t2','ft','hh','c1','ride','c2'];
 // each drum's color, shared by its glow in the kit and its notes in the lane
 var ACC = {kick:'#ff4f7a', snare:'#4fa8ff', hh:'#f4c542', t1:'#3fdc8f', t2:'#22c7c9', ft:'#a37bff', ride:'#ff9a3c', c1:'#fff0b5', c2:'#ffd0a0'};
-var KICK_PEDAL = {heel:[4,-2,2], toe:[4,26,10], pivot:[4,35,10], beat:[4,37.2,31]};
-var HH_PEDAL = {heel:[-60,-6,2], toe:[-60,20,10]};
+var KICK_PEDAL = {heel:[4,-2,2], toe:[4,26,10], pivot:[4,35,10], beat:[4,37.2,35.5]};
+var HH_PEDAL = {heel:[-79.2,-6,2], toe:[-79.2,20,10]};
 // where each hand strikes each drum, in the head's own plane (x across, y away from the drummer), cm
 var STRIKE = {
   L:{1:[-5,-3], 2:[7,-12], 3:[7,-12], 4:[-2,-2], 5:[-3,-3], 6:[-4,-4], 7:[-8,-15], 8:[2,-18], 9:[-5,-18]},
   R:{1:[5,0],   2:[8,-12], 3:[8,-12], 4:[3,-2],  5:[3,-3],  6:[4,-3],  7:[-6,-14], 8:[3,-19], 9:[-4,-18]}
 };
 // the hands work out to the sides (elbows out), so each stick comes in at an angle, not straight from the camera
-var SHOULDER = {L:[-50,-34,100], R:[42,-36,100]};
+var SHOULDER = {L:[-58.1,-34,100], R:[47.7,-36,100]};
 var EL3 = ['kick','snare','hh','hh','t1','t2','ft','ride','c1','c2'];
 
 // head basis: a = across (to the right), b = in the head's plane away from the drummer (up, for the kick)
