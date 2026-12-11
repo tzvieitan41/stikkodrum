@@ -30,7 +30,7 @@ const {chromium}=require('playwright'), fs=require('fs');
   }
   const lit=await p.evaluate(()=>({zk:GEOM.snare.zk, op:+GEOM.snare.zh.side.getAttribute('opacity'), label:GEOM.snare.zl.side.classList.contains('on')}));
   ok(lit.zk==='side' && lit.op>0.3 && lit.label, 'the struck zone and its label light up '+JSON.stringify(lit));
-  ok(await p.evaluate(()=>GEOM.snare.sc>=1.4 && GEOM.ride.sc>=1.2 && K3.KIT.snare.r>20 && K3.KIT.ride.r>30), 'snare and ride drawn larger in both views');
+  ok(await p.evaluate(()=>GEOM.snare.rx*GEOM.snare.sc>=56 && GEOM.ride.sc>=1.2 && K3.KIT.snare.r>=30 && K3.KIT.ride.r>30), 'snare and ride drawn larger in both views');
   // big ride
   await p.click('#bigRideBtn'); const box=await (await p.$('#brSvg')).boundingBox(), cx=box.x+box.width/2, cy=box.y+box.height/2, R=box.width/2*108/120;
   const arts=[]; for(const r of [0.1,0.5,0.9]){ await p.mouse.click(cx+r*R, cy); await p.waitForTimeout(40); arts.push(await p.textContent('#brArt')); }

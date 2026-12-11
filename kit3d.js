@@ -22,13 +22,13 @@ function clamp(x,a,b){ return x<a?a:x>b?b:x; }
 function facing(towardMe, inward){ return unit([Math.sin(inward*D2R), -Math.sin(towardMe*D2R), Math.cos(towardMe*D2R)]); }
 var KIT = {
   kick: {kind:'kick', c:[4,38,28],   r:27.5, depth:44, n:[0,-1,0]},
-  // the snare and the ride are drawn larger than life (about 18" and 26"), so their zones - and the stroke
+  // the snare and the ride are drawn larger than life (about 24" and 26"), so their zones - and the stroke
   // that was played on them - are easy to see and to tap on a phone
-  snare:{kind:'drum', c:[-19,4,63],  r:22.5, depth:18, n:facing(9,2), metal:1, lugs:10},
+  snare:{kind:'drum', c:[-21,-1,63], r:30.5, depth:18, n:facing(9,2), metal:1, lugs:10},
   t1:   {kind:'drum', c:[-13,50,80], r:12.7, depth:20, n:facing(22,9), lugs:6},
   t2:   {kind:'drum', c:[19,52,80],  r:15.2, depth:23, n:facing(22,-9), lugs:6},
   ft:   {kind:'drum', c:[46,12,58],  r:20.3, depth:40, n:facing(2,-2), lugs:8, legs:1},
-  hh:   {kind:'hh',   c:[-50,18,80], r:17.8, n:facing(4,0)},
+  hh:   {kind:'hh',   c:[-58,20,82], r:17.8, n:facing(4,0)},
   c1:   {kind:'cym',  c:[-40,64,112],r:22.9, n:facing(16,14)},
   ride: {kind:'cym',  c:[66,44,90],  r:33,   n:facing(14,-8)},
   c2:   {kind:'cym',  c:[80,90,114], r:22.9, n:facing(16,-16)}
@@ -37,7 +37,7 @@ var IDS = ['kick','snare','t1','t2','ft','hh','c1','ride','c2'];
 // each drum's color, shared by its glow in the kit and its notes in the lane
 var ACC = {kick:'#ff4f7a', snare:'#4fa8ff', hh:'#f4c542', t1:'#3fdc8f', t2:'#22c7c9', ft:'#a37bff', ride:'#ff9a3c', c1:'#fff0b5', c2:'#ffd0a0'};
 var KICK_PEDAL = {heel:[4,-2,2], toe:[4,26,10], pivot:[4,35,10], beat:[4,37.2,31]};
-var HH_PEDAL = {heel:[-44,-6,2], toe:[-44,20,10]};
+var HH_PEDAL = {heel:[-60,-6,2], toe:[-60,20,10]};
 // where each hand strikes each drum, in the head's own plane (x across, y away from the drummer), cm
 var STRIKE = {
   L:{1:[-5,-3], 2:[7,-12], 3:[7,-12], 4:[-2,-2], 5:[-3,-3], 6:[-4,-4], 7:[-8,-15], 8:[2,-18], 9:[-5,-18]},

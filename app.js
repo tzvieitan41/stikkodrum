@@ -5,18 +5,18 @@ var NAMES = t('names');
 var EL_OF = ['kick','snare','hh','hh','t1','t2','ft','ride','c1','c2'];
 // Everything below is in the photo's own pixel coordinates (512 x 286).
 var GEOM = {
-  c1:{cx:150,cy:44,rx:47,ry:38,cym:1},   hh:{cx:117,cy:127,rx:39,ry:31,cym:1},
-  t1:{cx:221,cy:78,rx:29,ry:26},         t2:{cx:285,cy:78,rx:26,ry:27},
-  ride:{cx:355,cy:73,rx:50,ry:49,cym:1,sc:1.24}, c2:{cx:431,cy:77,rx:47,ry:38,cym:1},
-  snare:{cx:197,cy:164,rx:38,ry:35,sc:1.42},     kick:{cx:270,cy:157,rx:35,ry:28},
-  ft:{cx:350,cy:165,rx:42,ry:35}
+  c1:{cx:136,cy:48.5,rx:48.7,ry:38,cym:1},   hh:{cx:99,cy:134.5,rx:40,ry:30.5,cym:1},
+  t1:{cx:210.7,cy:88,rx:31.4,ry:30.2},       t2:{cx:280.4,cy:86.1,rx:31.2,ry:30},
+  ride:{cx:350.8,cy:74.5,rx:49.7,ry:46.7,cym:1,sc:1.24}, c2:{cx:434,cy:82.5,rx:49.3,ry:38.2,cym:1},
+  snare:{cx:183.7,cy:163.8,rx:47.9,ry:36,sc:1.3},       kick:{cx:260.4,cy:167,rx:40.7,ry:28.8},
+  ft:{cx:347.2,cy:174.5,rx:45.3,ry:36.8}
 };
 var ORDER = ['kick','ft','t1','t2','hh','snare','c1','c2','ride'];     // paint order (cymbals on top; the big snare and ride over their neighbours)
-var HITPT = {1:[207,161],2:[138,133],3:[138,133],4:[225,84],5:[282,84],6:[341,170],7:[340,95],8:[160,63],9:[417,97]};
-var X_OF  = {1:197,2:117,3:117,4:221,5:285,6:350,7:355,8:150,9:431};
+var HITPT = {1:[196,160.5],2:[120.5,140],3:[120.5,140],4:[215,95],5:[276.7,92.7],6:[337.7,179.7],7:[336,95.5],8:[146,67.5],9:[419,102.7]};
+var X_OF  = {1:184,2:99,3:99,4:211,5:280,6:347,7:351,8:136,9:434};
 var PREF  = {1:'L',2:'R',3:'R',4:'L',5:'R',6:'R',7:'R',8:'R',9:'R'};
 var PRIO  = {1:0,8:1,9:1,4:2,5:2,6:2,7:3,2:4,3:4};
-var HANDS = { L:{sh:[214,296], rest:[204,180]}, R:{sh:[304,296], rest:[142,142]} };
+var HANDS = { L:{sh:[202,296], rest:[192,180]}, R:{sh:[292,296], rest:[124.5,149]} };
 var STICK = 96;
 // each hand strikes its own spot on a drum (left stick on the near-left of the snare, right stick on the
 // far-right), so it is easy to see which hand played; cymbals and the hi-hat use the shared point
@@ -28,7 +28,7 @@ function hitPt(k,d,a){
 var EL3Z={1:'snare',7:'ride'};
 // the stick tip for each stroke, in units of the drum's radius from its center (y down = toward the drummer)
 var STROKE_AT={ rim:{L:[-0.45,0.86],R:[0.45,0.86]}, side:{L:[-0.3,0.6],R:[-0.3,0.6]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
-var KPEDAL = {x:258, y:214}, HPEDAL = {x:155, y:233, rot:-40};
+var KPEDAL = {x:247, y:231}, HPEDAL = {x:142.5, y:244, rot:-32};
 
 // ---------------- SVG kit built on the photo ----------------
 function buildKit(){
@@ -1688,7 +1688,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.1';
+var APP_VERSION='0.18.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
