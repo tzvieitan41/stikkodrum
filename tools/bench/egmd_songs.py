@@ -2,7 +2,7 @@
 generated here (bass, chords, plucked guitar, a singing-like voice), mixed at random levels, so the app's
 whole path (drum separation, then hit detection) can be measured the way users meet it.
 
-Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30] [--perc 0.5] [--live 0.4]
+Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30] [--perc 0.5] [--live 0.4] [--fills 0.6]
 Writes NAME.wav (44.1 kHz stereo, 16-bit) and NAME.json (labels as in egmd_fetch.py, plus the mix settings).
 Nothing here comes from a copyrighted recording; the accompaniment is synthesised from scratch.
 """
@@ -193,6 +193,7 @@ def main():
     ap.add_argument('--seed', type=int, default=3); ap.add_argument('--max-dur', type=float, default=30)
     ap.add_argument('--perc', type=float, default=0, help='share of songs that also get claps, tambourine or shaker')
     ap.add_argument('--live', type=float, default=0, help='share of songs made into a concert recording: applause before/after, the hall, clapping along (crowd.py)')
+    ap.add_argument('--fills', type=float, default=0, help='share of songs with 1-3 drum fills (toms, crashes) spliced into the groove, as in real songs')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     z = open_archive(); names = z.namelist()
@@ -201,6 +202,12 @@ def main():
     rows = list(csv.DictReader(io.StringIO(z.read(csv_name).decode('utf-8'))))
     # whole grooves ("beat"), not fills: that is what songs are mostly made of; spread over kits
     pool = [r for r in rows if r['split'] == a.split and r['beat_type'] == 'beat' and 8 <= float(r['duration'] or 0) <= a.max_dur]
+    # fills (where most toms and crashes are), by kit, to splice into grooves played on the same kit
+    fills_by_kit = {}
+    for r in rows:
+        if r['split'] == a.split and r['beat_type'] == 'fill' and 0.8 <= float(r['duration'] or 0) <= 8:
+            fills_by_kit.setdefault(r['kit_name'], []).append(r)
+    all_fills = [f for v in fills_by_kit.values() for f in v]
     rnd = random.Random(a.seed); nrnd = np.random.RandomState(a.seed)
     by_kit = {}
     for r in pool:
@@ -225,6 +232,30 @@ def main():
         shift = best_shift(labels, audio_onsets(mono22))
         if shift:
             labels = [[round(t + shift, 4), c, v] for t, c, v in labels if t + shift >= 0]
+        fills = None
+        frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
+        if a.fills > 0 and all_fills and frnd.random() < a.fills:
+            fills = []
+            for _ in range(frnd.choice([1, 1, 2, 3])):
+                fr = frnd.choice(fills_by_kit.get(r['kit_name']) or all_fills)
+                try:
+                    fnotes = read_midi_notes(z.read(prefix + fr['midi_filename'])); fd = load_wav(z.read(prefix + fr['audio_filename']))
+                except Exception as e:
+                    print('skip fill', fr['audio_filename'], repr(e)[:120], flush=True); continue
+                fl = [[round(t, 4), NOTE_CLASS[n], round(v / 127, 3)] for t, n, v in fnotes if n in NOTE_CLASS]
+                fs = best_shift(fl, audio_onsets(resample_poly(fd.mean(1), 1, 2).astype(np.float32)))
+                if fs:
+                    fl = [[round(t + fs, 4), c, v] for t, c, v in fl if t + fs >= 0]
+                # splice it in at a point between 30% and 95% of the groove, with 8 ms fades either side
+                cut = int(frnd.uniform(0.3, 0.95) * len(d)); fade = int(0.008 * SR); ramp = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
+                head, tail, fd = d[:cut].copy(), d[cut:].copy(), fd.copy()
+                head[-fade:] *= ramp[::-1]; fd[:fade] *= ramp; fd[-fade:] *= ramp[::-1]; tail[:fade] *= ramp
+                t0, dur = cut / SR, len(fd) / SR
+                labels = [l for l in labels if l[0] < t0] + [[round(t + t0, 4), c, v] for t, c, v in fl if t < dur] + \
+                         [[round(t + dur, 4), c, v] for t, c, v in labels if t >= t0]
+                d = np.concatenate([head, fd, tail]).astype(np.float32)
+                fills.append({'source': fr['audio_filename'], 'at': round(t0, 3), 'duration': round(dur, 3)})
+            labels.sort(key=lambda l: l[0])
         acc, parts = accompaniment(len(d), float(r['bpm'] or 120), nrnd)
         rms = lambda s: float(np.sqrt((s ** 2).mean()) + 1e-9)
         ratio = float(rnd.uniform(0.6, 2.0))           # accompaniment loudness relative to the drums
@@ -243,10 +274,10 @@ def main():
         mix *= 0.89 / max(1e-6, np.abs(mix).max())
         wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
         json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
-                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'duration': len(mix) / SR},
+                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'duration': len(mix) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         if i % 10 == 0:
-            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live}', flush=True)
+            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live} fills {len(fills or [])}', flush=True)
     print('done', flush=True)
 
 
