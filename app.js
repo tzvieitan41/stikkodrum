@@ -1190,10 +1190,22 @@ function padBus(){
   comp.connect(c.destination); S.padBus=input; return input;
 }
 var PAD_D={kick:0,snare:1,hh:2,t1:4,t2:5,ft:6,ride:7,c1:8,c2:9};
+// The top view, tapped with a finger: the piece drawn on top under the finger plays (the feet on the pedals are on
+// top of everything); a tap just outside every piece plays the nearest one within a fingertip (FINGER_PX), so a
+// slightly-off finger still plays what it aimed at. Returns a GEOM id, or 'hhp' for the hi-hat pedal.
+var FINGER_PX=24;
+function pedalDist(P, x, y){ // in the shoe's own frame: the shoe is 16 x 37, the pedal under it a little larger
+  var a=-(P.rot||0)*Math.PI/180, dx=x-P.x, dy=y-P.y, u=dx*Math.cos(a)-dy*Math.sin(a), v=dx*Math.sin(a)+dy*Math.cos(a);
+  return Math.hypot(u/11, (v+1)/22); }
 function padAt(clientX, clientY){
-  var svg=$('kit'), pt=svg.createSVGPoint(); pt.x=clientX; pt.y=clientY; var p=pt.matrixTransform(svg.getScreenCTM().inverse());
-  var best=null, bd=1.15;
-  ORDER.slice().reverse().forEach(function(id){ var g=GEOM[id], sc=g.sc||1, d=Math.hypot((p.x-g.cx)/(g.rx*sc),(p.y-g.cy)/(g.ry*sc)); if(d<bd){ bd=d; best=id; } });
+  var svg=$('kit'), m=svg.getScreenCTM(), pt=svg.createSVGPoint(); pt.x=clientX; pt.y=clientY; var p=pt.matrixTransform(m.inverse());
+  var ids=ORDER.slice().reverse(), dist=function(g){ var sc=g.sc||1; return Math.hypot((p.x-g.cx)/(g.rx*sc),(p.y-g.cy)/(g.ry*sc)); },
+      feet=[['hhp',HPEDAL],['kick',KPEDAL]], i;
+  for(i=0;i<feet.length;i++) if(pedalDist(feet[i][1],p.x,p.y)<=1) return feet[i][0];
+  for(i=0;i<ids.length;i++) if(dist(GEOM[ids[i]])<=1) return ids[i];
+  var best=null, bd=FINGER_PX/(Math.hypot(m.a,m.b)||1);
+  ids.forEach(function(id){ var g=GEOM[id], gap=(dist(g)-1)*Math.min(g.rx,g.ry)*(g.sc||1); if(gap<bd){ bd=gap; best=id; } });
+  feet.forEach(function(f){ var gap=(pedalDist(f[1],p.x,p.y)-1)*11; if(gap<bd){ bd=gap; best=f[0]; } });
   return best;
 }
 // a light tap felt under the finger, in the iPhone and Android apps (browsers on iPhone cannot vibrate)
@@ -1246,8 +1258,8 @@ function kitHatZone(x,y){
 document.addEventListener('touchend', function(){ loadPads(); }, {once:true, passive:true});
 $('kit').addEventListener('pointerdown', function(e){
   var editing=!$('editSheet').hidden && ED.sel;
-  if(!editing && e.target.closest && e.target.closest('#footL')){ e.preventDefault(); playHat('pedal'); return; }
   var id=padAt(e.clientX,e.clientY); if(!id) return; e.preventDefault();
+  if(id==='hhp'){ if(!editing) playHat('pedal'); return; }
   if(id==='hh'){ var hz=kitHatZone(e.clientX,e.clientY); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
   if(editing){ toggleDrum(norm(PAD_D[id])); return; }
   if(id==='snare'){ var z=kitSnareZone(e.clientX,e.clientY); playSnare(z.art, z.vel); armLongPress(e); return; }
@@ -1688,7 +1700,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.3';
+var APP_VERSION='0.18.4';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

@@ -29,7 +29,7 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #stage{position:relative;background:#000;border:1px solid var(--line);border-radius:18px;overflow:hidden}
 /* phone portrait: the kit runs edge to edge so it is as big as the screen allows */
 @media (max-width:520px) and (orientation:portrait){#stage{margin-inline:-14px;border-radius:0;border-left:0;border-right:0}}
-#kit{display:block;width:100%;height:auto;aspect-ratio:400/270;max-height:50vh;margin:0 auto;touch-action:none;cursor:pointer}
+#kit{display:block;width:100%;height:auto;aspect-ratio:430/270;max-height:50vh;margin:0 auto;touch-action:none;cursor:pointer}
 #drumName{position:absolute;top:6px;right:0;left:0;text-align:center;pointer-events:none}
 /* a simpler main screen: settings in a sheet, the player right under the kit once a song is open */
 .gone{display:none!important}
@@ -52,7 +52,7 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #kit3,#lane{display:none}
 #stage.angle{background:#0b0c10}
 #stage.angle #kit{display:none}
-#stage.angle #kit3{display:block;width:100%;height:auto;aspect-ratio:400/250;max-height:44vh;touch-action:none;cursor:pointer}
+#stage.angle #kit3{display:block;width:100%;height:auto;aspect-ratio:400/285;max-height:44vh;touch-action:none;cursor:pointer}
 #stage{--laneH:84px}
 #stage.notes{--laneH:112px}
 #stage.angle #lane{display:block;width:100%;height:var(--laneH);border-top:1px solid rgba(255,255,255,.07)}
@@ -62,6 +62,8 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #notesBtn svg{width:14px;height:14px;flex:0 0 auto}
 #notesBtn[aria-pressed=true]{border-color:rgba(245,165,36,.6);color:var(--accent2)}
 #stage.angle #notesBtn{display:flex}
+/* phone held upright: the notes switch sits under the view switch, so it never covers the hi-hat pedal */
+@media (orientation:portrait){#notesBtn{top:44px;bottom:auto}}
 #viewBtn{position:absolute;top:7px;inset-inline-end:8px;display:flex;align-items:center;gap:5px;background:rgba(12,14,19,.72);color:#d7dae3;
   border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;z-index:2}
 #viewBtn svg{width:15px;height:15px;flex:0 0 auto}
@@ -161,7 +163,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   .wrap{gap:7px} #kit{max-height:41vh} .btn{min-height:48px} .file{font-size:17px}
   .round{width:56px;height:56px} .round.big{width:66px;height:66px} .round.big svg{width:30px;height:30px}
   .sync{padding:6px 12px 4px} h1{font-size:17px} #fname{min-height:14px;font-size:12px}
-  #stage.angle #kit3{max-height:29vh} #stage{--laneH:66px} #stage.notes{--laneH:90px} #stage.angle.notes #kit3{max-height:25vh}
+  #stage.angle #kit3{max-height:31vh} #stage{--laneH:66px} #stage.notes{--laneH:90px} #stage.angle.notes #kit3{max-height:25vh}
 }
 .hdr{display:flex;align-items:center;gap:8px}
 .help.lang{width:auto;padding:0 9px;font-size:12.5px}

@@ -17,7 +17,7 @@ function rot(v, ax, ang){ // Rodrigues: v turned by ang around unit axis ax
 }
 function clamp(x,a,b){ return x<a?a:x>b?b:x; }
 
-// ---------- the kit (a 5-piece kit: 10/12/16" toms; the kick about 25", the snare about 24") ----------
+// ---------- the kit (a 5-piece kit, drawn larger than life for fingers: toms about 12/14", hi-hat 16", kick 25", snare 24") ----------
 // Set up wider than a real kit (positions spread 1.3x across from the kick), so on a wide screen the kick shows
 // between the snare and the floor tom and the kit fills the width at the same scale.
 // n = the direction the head faces; toms lean toward the drummer and slightly inward
@@ -27,10 +27,10 @@ var KIT = {
   // the snare and the ride are drawn larger than life (about 24" and 26"), so their zones - and the stroke
   // that was played on them - are easy to see and to tap on a phone
   snare:{kind:'drum', c:[-28.5,-1,63], r:30.5, depth:18, n:facing(9,2), metal:1, lugs:10},
-  t1:   {kind:'drum', c:[-18.1,50,80], r:12.7, depth:20, n:facing(22,9), lugs:6},
-  t2:   {kind:'drum', c:[23.5,52,80],  r:15.2, depth:23, n:facing(22,-9), lugs:6},
+  t1:   {kind:'drum', c:[-18.1,50,80], r:15, depth:20, n:facing(22,9), lugs:6},
+  t2:   {kind:'drum', c:[23.5,52,80],  r:17.5, depth:23, n:facing(22,-9), lugs:6},
   ft:   {kind:'drum', c:[58.6,12,58],  r:20.3, depth:40, n:facing(2,-2), lugs:8, legs:1},
-  hh:   {kind:'hh',   c:[-76.6,20,82], r:17.8, n:facing(4,0)},
+  hh:   {kind:'hh',   c:[-76.6,20,82], r:20, n:facing(4,0)},
   c1:   {kind:'cym',  c:[-53.2,64,112],r:22.9, n:facing(16,14)},
   ride: {kind:'cym',  c:[84.6,44,90],  r:33,   n:facing(14,-8)},
   c2:   {kind:'cym',  c:[102.8,90,114], r:22.9, n:facing(16,-16)}
@@ -370,7 +370,7 @@ function layout(){
   // paint far to near (by the camera depth of each object's center)
   ORDER3=IDS.concat(['kpedal']).map(function(id){ var p = id==='kpedal' ? KICK_PEDAL.pivot : KIT[id].c; return {id:id, z:dot(sub(p,CAM.pos),fw)}; })
     .sort(function(a,b){ return b.z-a.z; }).map(function(o){ return o.id; });
-  ready=true;
+  HIT=null; ready=true;
 }
 function layoutLane(){
   if(!lane) return; var r=lane.getBoundingClientRect(); LW=r.width; LH=r.height; if(LW<10||LH<10) return;
@@ -586,19 +586,46 @@ function renderLane(v){
 // ---------- taps: which drum is under the finger ----------
 function ray(clientX, clientY){ var r=cv.getBoundingClientRect(), sx=clientX-r.left, sy=clientY-r.top;
   return unit(add(fw, add(mul(rt,(sx-VW.ox)/VW.s), mul(upv,-(sy-VW.oy)/VW.s)))); }
+// ---------- tapping with a finger: what you see is what you play ----------
+// Each piece's outline on the screen (a drum's head and shell, a cymbal's disc, the pedals with the feet on them),
+// in paint order. A tap plays the piece drawn on top under the finger; a tap just outside every outline plays the
+// nearest piece within a fingertip (FINGER px), so a slightly-off finger still plays what it aimed at.
+var HIT=null, FINGER=24;
+function pedalPoly(P){ var w=8, h=[P.heel[0],P.heel[1]-4,P.heel[2]], t=P.toe;
+  return hull([proj([h[0]-w,h[1],h[2]]), proj([h[0]+w,h[1],h[2]]), proj([t[0]-w,t[1],t[2]+6]), proj([t[0]+w,t[1],t[2]+6])]); }
+function buildHit(){
+  HIT=[];
+  ORDER3.forEach(function(id){
+    if(id==='kpedal') return;
+    var o=KIT[id], P;
+    if(o.depth) P=hull(ring(o.c,o.a,o.b,o.r,24).concat(ring(sub(o.c,mul(o.n,o.depth)),o.a,o.b,o.r,24)));
+    else if(id==='hh') P=hull(ring(add(o.c,[0,0,0.2]),o.a,o.b,o.r,24).concat(ring([o.c[0],o.c[1],o.c[2]-1.4],o.a,o.b,o.r,24)));
+    else P=ring(o.c,o.a,o.b,o.r,32);
+    HIT.push({id:id, poly:P});
+  });
+  HIT.push({id:'kick', poly:pedalPoly(KICK_PEDAL)}, {id:'hhp', poly:pedalPoly(HH_PEDAL)});   // the feet are drawn last
+}
+function inPoly(x, y, P){ var inside=false;
+  for(var i=0, j=P.length-1; i<P.length; j=i++){ var a=P[i], b=P[j];
+    if((a[1]>y)!==(b[1]>y) && x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]) inside=!inside; }
+  return inside; }
+function polyDist(x, y, P){ var best=1e9;
+  for(var i=0, j=P.length-1; i<P.length; j=i++){ var a=P[j], b=P[i], dx=b[0]-a[0], dy=b[1]-a[1], l=dx*dx+dy*dy||1,
+      f=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/l)); best=Math.min(best, Math.hypot(x-a[0]-f*dx, y-a[1]-f*dy)); }
+  return best; }
 function pick(clientX, clientY){
   if(!ready) return null;
-  var d=ray(clientX,clientY), best=null;
-  IDS.forEach(function(id){ var o=KIT[id], n=o.n, den=dot(d,n); if(Math.abs(den)<1e-4) return;
-    var tt=dot(sub(o.c,CAM.pos),n)/den; if(tt<=0) return; var p=add(CAM.pos,mul(d,tt)), q=sub(p,o.c);
-    var u=dot(q,o.a)/o.r, w=dot(q,o.b)/o.r, rr=Math.hypot(u,w), lim=o.kind==='cym'||o.kind==='hh'?1.08:1.2;
-    if(rr<=lim && (!best || tt<best.t)) best={id:id, t:tt, u:u, w:w, r:rr}; });
-  if(!best){ // the pedals and the feet on them: the kick, and the hi-hat closing ("chick")
-    var fp=floorAt(d, 4);
-    if(fp && Math.abs(fp[0]-KICK_PEDAL.heel[0])<12 && fp[1]>KICK_PEDAL.heel[1]-6 && fp[1]<KICK_PEDAL.pivot[1]+4) best={id:'kick'};
-    else if(fp && Math.abs(fp[0]-HH_PEDAL.heel[0])<12 && fp[1]>HH_PEDAL.heel[1]-6 && fp[1]<HH_PEDAL.toe[1]+6) best={id:'hhp'};
-  }
-  return best;
+  if(!HIT) buildHit();
+  var r=cv.getBoundingClientRect(), x=clientX-r.left, y=clientY-r.top, id=null, i;
+  for(i=HIT.length-1; i>=0; i--) if(inPoly(x,y,HIT[i].poly)){ id=HIT[i].id; break; }
+  if(!id){ var bd=FINGER; HIT.forEach(function(h){ var d=polyDist(x,y,h.poly); if(d<bd){ bd=d; id=h.id; } }); }
+  if(!id) return null;
+  if(id==='hhp') return {id:id};
+  // where on the head it landed (for the snare, ride and hi-hat zones): the ray through the finger meets the head's plane
+  var d=ray(clientX,clientY), o=KIT[id], den=dot(d,o.n);
+  if(Math.abs(den)<1e-4) return {id:id};
+  var tt=dot(sub(o.c,CAM.pos),o.n)/den, q=sub(add(CAM.pos,mul(d,tt)),o.c), u=dot(q,o.a)/o.r, w=dot(q,o.b)/o.r;
+  return {id:id, t:tt, u:u, w:w, r:Math.hypot(u,w)};
 }
 function floorAt(d, z){ var tt=(z-CAM.pos[2])/d[2]; return tt>0 ? add(CAM.pos,mul(d,tt)) : null; }
 function snareZone(hit){ // same zones as the big snare: center, edge, rim, and the rim nearest you = cross-stick
@@ -609,7 +636,7 @@ function snareZone(hit){ // same zones as the big snare: center, edge, rim, and 
 }
 
 // ---------- switching views ----------
-var api={on:false, notes:false, recheck:recheck, _bgCanvas:function(){ return BG; }, render:render, prep:prep, layout:layout, pick:pick, KIT:KIT, HH_PEDAL:HH_PEDAL, proj:function(p){ return proj(p); }, hitPoint:hitPoint};
+var api={on:false, notes:false, recheck:recheck, _bgCanvas:function(){ return BG; }, render:render, prep:prep, layout:layout, pick:pick, hitShapes:function(){ if(!HIT) buildHit(); return HIT; }, KIT:KIT, HH_PEDAL:HH_PEDAL, proj:function(p){ return proj(p); }, hitPoint:hitPoint};
 // the lane or drum notation under the kit (remembered)
 function setNotes(on, silent){
   api.notes=!!on; var st=$('stage'); st.classList.toggle('notes', api.notes);
