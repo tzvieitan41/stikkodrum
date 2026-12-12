@@ -1,0 +1,10 @@
+AUTOTEST start {"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148","url":"capacitor://localhost","cores":4,"memory":null,"wasm":true,"simd":true,"worker":true,"caches":"object","audioSession":true,"platform":"ios"}
+AUTOTEST song {"ok":true,"seconds":28.35,"duration":51,"hits":259,"separation":true,"why":"","copies":2,"message":""}
+AUTOTEST play {"playing":true,"ctx":"running","position":3.91}
+AUTOTEST drumsOnly {"ok":true,"seconds":5.922}
+AUTOTEST haptics {"ok":true}
+AUTOTEST openIn {"ok":true,"seconds":1.529,"song":"shared-test.mp3","hits":259,"inboxCopyLeft":false}
+AUTOTEST chooser {"shown":true}
+AUTOTEST musicShown {"available":true,"endedEarly":null}
+AUTOTEST music {"code":"CANCELLED","message":"Closed"}
+AUTOTEST done {"errors":[],"seconds":66.577}
