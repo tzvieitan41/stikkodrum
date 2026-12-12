@@ -30,7 +30,7 @@ var KIT = {
   t1:   {kind:'drum', c:[-18.1,50,80], r:15, depth:20, n:facing(22,9), lugs:6},
   t2:   {kind:'drum', c:[23.5,52,80],  r:17.5, depth:23, n:facing(22,-9), lugs:6},
   ft:   {kind:'drum', c:[58.6,12,58],  r:20.3, depth:40, n:facing(2,-2), lugs:8, legs:1},
-  hh:   {kind:'hh',   c:[-76.6,20,82], r:20, n:facing(4,0)},
+  hh:   {kind:'hh',   c:[-76.6,20,82], r:23, n:facing(4,0)},
   c1:   {kind:'cym',  c:[-53.2,64,112],r:22.9, n:facing(16,14)},
   ride: {kind:'cym',  c:[84.6,44,90],  r:33,   n:facing(14,-8)},
   c2:   {kind:'cym',  c:[102.8,90,114], r:22.9, n:facing(16,-16)}
@@ -589,8 +589,9 @@ function ray(clientX, clientY){ var r=cv.getBoundingClientRect(), sx=clientX-r.l
 // ---------- tapping with a finger: what you see is what you play ----------
 // Each piece's outline on the screen (a drum's head and shell, a cymbal's disc, the pedals with the feet on them),
 // in paint order. A tap plays the piece drawn on top under the finger; a tap just outside every outline plays the
-// nearest piece within a fingertip (FINGER px), so a slightly-off finger still plays what it aimed at.
-var HIT=null, FINGER=24;
+// nearest piece within a fingertip (FINGER px, about 6-7 mm), so a slightly-off finger - or the second finger of
+// a fast two-finger hi-hat - still plays what it aimed at.
+var HIT=null, FINGER=40;
 function pedalPoly(P){ var w=8, h=[P.heel[0],P.heel[1]-4,P.heel[2]], t=P.toe;
   return hull([proj([h[0]-w,h[1],h[2]]), proj([h[0]+w,h[1],h[2]]), proj([t[0]-w,t[1],t[2]+6]), proj([t[0]+w,t[1],t[2]+6])]); }
 function buildHit(){
@@ -663,7 +664,9 @@ function init(){
     var hit=pick(e.clientX,e.clientY); if(!hit) return; e.preventDefault();
     var editing=!$('editSheet').hidden && ED.sel;
     if(hit.id==='hhp'){ if(!editing) playHat('pedal'); return; }
-    if(hit.id==='hh'){ var hz=hatZone(hit.r); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
+    // the open rim is judged mostly across: seen at this angle the hi-hat is a thin oval (about a fingertip wide on a
+    // small phone), and a finger that lands a little high or low should still play it closed
+    if(hit.id==='hh'){ var hz=hatZone(hit.u!==undefined ? Math.hypot(hit.u, 0.5*hit.w) : hit.r, 0.82); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
     if(editing){ toggleDrum(norm(PAD_D[hit.id])); return; }
     if(hit.id==='snare' && hit.u!==undefined){ var z=snareZone(hit); playSnare(z.art, z.vel); armLongPress(e); return; }
     if(hit.id==='ride' && hit.r!==undefined){ var rz=rideZone(hit.r); playRide(rz.art, rz.vel); armLongPress(e, openBigRide); return; }

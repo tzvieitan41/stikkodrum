@@ -5,13 +5,13 @@ var NAMES = t('names');
 var EL_OF = ['kick','snare','hh','hh','t1','t2','ft','ride','c1','c2'];
 // Everything below is in the photo's own pixel coordinates (512 x 286).
 var GEOM = {
-  c1:{cx:136,cy:48.5,rx:48.7,ry:38,cym:1},   hh:{cx:99,cy:134.5,rx:40,ry:30.5,cym:1},
+  c1:{cx:136,cy:48.5,rx:48.7,ry:38,cym:1},   hh:{cx:99,cy:134.5,rx:40,ry:30.5,cym:1,sc:1.12},
   t1:{cx:210.7,cy:88,rx:31.4,ry:30.2},       t2:{cx:280.4,cy:86.1,rx:31.2,ry:30},
   ride:{cx:350.8,cy:74.5,rx:49.7,ry:46.7,cym:1,sc:1.24}, c2:{cx:434,cy:82.5,rx:49.3,ry:38.2,cym:1},
   snare:{cx:183.7,cy:163.8,rx:47.9,ry:36,sc:1.3},       kick:{cx:260.4,cy:167,rx:40.7,ry:28.8},
   ft:{cx:347.2,cy:174.5,rx:45.3,ry:36.8}
 };
-var ORDER = ['kick','ft','t1','t2','hh','snare','c1','c2','ride'];     // paint order (cymbals on top; the big snare and ride over their neighbours)
+var ORDER = ['kick','ft','t1','t2','snare','hh','c1','c2','ride'];     // paint order (cymbals on top, the hi-hat over the big snare as on a real kit; the ride over its neighbours)
 var HITPT = {1:[196,160.5],2:[120.5,140],3:[120.5,140],4:[215,95],5:[276.7,92.7],6:[337.7,179.7],7:[336,95.5],8:[146,67.5],9:[419,102.7]};
 var X_OF  = {1:184,2:99,3:99,4:211,5:280,6:347,7:351,8:136,9:434};
 var PREF  = {1:'L',2:'R',3:'R',4:'L',5:'R',6:'R',7:'R',8:'R',9:'R'};
@@ -1163,7 +1163,7 @@ function renderPad(kind){
 var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
 var PAD_RAW={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ return r.ok?r.arrayBuffer():null; }).catch(function(){ return null; }); });
 // how each drum sits in the mix: level, stereo position from the drummer's seat, pitch
-var PAD_MIX={kick:{g:1.0,p:0}, snare:{g:0.8,p:-0.12}, hh:{g:0.45,p:-0.45}, hho:{g:0.42,p:-0.45}, hhp:{g:0.5,p:-0.4}, t1:{g:0.75,p:-0.15}, t2:{g:0.75,p:0.12},
+var PAD_MIX={kick:{g:1.0,p:0}, snare:{g:0.8,p:-0.12}, hh:{g:0.85,p:-0.3}, hho:{g:0.42,p:-0.45}, hhp:{g:0.5,p:-0.4}, t1:{g:0.75,p:-0.15}, t2:{g:0.75,p:0.12},
   ft:{g:0.85,p:0.4}, ride:{g:0.5,p:0.5,r:0.82}, 'ride-edge':{g:0.55,p:0.5}, c1:{g:0.55,p:-0.55}, c2:{g:0.5,p:0.6}};
 function loadPads(){
   if(PADS) return PADS;
@@ -1193,7 +1193,7 @@ var PAD_D={kick:0,snare:1,hh:2,t1:4,t2:5,ft:6,ride:7,c1:8,c2:9};
 // The top view, tapped with a finger: the piece drawn on top under the finger plays (the feet on the pedals are on
 // top of everything); a tap just outside every piece plays the nearest one within a fingertip (FINGER_PX), so a
 // slightly-off finger still plays what it aimed at. Returns a GEOM id, or 'hhp' for the hi-hat pedal.
-var FINGER_PX=24;
+var FINGER_PX=40;
 function pedalDist(P, x, y){ // in the shoe's own frame: the shoe is 16 x 37, the pedal under it a little larger
   var a=-(P.rot||0)*Math.PI/180, dx=x-P.x, dy=y-P.y, u=dx*Math.cos(a)-dy*Math.sin(a), v=dx*Math.sin(a)+dy*Math.cos(a);
   return Math.hypot(u/11, (v+1)/22); }
@@ -1250,10 +1250,18 @@ function chokeHat(c){
   var r=S.hhRing; if(!r) return; S.hhRing=null;
   var t0=c.currentTime; try{ r.gn.gain.cancelScheduledValues(t0); r.gn.gain.setValueAtTime(r.gn.gain.value||0.4,t0); r.gn.gain.exponentialRampToValueAtTime(0.001,t0+0.05); r.src.stop(t0+0.07); }catch(e){}
 }
-function hatZone(r){ return r>=0.6 ? 'open' : 'closed'; }   // the outer part of the hi-hat plays it open
+// The outer rim of the hi-hat plays it open (from 'edge' of the radius; the angled view passes a higher one).
+// In fast playing - a tap under 200 ms after the one before - it plays closed: with two fingers taking turns on a
+// small hi-hat one of them often lands near the rim, and nobody opens the hi-hat on every sixteenth.
+var HAT_USER={t:-1};
+function hatZone(r, edge){
+  var now=performance.now()/1000, open=r>=(edge||0.72) && now-HAT_USER.t>=0.2;
+  HAT_USER.t=now;
+  return open ? 'open' : 'closed';
+}
 function kitHatZone(x,y){
   var svg=$('kit'), pt=svg.createSVGPoint(); pt.x=x; pt.y=y; var p=pt.matrixTransform(svg.getScreenCTM().inverse()), g=GEOM.hh;
-  return hatZone(Math.hypot((p.x-g.cx)/g.rx, (p.y-g.cy)/g.ry));
+  var sc=g.sc||1; return hatZone(Math.hypot((p.x-g.cx)/(g.rx*sc), (p.y-g.cy)/(g.ry*sc)));
 }
 document.addEventListener('touchend', function(){ loadPads(); }, {once:true, passive:true});
 $('kit').addEventListener('pointerdown', function(e){
@@ -1732,7 +1740,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.7';
+var APP_VERSION='0.18.8';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
