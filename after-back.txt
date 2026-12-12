@@ -1,0 +1,1 @@
+    topResumedActivity=ActivityRecord{6738827 u0 com.stikkodrum.app/.MainActivity t8}

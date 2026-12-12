@@ -1,0 +1,2 @@
+    versionCode=56 minSdk=24 targetSdk=36
+    versionName=0.19.0

@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.stikkodrum.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.stikkodrum.app/.MainActivity
+TotalTime: 4486
+WaitTime: 4518
+Complete
