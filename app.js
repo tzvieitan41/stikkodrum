@@ -1744,7 +1744,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.8';
+var APP_VERSION='0.19.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1872,6 +1872,106 @@ function micHits(hits, sent){
 $('micBtn').addEventListener('click', function(e){ e.stopPropagation(); micToggle(); });
 $('micBtn').addEventListener('pointerdown', function(e){ e.stopPropagation(); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden && MIC.on) micStop(); });
+
+// ---------------- listening to a song (Spotify, YouTube, the radio: anything playing near the phone) ----------------
+// Streaming apps keep their sound to themselves (and their terms forbid taking it), so the phone listens to the song
+// through the microphone, as Shazam does. The recording is then opened like a chosen file: drums separated, hits
+// found, the drummer plays along with it. It stays on the phone. Listening stops by itself after 6 seconds of quiet
+// once 30 seconds of music were heard (and at 10 minutes); the quiet before and after the song is cut off.
+var REC={on:false, BLK:4096, QUIET:6, MINMUSIC:30, MINKEEP:10};
+function recSetGo(key){ var b=$('recGo'); b.setAttribute('data-i18n', key); b.textContent=t(key); }
+function recHint(txt){ $('recHint').textContent=txt||''; }
+function recOpen(){
+  if(MIC.on || MIC.starting) micStop();
+  stopAll(); setMsg('');
+  $('recSheet').hidden=false; $('recLive').hidden=true; recHint(''); recSetGo('recStart');
+}
+function recStart(){
+  var c=ensureCtx();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ recHint(t('micNo')); return; }
+  REC.starting=true; $('recGo').disabled=true;
+  try{ if(navigator.audioSession) navigator.audioSession.type='play-and-record'; }catch(e){}
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1}}).then(function(st){
+    $('recGo').disabled=false;
+    if(!REC.starting){ st.getTracks().forEach(function(tr){ tr.stop(); }); return; }
+    REC.starting=false;
+    if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
+    var src=c.createMediaStreamSource(st), sp=c.createScriptProcessor(REC.BLK,1,1), mute=c.createGain(); mute.gain.value=0;
+    REC.sr=c.sampleRate; REC.chunks=[]; REC.n=0; REC.db=[]; REC.peak=0; REC.quietHint=false;
+    // 16-bit samples (half the memory of floats: a 4-minute song is about 23 MB) and the level of every block
+    sp.onaudioprocess=function(e){ var d=e.inputBuffer.getChannelData(0), n=d.length, q=new Int16Array(n), sum=0, pk=0;
+      for(var i=0;i<n;i++){ var v=d[i]; sum+=v*v; var a=v<0?-v:v; if(a>pk) pk=a; if(v>1) v=1; else if(v<-1) v=-1; q[i]=v<0 ? v*32768 : v*32767; }
+      REC.chunks.push(q); REC.n+=n; REC.db.push(10*Math.log10(sum/n+1e-12)); REC.peak=Math.max(pk, REC.peak*0.8); };
+    src.connect(sp); sp.connect(mute); mute.connect(c.destination);
+    REC.stream=st; REC.nodes=[src,sp,mute]; REC.on=true;
+    REC.timer=setInterval(recTick, 250);
+    $('recLive').hidden=false; recHint(''); recSetGo('recStop');
+  }).catch(function(err){
+    REC.starting=false; $('recGo').disabled=false; try{ setSessionType(); }catch(e){}
+    recHint(t(err && (err.name==='NotAllowedError'||err.name==='SecurityError') ? 'micDenied' : 'micNo'));
+  });
+}
+// where the music is: blocks within 30 dB of the song's loud level (and above -60 dBFS)
+function recLevels(db){
+  var v=db.slice().sort(function(a,b){ return a-b; }), loud=v.length ? v[Math.floor(0.9*(v.length-1))] : -99;
+  return {loud:loud, thr:Math.max(-60, loud-30)};
+}
+function recTick(){
+  if(!REC.on) return;
+  var sec=REC.n/REC.sr;
+  $('recTime').textContent=fmt(sec);
+  $('recLvl').firstChild.style.width=Math.min(100, Math.round(Math.sqrt(REC.peak)*120))+'%';
+  var L=recLevels(REC.db), bs=REC.BLK/REC.sr, music=0;
+  for(var i=0;i<REC.db.length;i++) if(REC.db[i]>L.thr && L.loud>-50) music++;
+  // nothing heard yet
+  if(sec>8 && L.loud<-50){ if(!REC.quietHint){ recHint(t('recQuiet')); REC.quietHint=true; } }
+  else if(REC.quietHint){ recHint(''); REC.quietHint=false; }
+  // the song is over: quiet for a while after enough music
+  var q=Math.round(REC.QUIET/bs), tail=REC.db.slice(-q);
+  if(music*bs>=REC.MINMUSIC && tail.length===q && tail.every(function(d){ return d<=L.thr; })) recStop(true);
+  else if(sec>=MAX_SONG_SEC) recStop(true);
+}
+function recStop(analyse){
+  REC.starting=false;
+  if(!REC.on){ return; }
+  REC.on=false; clearInterval(REC.timer);
+  REC.nodes.forEach(function(n){ try{ n.disconnect(); }catch(e){} }); REC.nodes[1].onaudioprocess=null;
+  REC.stream.getTracks().forEach(function(tr){ tr.stop(); });
+  setSessionType();
+  var chunks=REC.chunks, db=REC.db, sr=REC.sr; REC.chunks=[]; REC.db=[];
+  if(!analyse){ $('recSheet').hidden=true; return; }
+  // keep from half a second before the first music to a second after the last
+  var L=recLevels(db), a=-1, b=-1;
+  for(var i=0;i<db.length;i++) if(db[i]>L.thr && L.loud>-50){ if(a<0) a=i; b=i; }
+  var bs=REC.BLK/sr;
+  if(a<0 || (b-a+1)*bs<REC.MINKEEP){ $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
+  var s0=Math.max(0, a*REC.BLK-Math.round(0.5*sr)), s1=Math.min(chunks.length*REC.BLK, (b+1)*REC.BLK+sr);
+  var file=new File([wavMono16(chunks, REC.BLK, s0, s1, sr)], recName(), {type:'audio/wav', lastModified:Date.now()});
+  $('recSheet').hidden=true;
+  loadFile(file);
+}
+function recName(){ var d=new Date(), p=function(n){ return (n<10?'0':'')+n; };
+  return t('recName')+' '+d.getDate()+'.'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+'.wav'; }
+// samples s0..s1 of the 16-bit blocks as a mono WAV file
+function wavMono16(chunks, blk, s0, s1, sr){
+  var n=s1-s0, buf=new ArrayBuffer(44+2*n), v=new DataView(buf), o=0;
+  function str(x){ for(var i=0;i<x.length;i++) v.setUint8(o++, x.charCodeAt(i)); }
+  function u32(x){ v.setUint32(o, x, true); o+=4; } function u16(x){ v.setUint16(o, x, true); o+=2; }
+  str('RIFF'); u32(36+2*n); str('WAVE'); str('fmt '); u32(16); u16(1); u16(1); u32(sr); u32(sr*2); u16(2); u16(16); str('data'); u32(2*n);
+  var out=new Int16Array(buf, 44, n), k=0;
+  for(var c=Math.floor(s0/blk); c<chunks.length && k<n; c++){ var ch=chunks[c], from=c===Math.floor(s0/blk) ? s0-c*blk : 0, to=Math.min(ch.length, from+(n-k));
+    out.set(ch.subarray(from, to), k); k+=to-from; }
+  return buf;
+}
+$('listenBtn').addEventListener('click', recOpen);
+$('recGo').addEventListener('click', function(){ if(REC.on) recStop(true); else if(!REC.starting) recStart(); });
+$('recCancel').addEventListener('click', function(){ if(REC.on || REC.starting) recStop(false); $('recSheet').hidden=true; });
+// leaving the app stops the microphone: keep what was heard if it is enough, else say why it stopped
+document.addEventListener('visibilitychange', function(){
+  if(!document.hidden || !REC.on) return;
+  var heard=REC.n/REC.sr;
+  if(heard>=20) recStop(true); else { recStop(false); setMsg(t('recLeft')); }
+});
 // ---------------- language switch ----------------
 window.onLangChange=function(){
   NAMES=t('names'); ED_NAMES=t('edNames'); ED_SHORT=t('edShort'); buildDrumGrid();
@@ -1955,6 +2055,7 @@ if(NATIVE){
     if(!$('cal').hidden){ endCal(); return; }
     if(!$('bigSnare').hidden){ closeBigSnare(); return; }
     if(!$('editSheet').hidden){ closeEdit(); return; }
+    if(!$('recSheet').hidden){ if(REC.on || REC.starting) recStop(false); $('recSheet').hidden=true; return; }
     if(!$('setSheet').hidden){ closeSettings(); return; }
     if(!$('about').hidden){ $('about').hidden=true; return; }
     if(!$('intro').hidden){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} return; }

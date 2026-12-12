@@ -45,6 +45,22 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 .demoBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--accent2);font:inherit;font-size:15.5px;font-weight:700}
 .demoBtn svg{width:18px;height:18px}
 .wrap.has-song .demoBtn{display:none}
+.listenBtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;padding:6px 12px;text-align:start}
+.listenBtn svg{width:22px;height:22px;flex:0 0 auto;color:var(--accent2)}
+.listenBtn b{display:block;font-size:15.5px}
+.listenBtn small{display:block;color:var(--muted);font-size:12.5px;font-weight:500}
+.wrap.has-song .listenBtn{min-height:40px} .wrap.has-song .listenBtn small{display:none}
+.recSteps{margin:10px 0 4px;padding-inline-start:20px;color:var(--text);font-size:14.5px;line-height:1.45}
+.recSteps li{margin:4px 0}
+.recLive[hidden]{display:none}
+.recLive{display:flex;align-items:center;gap:10px;margin:12px 0 2px;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr}
+.recDot{width:12px;height:12px;border-radius:50%;background:#ff5d6c;animation:recBlink 1.2s infinite}
+@keyframes recBlink{50%{opacity:.25}}
+#recLvl{flex:1;height:8px;border-radius:4px;background:var(--panel2);overflow:hidden;display:block}
+#recLvl b{display:block;height:100%;width:0;background:var(--accent2);transition:width .2s}
+.recHint{min-height:1.2em;color:var(--accent);font-size:14px;margin:6px 0}
+.recGo{width:100%;min-height:48px;margin-top:4px;background:linear-gradient(180deg,#f7b443,#e39412);color:#1b1205;font-size:17px}
+.recNote{color:var(--muted);font-size:12.5px;margin-top:8px;text-align:center}
 .wrap:not(.has-song) .progress,.wrap:not(.has-song) .transport,.wrap:not(.has-song) #fname{display:none}
 .transport{direction:ltr}   /* time runs left to right, like the seek bar: back on the left, forward on the right */
 .practice .pbtn{font-size:13.5px;padding:0 6px;gap:5px;white-space:nowrap}
@@ -333,6 +349,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <span data-i18n="pick">בחר שיר או וידאו</span>
     <input type="file" id="file" accept=".mp3,.m4a,.aac,.wav,.mp4,.mov,.m4v,audio/*,video/*">
   </label>
+  <button type="button" id="listenBtn" class="listenBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a8 8 0 0 0-8 8v6a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H6v-1a6 6 0 0 1 12 0v1h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-6a8 8 0 0 0-8-8z"/></svg><span><b data-i18n="listen">האזנה לשיר שמתנגן</b><small data-i18n="listenD">מספוטיפיי, יוטיוב, רדיו או כל רמקול</small></span></button>
   <button type="button" id="demoBtn" class="demoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="demo">נסה שיר לדוגמה</span></button>
   <div class="steps howto">
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg></span><b data-i18n="step1T">בחר שיר</b><span data-i18n="step1D">מהטלפון, או שיר לדוגמה</span></div>
@@ -390,6 +407,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   <div class="sheetHead"><strong data-i18n="srcTitle">מאיפה לפתוח שיר?</strong><button type="button" id="srcDone" class="done" data-i18n="cancel">ביטול</button></div>
   <button type="button" id="srcMusic" class="srcBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg><span><b data-i18n="srcMusic">ספריית המוזיקה</b><small data-i18n="srcMusicD">שירים שנמצאים באייפון, שקנית או שסונכרנו מהמחשב</small></span></button>
   <button type="button" id="srcFiles" class="srcBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2h7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span><b data-i18n="srcFiles">קבצים ותמונות</b><small data-i18n="srcFilesD">כל קובץ שמע או וידאו</small></span></button>
+</div>
+<div id="recSheet" class="sheet recSheet" hidden role="dialog" data-i18n-aria="recTitle" aria-label="האזנה לשיר">
+  <div class="sheetHead"><strong data-i18n="recTitle">האזנה לשיר</strong><button type="button" id="recCancel" class="done" data-i18n="cancel">ביטול</button></div>
+  <ol class="recSteps"><li data-i18n="recStep1">הפעל את השיר בספוטיפיי, ביוטיוב או בכל נגן אחר, ממחשב, טלוויזיה או רמקול ליד הטלפון.</li><li data-i18n="recStep2">לחץ "התחל להקשיב". הכי טוב מתחילת השיר ובעוצמה טובה.</li><li data-i18n="recStep3">בסוף השיר ההאזנה נעצרת לבד (או לחץ "סיום"), והמתופף מנגן את מה שנשמע.</li></ol>
+  <div id="recLive" class="recLive" hidden><span class="recDot" aria-hidden="true"></span><output id="recTime">0:00</output><i id="recLvl" aria-hidden="true"><b></b></i></div>
+  <div id="recHint" class="recHint" aria-live="polite"></div>
+  <button type="button" id="recGo" class="btn recGo" data-i18n="recStart">התחל להקשיב</button>
+  <div class="recNote" data-i18n="recPrivacy">ההקלטה נשמרת רק בטלפון ולא נשלחת לשום מקום.</div>
 </div>
 <div id="setSheet" class="sheet setSheet" hidden role="dialog" data-i18n-aria="settings" aria-label="הגדרות">
   <div class="sheetHead"><strong data-i18n="settings">הגדרות</strong><button type="button" id="setDone" class="done" data-i18n="done">סיום</button></div>

@@ -2,14 +2,14 @@
 generated here (bass, chords, plucked guitar, a singing-like voice), mixed at random levels, so the app's
 whole path (drum separation, then hit detection) can be measured the way users meet it.
 
-Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30] [--perc 0.5] [--live 0.4] [--fills 0.6]
+Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30] [--perc 0.5] [--live 0.4] [--fills 0.6] [--room 0.4]
 Writes NAME.wav (44.1 kHz stereo, 16-bit) and NAME.json (labels as in egmd_fetch.py, plus the mix settings).
 Nothing here comes from a copyrighted recording; the accompaniment is synthesised from scratch.
 """
 import argparse, csv, io, json, os, random, sys
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import lfilter, butter, resample_poly
+from scipy.signal import lfilter, butter, resample_poly, fftconvolve
 
 sys.path.insert(0, os.path.dirname(__file__))
 from egmd_fetch import open_archive, read_midi_notes, NOTE_CLASS, audio_onsets, best_shift
@@ -187,6 +187,34 @@ def percussion(n, bpm, rnd, labels):
     return np.stack([L, R], 1), kinds
 
 
+def room(mix, rnd):
+    """The song as a phone hears it from a speaker across a room ("listen to a song"): a small speaker (no deep
+    bass, no top, a little distortion), the room (early reflections and a reverberant tail), the phone's microphone
+    (a little low cut, background noise). Mono, as phones record. The direct sound arrives first: labels stay."""
+    x = mix.mean(1) if mix.ndim == 2 else mix
+    x = x / (np.abs(x).max() + 1e-9)
+    hp, lp = float(rnd.uniform(90, 220)), float(rnd.uniform(7000, 15000))
+    b, a = butter(2, hp / (SR / 2), 'high'); x = lfilter(b, a, x)
+    b, a = butter(2, lp / (SR / 2), 'low'); x = lfilter(b, a, x)
+    drive = float(rnd.uniform(1, 2.5)); x = np.tanh(drive * x) / np.tanh(drive)
+    rt60, drr = float(rnd.uniform(0.2, 0.8)), float(rnd.uniform(-3, 8))
+    n = int(1.2 * rt60 * SR); t = np.arange(n) / SR
+    tail = rnd.standard_normal(n) * np.exp(-6.9 * t / rt60); tail[:int(0.005 * SR)] = 0
+    b, a = butter(1, 5000 / (SR / 2), 'low'); tail = lfilter(b, a, tail)       # the air takes the top off the echo
+    for _ in range(rnd.randint(4, 9)):                                           # walls, floor, table
+        tail[int(rnd.uniform(0.003, 0.03) * SR)] += float(rnd.uniform(0.15, 0.5)) * rnd.choice([-1, 1]) * np.sqrt((tail ** 2).sum() / 50 + 1e-12) * 7
+    tail *= np.sqrt(10 ** (-drr / 10) / ((tail ** 2).sum() + 1e-12))
+    ir = tail; ir[0] = 1.0
+    y = fftconvolve(x, ir)[:len(x)]
+    b, a = butter(1, 60 / (SR / 2), 'high'); y = lfilter(b, a, y)
+    snr = float(rnd.uniform(22, 45))
+    pink = lfilter([0.049922035, -0.095993537, 0.050612699, -0.004408786], [1, -2.494956002, 2.017265875, -0.522189400], rnd.standard_normal(len(y)))
+    y = y + pink * np.sqrt((y ** 2).mean() / ((pink ** 2).mean() + 1e-12) * 10 ** (-snr / 10))
+    y = y.astype(np.float32)
+    return np.stack([y, y], 1), {'speakerLowCut': round(hp), 'speakerTopCut': round(lp), 'drive': round(drive, 2), 'rt60': round(rt60, 2),
+                                 'directToEcho': round(drr, 1), 'snr': round(snr, 1)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out'); ap.add_argument('--split', default='test'); ap.add_argument('--n', type=int, default=60)
@@ -194,6 +222,7 @@ def main():
     ap.add_argument('--perc', type=float, default=0, help='share of songs that also get claps, tambourine or shaker')
     ap.add_argument('--live', type=float, default=0, help='share of songs made into a concert recording: applause before/after, the hall, clapping along (crowd.py)')
     ap.add_argument('--fills', type=float, default=0, help='share of songs with 1-3 drum fills (toms, crashes) spliced into the groove, as in real songs')
+    ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     z = open_archive(); names = z.namelist()
@@ -271,13 +300,17 @@ def main():
             mix, pre, live = concert(mix, float(r['bpm'] or 120), lrnd, rms(d))
             labels = [[round(t + pre, 4), c, v] for t, c, v in labels]
             live['musicStart'] = round(pre, 3); live['musicEnd'] = round(pre + len(d) / SR, 3)
+        heard = None
+        rrnd = np.random.RandomState(a.seed * 1000 + i + 700000)   # own random stream again
+        if a.room > 0 and rrnd.random_sample() < a.room:
+            mix, heard = room(mix, rrnd)
         mix *= 0.89 / max(1e-6, np.abs(mix).max())
         wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
         json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
-                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'duration': len(mix) / SR},
+                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'room': heard, 'duration': len(mix) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         if i % 10 == 0:
-            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live} fills {len(fills or [])}', flush=True)
+            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live} fills {len(fills or [])} room {heard}', flush=True)
     print('done', flush=True)
 
 
