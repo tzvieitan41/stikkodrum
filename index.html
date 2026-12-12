@@ -806,6 +806,8 @@ function classify(frames, spec, Sp, env){
   ev.forEach(function(e){ e.r=e.f.map(function(v,g){return v/norm[g];}); });
   var loud=ev.map(function(e){ return e.f.reduce(function(a,b){return a+b;},0); }).sort(function(a,b){return a-b;}), loudMed=loud.length?loud[loud.length>>1]:1;
   ev.forEach(function(e){ e.x=featVec(e, loudMed); });
+  // a context model (MODEL.context) also hears the attacks on either side of each one (tools/bench/train_ctx.py)
+  if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.context) ev.forEach(function(e,i){ e.xc=ctxVec(ev, i, MODEL.gapCap||1); });
 
   // adaptive threshold for "how percussive is the low band" (kick vs. bass-note change)
   var strongPm=ev.filter(function(e){return e.r[0]>0.7&&e.dec[0]<0.45;}).map(function(e){return e.pm;}).sort(function(a,b){return a-b;});
@@ -824,7 +826,7 @@ function classify(frames, spec, Sp, env){
     if(STEM && kick && snare && low < 1.3*lmid && low < 0.6) kick=false;
     var cymbal = hi>0.1 && (hi>0.3 || hi>0.15*Math.max(low,lmid,mid)) && (!snare || hi>1.6*Math.max(mh,mid)) && !(tom && hi<0.5);
     // on the separated drum track a small neural network decides instead of the hand-written rules above
-    var pr = (STEM && USE_MODEL && typeof MODEL!=='undefined') ? mlp(e.x) : null, cymCls=-1, tomCls=-1, cyms=null;
+    var pr = (STEM && USE_MODEL && typeof MODEL!=='undefined') ? mlp(e.xc||e.x) : null, cymCls=-1, tomCls=-1, cyms=null;
     if(pr && MODEL.th){
       // network trained on real drumming: it decides every drum, each with its own threshold; a hi-hat and a
       // ride or crash can sound together
@@ -874,6 +876,15 @@ function classify(frames, spec, Sp, env){
   return hits;
 }
 // the 46 numbers the learned classifier sees for one hit
+// 144 inputs for a context model: this attack's 46 numbers, the attack before's, the attack after's (zeros at the
+// ends), then the gaps to the two attacks on each side in seconds (capped) and whether there is one before / after.
+// The same as train_ctx.py's context() and app.js's ctxVec().
+function ctxVec(ev, i, cap){
+  var Z=[], k; for(k=0;k<46;k++) Z.push(0);
+  var t=ev[i].t*HOP/SR, p1=ev[i-1], n1=ev[i+1], p2=ev[i-2], n2=ev[i+2];
+  var g=function(o, s){ return o ? Math.min(cap, s*(o.t*HOP/SR-t)) : cap; };
+  return ev[i].x.concat(p1?p1.x:Z, n1?n1.x:Z, [g(p1,-1), g(n1,1), g(p2,-1), g(n2,1), p1?1:0, n1?1:0]);
+}
 function mlp(x){
   var M=MODEL, a=x.map(function(v,i){ return (v-M.mean[i])/(M.scale[i]||1); });
   for(var l=0;l<M.W.length;l++){ var W=M.W[l], b=M.b[l], o=new Array(b.length);

@@ -1608,6 +1608,14 @@ function eventFeatures(t){
   for(var i=0;i<ev.length;i++){ var d=Math.abs(ev[i].t-t); if(d<bd){ bd=d; best=ev[i]; } }
   return best ? best.x : null;
 }
+// the same 144 numbers the context model hears (index.html's ctxVec): this attack, the ones on either side, the gaps
+function eventIndex(t){ var ev=S.stemEvents||[], bi=-1, bd=0.04; for(var i=0;i<ev.length;i++){ var d=Math.abs(ev[i].t-t); if(d<bd){ bd=d; bi=i; } } return bi; }
+function eventContext(t){
+  var ev=S.stemEvents||[], i=eventIndex(t); if(i<0) return null;
+  var Z=new Array(46).fill(0), p1=ev[i-1], n1=ev[i+1], p2=ev[i-2], n2=ev[i+2], cap=1;
+  var g=function(o, s){ return o ? Math.min(cap, s*(o.t-ev[i].t)) : cap; };
+  return ev[i].x.concat(p1?p1.x:Z, n1?n1.x:Z, [g(p1,-1), g(n1,1), g(p2,-1), g(n2,1), p1?1:0, n1?1:0]);
+}
 function groupAt(t){ return S.hits.filter(function(h){ return Math.abs(h.t-t)<0.025; }); }
 function replaceAt(t, set){
   S.clean=null;
@@ -1687,8 +1695,11 @@ function songTag(){ var k=S.songKey||'', h=2166136261; for(var i=0;i<k.length;i+
 function corrText(list){
   var head=['StikkoDrum corrections v3', 'app '+APP_VERSION+' '+PLATFORM.replace(/ /g,'-')+' model '+modelTag(),
     'song '+songTag()+' length '+(S.duration||0).toFixed(1)+' bpm '+(S.bpm?Math.round(S.bpm):0)+' hits '+S.hits.length];
-  // one line per hit: time  drums-before>drums-after  46 numbers  (drums as digits 0-8: kick snare hh hh-open tom-high tom-mid tom-floor ride crash)
-  return head.concat(list.map(function(c){ var x=c.x||eventFeatures(c.t);
+  // one line per hit: time  drums-before>drums-after  numbers  (drums as digits 0-8: kick snare hh hh-open tom-high tom-mid tom-floor ride crash).
+  // The numbers: 144 when the attack is on the drum track (46 of its own, 46 of the attack before, 46 of the one after,
+  // 6 gaps; the first 46 are what a plain model hears), else the 46 kept with the hit, else none (a hit never heard).
+  head.push('inputs 144 = 46 own + 46 before + 46 after + 6 gaps');
+  return head.concat(list.map(function(c){ var x=eventContext(c.t)||c.x||eventFeatures(c.t);
     return c.t.toFixed(3)+' '+((c.before||[]).join('')||'-')+'>'+(c.after.join('')||'-')+(x?' '+x.map(function(v){ return +(+v).toFixed(3); }).join(','):''); })).join('\n');
 }
 function openShareBox(){
@@ -1721,7 +1732,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.6';
+var APP_VERSION='0.18.7';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

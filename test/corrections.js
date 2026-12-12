@@ -27,7 +27,7 @@ const {chromium}=require('playwright'); const path=require('path'); const fs=req
   const body=decodeURIComponent((href.split('&body=')[1]||''));
   const lines=body.split('\n'), data=lines.filter(l=>/^\d+\.\d{3} [0-8-]*>[0-8-]* /.test(l));
   ok(lines.some(l=>l==='StikkoDrum corrections v3') && /model mix-v\w+/.test(body), 'the data says its format and the model ('+(body.match(/model \S+/)||[''])[0]+')');
-  ok(data.length===1 && data[0].split(' ')[2].split(',').length===46 && /8/.test(data[0].split(' ')[1].split('>')[1]), 'one data line: time, drums before>after with the crash, 46 numbers');
+  ok(data.length===1 && data[0].split(' ')[2].split(',').length===144 && /8/.test(data[0].split(' ')[1].split('>')[1]), 'one data line: time, drums before>after with the crash, 144 numbers (the hit and its neighbours)');
   ok(!/live1/.test(body), 'no file name in the e-mail');
   ok((await p.textContent('#edCount')).trim()==='0' && await p.isHidden('#shareBox'), 'sent corrections are not counted again');
   await p.click('#edShare'); await p.waitForTimeout(150);
@@ -35,5 +35,7 @@ const {chromium}=require('playwright'); const path=require('path'); const fs=req
   fs.writeFileSync('/tmp/corr-mail.txt', body);
   const csv=execFileSync('python3',[path.join(__dirname,'..','tools','bench','corrections_rows.py'),'/tmp/corr-mail.txt'],{stdio:['ignore','pipe','ignore']}).toString().trim().split('\n');
   ok(csv.length===1 && csv[0].split(',').length===2+46+9 && csv[0].split(',').slice(-1)[0]==='1', 'the e-mail turns into one training row with the crash label');
+  const csv2=execFileSync('python3',[path.join(__dirname,'..','tools','bench','corrections_rows.py'),'--ctx','/tmp/corr-mail.txt'],{stdio:['ignore','pipe','ignore']}).toString().trim().split('\n');
+  ok(csv2.length===1 && csv2[0].split(',').length===2+144+9, 'and into a 144-number row for the context model');
   ok(errs.length===0, 'no page errors '+errs.join(' | '));
   await b.close(); console.log(fails?fails+' FAILED':'all passed'); process.exit(fails?1:0); })();
