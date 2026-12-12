@@ -838,6 +838,9 @@ function classify(frames, spec, Sp, env){
   // a song-relative model (MODEL.rel) also hears how each attack differs from this song's own snare and kick
   if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.rel) relVecs(ev);
   var PRS = (STEM && USE_MODEL && typeof MODEL!=='undefined') ? ev.map(function(e){ return mlp(e.xc||e.xr||e.x); }) : null;
+  // some drums can come from a second, plain network (MODEL.base, its own thresholds): each drum from the one that
+  // reads it best on held-out drummers. MODEL.th then holds, per drum, the threshold of the network it comes from.
+  if(PRS && MODEL.base) ev.forEach(function(e,i){ var pb=mlp(e.x, MODEL.base); MODEL.base.use.forEach(function(c){ PRS[i][c]=pb[c]; }); });
   if(PRS && MODEL.th && MODEL.tomRun) tomRun(ev, PRS, MODEL.th, MODEL.tomRun);
 
   // adaptive threshold for "how percussive is the low band" (kick vs. bass-note change)
@@ -948,8 +951,8 @@ function tomRun(ev, PRS, th, R){
     var d=Math.min(Math.abs(sure[j]-t), j+1<sure.length ? Math.abs(sure[j+1]-t) : 9);
     if(d<=R.w) e.runTom=true; });
 }
-function mlp(x){
-  var M=MODEL, a=x.map(function(v,i){ return (v-M.mean[i])/(M.scale[i]||1); });
+function mlp(x, net){
+  var M=net||MODEL, a=x.map(function(v,i){ return (v-M.mean[i])/(M.scale[i]||1); });
   for(var l=0;l<M.W.length;l++){ var W=M.W[l], b=M.b[l], o=new Array(b.length);
     for(var j=0;j<b.length;j++){ var s=b[j]; for(var i=0;i<a.length;i++) s+=a[i]*W[i][j]; o[j]= l<M.W.length-1 ? Math.max(0,s) : 1/(1+Math.exp(-s)); }
     a=o; }
