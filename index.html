@@ -191,6 +191,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .drumGrid button[aria-pressed="true"]{background:var(--accent);color:#1b1205;border-color:var(--accent)}
 .drumGrid button:disabled{opacity:.35}
 .edActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.shareBox{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+.shareBox p{margin:0 0 8px}
+.shareBtns{display:flex;gap:6px;flex-wrap:wrap}
+.shareBtns button{min-height:40px;padding:0 12px;border:1px solid var(--line);background:none;color:var(--accent2);border-radius:10px;font:inherit;font-size:12.5px;font-weight:700}
+.shareBtns .primary{background:var(--accent2);color:#111;border-color:transparent}
 .edActions button{min-height:42px;border:1px solid var(--line);background:none;color:var(--accent2);border-radius:10px;font:inherit;font-size:12.5px;font-weight:700}
 .intro{position:fixed;inset:0;z-index:30;background:rgba(6,8,12,.86);display:flex;align-items:center;justify-content:center;padding:16px}
 .intro[hidden]{display:none}
@@ -414,6 +419,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <button type="button" id="edListen" data-i18n="listenHit">▶ השמע את המכה</button>
     <button type="button" id="edAdd" data-i18n="addHit">+ מכה חסרה כאן</button>
     <button type="button" id="edShare"><span data-i18n="share">שלח תיקונים</span> (<span id="edCount">0</span>)</button>
+  </div>
+  <div id="shareBox" class="shareBox" hidden role="dialog" data-i18n-aria="share" aria-label="שלח תיקונים">
+    <p><b data-i18n="corrBoxTitle">לשלוח את התיקונים אלינו?</b> <span data-i18n="corrBoxText">הם עוזרים לאמן את הזיהוי לגרסה הבאה. נשלחים במייל רק זמני המכות שתיקנת, התופים הנכונים, ו-46 מספרים שמתארים את הצליל של כל מכה. לא השיר, לא שם הקובץ, ושום דבר שאפשר לשמוע.</span></p>
+    <div class="shareBtns">
+      <button type="button" id="shareMail" class="primary"><span data-i18n="corrMail">שלח במייל</span> (<span id="shareN">0</span>)</button>
+      <button type="button" id="shareFile" data-i18n="corrFile">שמור כקובץ</button>
+      <button type="button" id="shareCancel" data-i18n="cancel">ביטול</button>
+    </div>
   </div>
 </div>
 

@@ -1586,17 +1586,20 @@ function closeBigRide(){ clearTimeout(BR.holdT); $('bigRide').hidden=true; }
 })();
 // ---------------- correcting hits ----------------
 // Corrections are saved per song on this phone and re-applied when the song is opened again.
-// "Send corrections" shares a small file: times, drum labels and each hit's 46-number fingerprint — no audio.
+// "Send corrections" (after a box that says what is sent) opens an e-mail to us with the corrections not sent yet:
+// times, drum labels and each hit's 46-number fingerprint. No audio, no song name; a short tag groups one song's
+// corrections. They become training rows (tools/bench/corrections_rows.py).
 var ED={sel:null, center:0};
 var ED_NAMES=t('edNames');
 var ED_SHORT=t('edShort');
 S.corr=[];
 function corrKey(){ return 'drumcorr:'+(S.songKey||''); }
-function saveCorrections(){ try{ localStorage.setItem(corrKey(), JSON.stringify(S.corr)); }catch(e){} $('edCount').textContent=S.corr.length; }
+function unsentCorr(){ return S.corr.filter(function(c){ return !c.sent; }); }
+function saveCorrections(){ try{ localStorage.setItem(corrKey(), JSON.stringify(S.corr)); }catch(e){} $('edCount').textContent=unsentCorr().length; }
 function loadCorrections(){
   S.corr=[]; try{ S.corr=JSON.parse(localStorage.getItem(corrKey())||'[]'); }catch(e){}
   S.corr.forEach(function(c){ replaceAt(c.t, c.after); });
-  $('edCount').textContent=S.corr.length;
+  $('edCount').textContent=unsentCorr().length;
 }
 function norm(d){ return d===9?8:d; }
 // the 46 numbers of the drum-track attack nearest to time t (within 40 ms), or null
@@ -1659,7 +1662,7 @@ function toggleDrum(d){
   if(!fx) fx=eventFeatures(t);   // a hit from the full-song pass, or a hit the detector missed
   var c=S.corr.filter(function(c){ return Math.abs(c.t-t)<0.025; })[0];
   if(!c){ c={t:Math.round(t*10000)/10000, before:set.length&&i<0?before:before, after:[], x:fx}; S.corr.push(c); }
-  c.after=set.slice().sort();
+  c.after=set.slice().sort(); delete c.sent;
   replaceAt(t, set); if(fx) groupAt(t).forEach(function(h){ h.x=fx; });
   buildTimeline(); saveCorrections(); ED.sel={t:t, ds:set, added:ED.sel.added && !set.length}; showAt(t);
   hitPadQuiet(d, i<0);
@@ -1677,22 +1680,40 @@ $('edListen').addEventListener('click', function(){
   S.offset=Math.max(0,t-1.0+S.syncMs/1000); play();
   snipTimer=setTimeout(function(){ if(S.playing) pause(); showAt(t); }, 1400);
 });
-$('edShare').addEventListener('click', function(){
-  if(!S.corr.length){ setMsg(t('noCorrections')); return; }
-  // fill in sound numbers for corrections saved before they were recorded
-  var corr=S.corr.map(function(c){ return c.x ? c : Object.assign({}, c, {x:eventFeatures(c.t)}); });
-  var data={app:'drum-viz', kind:'hit-corrections', version:2, created:new Date().toISOString(), appVersion:APP_VERSION,
-    features:{count:46, about:'per hit: the 46 sound measurements the classifier uses (band levels, decay, spectral shape); no audio'},
-    song:{name:S.songName||'', duration:Math.round(S.duration*100)/100, bpm:S.bpm, hits:S.hits.length},
-    labels:['kick','snare','hh_closed','hh_open','tom_high','tom_mid','tom_floor','ride','crash'],
-    corrections:corr};
-  var name='drum-corrections-'+new Date().toISOString().slice(0,10)+'.json', blob=new Blob([JSON.stringify(data)],{type:'application/json'});
-  var file=null; try{ file=new File([blob],name,{type:'application/json'}); }catch(e){}
-  if(file && navigator.canShare && navigator.canShare({files:[file]})){
-    navigator.share({files:[file], title:t('shareTitle')}).catch(function(){});
-  } else {
-    var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-  }
+// sending corrections: a box says what is sent, then an e-mail to us (or a file, for a computer without mail)
+var CORR_MAX=60;   // per e-mail, so the message stays small; the rest go with the next one
+function modelTag(){ var d=$('dsp'), m=d && /learned drum classifier ([\w.-]+)/.exec(d.textContent); return m ? m[1] : '?'; }
+function songTag(){ var k=S.songKey||'', h=2166136261; for(var i=0;i<k.length;i++){ h^=k.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
+function corrText(list){
+  var head=['StikkoDrum corrections v3', 'app '+APP_VERSION+' '+PLATFORM.replace(/ /g,'-')+' model '+modelTag(),
+    'song '+songTag()+' length '+(S.duration||0).toFixed(1)+' bpm '+(S.bpm?Math.round(S.bpm):0)+' hits '+S.hits.length];
+  // one line per hit: time  drums-before>drums-after  46 numbers  (drums as digits 0-8: kick snare hh hh-open tom-high tom-mid tom-floor ride crash)
+  return head.concat(list.map(function(c){ var x=c.x||eventFeatures(c.t);
+    return c.t.toFixed(3)+' '+((c.before||[]).join('')||'-')+'>'+(c.after.join('')||'-')+(x?' '+x.map(function(v){ return +(+v).toFixed(3); }).join(','):''); })).join('\n');
+}
+function openShareBox(){
+  var n=unsentCorr().length;
+  if(!n){ setMsg(t('noCorrections')); return; }
+  $('shareBox').hidden=false; $('shareN').textContent=Math.min(n,CORR_MAX);
+}
+$('edShare').addEventListener('click', openShareBox);
+$('shareCancel').addEventListener('click', function(){ $('shareBox').hidden=true; });
+function markSent(list){ var now=Date.now(); list.forEach(function(c){ c.sent=now; }); saveCorrections(); }
+$('shareMail').addEventListener('click', function(){
+  var all=unsentCorr(), list=all.slice(0,CORR_MAX);
+  var body=t('corrMailBody')+'\n\n\n--- '+t('corrMailKeep')+' ---\n'+corrText(list);
+  var a=document.createElement('a'); a.href='mailto:'+FEEDBACK_MAIL+'?subject='+encodeURIComponent('StikkoDrum – '+t('shareTitle')+' ('+list.length+')')+'&body='+encodeURIComponent(body);
+  a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();
+  markSent(list); $('shareBox').hidden=true;
+  setMsg(all.length>list.length ? t('corrMore').replace('{n}', list.length) : t('corrThanks'));
+});
+$('shareFile').addEventListener('click', function(){
+  var list=unsentCorr(), name='stikkodrum-corrections-'+new Date().toISOString().slice(0,10)+'.txt',
+      blob=new Blob([corrText(list)+'\n'],{type:'text/plain'});
+  var file=null; try{ file=new File([blob],name,{type:'text/plain'}); }catch(e){}
+  if(file && navigator.canShare && navigator.canShare({files:[file]})) navigator.share({files:[file], title:t('shareTitle')}).catch(function(){});
+  else { var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+  markSent(list); $('shareBox').hidden=true; setMsg(t('corrFileSaved'));
 });
 // ---------------- first-visit introduction ----------------
 function showIntro(){ $('intro').hidden=false; }
@@ -1700,7 +1721,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.18.5';
+var APP_VERSION='0.18.6';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

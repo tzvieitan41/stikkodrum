@@ -17,7 +17,10 @@ const {chromium}=require('playwright'); const fs=require('fs');
  // add a missing hit
  await p.click('#edNext'); await p.click('#edAdd'); await p.click('#drumGrid button[data-d="5"]');
  const nCorr=await p.$eval('#edCount',e=>e.textContent);
- const [dl]=await Promise.all([p.waitForEvent('download'), p.click('#edShare')]); const fpath=await dl.path(); const data=JSON.parse(fs.readFileSync(fpath,'utf8'));
+ await p.click('#edShare'); const [dl]=await Promise.all([p.waitForEvent('download'), p.click('#shareFile')]); const fpath=await dl.path();
+ // the saved file: a header, then per correction "time before>after 46 numbers" (no numbers for a hit the detector never heard)
+ const lines=fs.readFileSync(fpath,'utf8').trim().split('\n'), rows=lines.filter(l=>/^\d+\.\d{3} /.test(l)).map(l=>l.split(' '));
+ const data={corrections:rows.map(r=>({t:+r[0], x:r[2]?r[2].split(','):null}))};
  // reload same song: corrections re-applied
  await p.reload(); await p.setInputFiles('#file','hard112.wav'); await p.waitForFunction(()=>__drum.hits.length>0&&document.getElementById('overlay').hidden,{timeout:300000});
  const reapplied=await p.evaluate(t=>groupAt(t).map(h=>h.d),before.t); const introAgain=await p.$eval('#intro',e=>!e.hidden);
