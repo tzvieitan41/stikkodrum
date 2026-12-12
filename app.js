@@ -241,7 +241,7 @@ function loadFile(file, fromList){
       if(token!==S.fileToken) return;
       var src = stem || buf;
       if(stem){ S.stem=stem; S.sepOk=true; $('listen').hidden=false; }
-      if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; return file.demo; }   // the demo song comes with its drummer's own notes
+      if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null; return file.demo; }   // the demo song comes with its drummer's own notes
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
       overlay(true,t('analyzing'),0.05);
@@ -250,14 +250,14 @@ function loadFile(file, fromList){
       // two passes: the drum track (kick, snare, hi-hat stay clean of bass and guitar)
       // and the full song (toms and cymbals, which the separation model partly removes; already under way)
       return anaP.then(function(a){
-        if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; return {hits:a.hits, bpm:a.bpm, beats:a.beats}; }
+        if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats}; }
         return toMono(stem).then(function(m){ return runWorker(m.data, m.sr, token, true, 0, (long||lowMem)?0.5:1); }).then(function(rs){
         if(token!==S.fileToken) return null;
         return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, (long||lowMem)?0.5:null, 0.5); }); }).then(function(rm){
-          S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[];
+          S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
           if(rm) S.crowd=rm.crowd||null;
           var out = rm && {hits:crowdGate(timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), rm.crowd), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
-          if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents});
+          if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
           return out;
         });
       });
@@ -1707,6 +1707,10 @@ function corrText(list){
   // The numbers: 144 when the attack is on the drum track (46 of its own, 46 of the attack before, 46 of the one after,
   // 6 gaps; the first 46 are what a plain model hears), else the 46 kept with the hit, else none (a hit never heard).
   head.push('inputs 144 = 46 own + 46 before + 46 after + 6 gaps');
+  // this song's own snare and kick as the song-relative model heard them (medians), when it has them
+  var R=S.stemRel||{}, num=function(a){ return a.map(function(v){ return +(+v).toFixed(3); }).join(','); };
+  if(R.s) head.push('song-snare '+num(R.s));
+  if(R.k) head.push('song-kick '+num(R.k));
   return head.concat(list.map(function(c){ var x=eventContext(c.t)||c.x||eventFeatures(c.t);
     return c.t.toFixed(3)+' '+((c.before||[]).join('')||'-')+'>'+(c.after.join('')||'-')+(x?' '+x.map(function(v){ return +(+v).toFixed(3); }).join(','):''); })).join('\n');
 }
