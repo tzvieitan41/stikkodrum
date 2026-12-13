@@ -39,6 +39,12 @@ function score(hits){
   await p.addInitScript(()=>{ localStorage.setItem('introSeen','1'); localStorage.setItem('lang','he'); });
   await p.goto('http://localhost:8766/index.html'); await p.waitForTimeout(400);
   ok(await p.isVisible('#listenBtn'), 'the start screen offers listening to a song');
+  // an iPhone browser: the warning that music on the same phone will stop (WebKit pauses it for the microphone)
+  { const ctx=await b.newContext({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', viewport:{width:375,height:667}});
+    const q=await ctx.newPage(); await q.addInitScript(()=>{ localStorage.setItem('introSeen','1'); localStorage.setItem('lang','he'); });
+    await q.goto('http://localhost:8766/index.html'); await q.waitForTimeout(400); await q.click('#listenBtn');
+    ok(await q.isVisible('#recWebNote'), 'on an iPhone browser it says to play the song from another device'); await ctx.close(); }
+  await p.click('#listenBtn'); ok(await p.isHidden('#recWebNote'), 'elsewhere no such warning'); await p.click('#recCancel');
   // cancel while listening: the microphone is let go
   await p.click('#listenBtn'); ok(await p.isVisible('#recSheet'), 'the listening sheet opens, with what to do');
   await p.click('#recGo'); await p.waitForSelector('#recLive', {state:'visible'});

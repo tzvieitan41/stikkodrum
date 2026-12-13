@@ -32,6 +32,8 @@ plutil -replace LSSupportsOpeningDocumentsInPlace -bool NO $PL
 # the Music library picker (native/ios/StikkoNative.swift) asks once for access
 plutil -replace NSAppleMusicUsageDescription -string "To open a song from your music library that is on this iPhone. Nothing is uploaded." $PL
 plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
+# "Listen to a song playing" keeps recording while the user is in Spotify or YouTube (native/ios/StikkoNative.swift: Listen)
+plutil -replace UIBackgroundModes -json '["audio"]' $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
 sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
@@ -43,12 +45,12 @@ for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.
 perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
-# our own native code (the Music library picker)
+# our own native code (the Music library picker, listening to a song)
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
 npx cap sync ios
 # Capacitor starts the plugins listed here (by class name) when the app opens: add ours, after the sync wrote it
 node -e "
 const f='$A/capacitor.config.json', c=JSON.parse(require('fs').readFileSync(f,'utf8'));
-c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin'])];
+c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin', 'ListenPlugin'])];
 require('fs').writeFileSync(f, JSON.stringify(c, null, 2)); console.log('plugins:', c.packageClassList.join(', '));"
 echo "ios/: $(du -sh ios | cut -f1)"

@@ -21,6 +21,7 @@ xcrun simctl install "$UDID" "$APP"
 # a song waiting in the app's Inbox, as iOS leaves it after "Open in StikkoDrum" (the self-test opens it)
 # the Music library permission, granted ahead (nobody can tap "Allow" here)
 xcrun simctl privacy "$UDID" grant media-library "$BID" || true
+xcrun simctl privacy "$UDID" grant microphone "$BID" || true
 DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data) && mkdir -p "$DATA/Documents/Inbox" && cp demo/demo.mp3 "$DATA/Documents/Inbox/shared-test.mp3"
 xcrun simctl launch --console-pty "$UDID" "$BID" > shots/console.txt 2>&1 &
 LP=$!

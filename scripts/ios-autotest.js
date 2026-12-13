@@ -54,6 +54,18 @@
         log('music', await res);
       } else log('music', {available:false});
     }catch(e){ log('music', {error:String(e.message||e)}); }
+    // "Listen to a song": the app's own recorder (the simulator may have no microphone: NO_INPUT is fine)
+    try{
+      if(Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('Listen')){
+        var LN=Capacitor.Plugins.Listen, r0;
+        try{ r0=await LN.start(); }catch(e){ r0={code:e.code, message:e.message}; }
+        if(r0 && r0.sampleRate){
+          await wait(3000); var st=await LN.status(), kept=await LN.stop({keep:true, from:0, to:2}), size=null;
+          try{ size=(await Capacitor.Plugins.Filesystem.stat({path:kept.path})).size; await Capacitor.Plugins.Filesystem.deleteFile({path:kept.path}); }catch(e){ size='stat failed: '+(e.message||e); }
+          log('listen', {started:true, sampleRate:r0.sampleRate, samples:st.samples, blocks:(st.db||[]).length, kept:kept.path, size:size});
+        } else log('listen', {started:false, result:r0});
+      } else log('listen', {available:false});
+    }catch(e){ log('listen', {error:String(e.message||e)}); }
     log('done', {errors:errs, seconds:(Date.now()-t0)/1000}); window.__doneFlag=true;
   });
 })();

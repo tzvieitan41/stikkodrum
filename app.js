@@ -150,7 +150,7 @@ function soundHint(){
   var off = S.ctx && S.ctx.state!=='running';
   $('soundHint').hidden = !off;
 }
-['touchend','click','keydown'].forEach(function(t){ document.addEventListener(t, function(e){ if(e.target && e.target.closest && e.target.closest('#mixRow')) return; unlockAudio(); }, {capture:true, passive:true}); });
+['touchend','click','keydown'].forEach(function(t){ document.addEventListener(t, function(e){ if(e.target && e.target.closest && e.target.closest('#mixRow,#recSheet,#listenBtn')) return; if(REC.native) return; unlockAudio(); }, {capture:true, passive:true}); });
 function setMsg(t){ $('msg').textContent = t||''; }
 function overlay(show, text, p){
   $('overlay').hidden=!show; if(text) $('ovText').textContent=text;
@@ -1744,7 +1744,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.19.1';
+var APP_VERSION='0.19.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1878,15 +1878,45 @@ document.addEventListener('visibilitychange', function(){ if(document.hidden && 
 // through the microphone, as Shazam does. The recording is then opened like a chosen file: drums separated, hits
 // found, the drummer plays along with it. It stays on the phone. Listening stops by itself after 6 seconds of quiet
 // once 30 seconds of music were heard (and at 10 minutes); the quiet before and after the song is cut off.
+// In the browser on an iPhone the microphone pauses whatever another app plays (WebKit bug 264473), so the song must
+// come from another device. The iPhone app records natively instead (native/ios/StikkoNative.swift: Listen): the
+// music keeps playing, also from this phone, and listening goes on while the user is in Spotify or YouTube.
 var REC={on:false, BLK:4096, QUIET:6, MINMUSIC:30, MINKEEP:10};
+function nativeListen(){
+  return (window.NATIVE && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('Listen')) ? (Capacitor.Plugins.Listen||Capacitor.registerPlugin('Listen')) : null;
+}
+function isIOSWeb(){ return !window.NATIVE && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)); }
 function recSetGo(key){ var b=$('recGo'); b.setAttribute('data-i18n', key); b.textContent=t(key); }
 function recHint(txt){ $('recHint').textContent=txt||''; }
+function recSteps(){
+  var nat=!!nativeListen(), li=$('recSheet').querySelectorAll('.recSteps li');
+  ['recStep1','recStep2','recStep3'].forEach(function(k,i){ var key=nat ? k+'N' : k; li[i].setAttribute('data-i18n', key); li[i].textContent=t(key); li[i].hidden=!t(key); });
+  $('recWebNote').hidden=!isIOSWeb();
+}
 function recOpen(){
   if(MIC.on || MIC.starting) micStop();
   stopAll(); setMsg('');
-  $('recSheet').hidden=false; $('recLive').hidden=true; recHint(''); recSetGo('recStart');
+  $('recSheet').hidden=false; $('recLive').hidden=true; recHint(''); recSetGo('recStart'); recSteps();
+  // in the app: our sound gets out of the way, so nothing we do pauses the music of another app
+  if(nativeListen()){ try{ if(navigator.audioSession) navigator.audioSession.type='ambient'; }catch(e){} if(S.ctx && S.ctx.state==='running'){ try{ S.ctx.suspend(); }catch(e){} } }
 }
+function recClose(){ $('recSheet').hidden=true; if(nativeListen()) setSessionType(); }
 function recStart(){
+  var NL=nativeListen();
+  if(NL){
+    REC.starting=true; $('recGo').disabled=true;
+    NL.start().then(function(r){
+      $('recGo').disabled=false;
+      if(!REC.starting){ NL.stop({keep:false}).catch(function(){}); return; }
+      REC.starting=false; REC.native=true; REC.on=true; REC.sr=r.sampleRate||48000; REC.n=0; REC.db=[]; REC.peak=0; REC.quietHint=false;
+      REC.timer=setInterval(recPoll, 250);
+      $('recLive').hidden=false; recHint(''); recSetGo('recStop');
+    }).catch(function(e){
+      REC.starting=false; $('recGo').disabled=false;
+      recHint(t(e && e.code==='DENIED' ? 'micDenied' : 'micNo'));
+    });
+    return;
+  }
   var c=ensureCtx();
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ recHint(t('micNo')); return; }
   REC.starting=true; $('recGo').disabled=true;
@@ -1916,6 +1946,16 @@ function recLevels(db){
   var v=db.slice().sort(function(a,b){ return a-b; }), loud=v.length ? v[Math.floor(0.9*(v.length-1))] : -99;
   return {loud:loud, thr:Math.max(-60, loud-30)};
 }
+// the app's recorder: its levels so far (also those from while the user was in another app)
+function recPoll(){
+  if(!REC.on || REC.polling) return; REC.polling=true;
+  nativeListen().status().then(function(st){
+    REC.polling=false; if(!REC.on) return;
+    Array.prototype.push.apply(REC.db, st.db||[]); REC.n=st.samples||0; REC.peak=Math.max(st.peak||0, REC.peak*0.8);
+    if(st.stopped){ recStop(true); return; }            // a phone call took the microphone, or 10 minutes are up
+    recTick();
+  }).catch(function(){ REC.polling=false; });
+}
 function recTick(){
   if(!REC.on) return;
   var sec=REC.n/REC.sr;
@@ -1931,27 +1971,45 @@ function recTick(){
   if(music*bs>=REC.MINMUSIC && tail.length===q && tail.every(function(d){ return d<=L.thr; })) recStop(true);
   else if(sec>=MAX_SONG_SEC) recStop(true);
 }
+// keep from half a second before the first music to a second after the last: blocks a..b, or null if too short
+function recRange(db, sr){
+  var L=recLevels(db), a=-1, b=-1;
+  for(var i=0;i<db.length;i++) if(db[i]>L.thr && L.loud>-50){ if(a<0) a=i; b=i; }
+  return (a<0 || (b-a+1)*REC.BLK/sr<REC.MINKEEP) ? null : {a:a, b:b};
+}
 function recStop(analyse){
   REC.starting=false;
   if(!REC.on){ return; }
   REC.on=false; clearInterval(REC.timer);
+  if(REC.native){
+    REC.native=false;
+    var NL=nativeListen(), ndb=REC.db, nsr=REC.sr, R=analyse ? recRange(ndb, nsr) : null; REC.db=[];
+    if(!analyse){ NL.stop({keep:false}).catch(function(){}); recClose(); return; }
+    if(!R){ NL.stop({keep:false}).catch(function(){}); $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
+    recClose(); overlay(true, t('recSaving'), 0.02);
+    var FS=Capacitor.Plugins.Filesystem;
+    NL.stop({keep:true, from:Math.max(0, R.a*REC.BLK/nsr-0.5), to:(R.b+1)*REC.BLK/nsr+1}).then(function(x){
+      return FS.readFile({path:x.path}).then(function(f){
+        FS.deleteFile({path:x.path}).catch(function(){});
+        loadFile(new File([b64Blob(f.data,'audio/mp4')], recName('m4a'), {type:'audio/mp4', lastModified:Date.now()}));
+      });
+    }).catch(function(e){ overlay(false); console.warn('listen: '+(e && (e.code||e.message))); setMsg(t('recFailed')); });
+    return;
+  }
   REC.nodes.forEach(function(n){ try{ n.disconnect(); }catch(e){} }); REC.nodes[1].onaudioprocess=null;
   REC.stream.getTracks().forEach(function(tr){ tr.stop(); });
   setSessionType();
   var chunks=REC.chunks, db=REC.db, sr=REC.sr; REC.chunks=[]; REC.db=[];
   if(!analyse){ $('recSheet').hidden=true; return; }
-  // keep from half a second before the first music to a second after the last
-  var L=recLevels(db), a=-1, b=-1;
-  for(var i=0;i<db.length;i++) if(db[i]>L.thr && L.loud>-50){ if(a<0) a=i; b=i; }
-  var bs=REC.BLK/sr;
-  if(a<0 || (b-a+1)*bs<REC.MINKEEP){ $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
-  var s0=Math.max(0, a*REC.BLK-Math.round(0.5*sr)), s1=Math.min(chunks.length*REC.BLK, (b+1)*REC.BLK+sr);
-  var file=new File([wavMono16(chunks, REC.BLK, s0, s1, sr)], recName(), {type:'audio/wav', lastModified:Date.now()});
+  var R=recRange(db, sr);
+  if(!R){ $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
+  var s0=Math.max(0, R.a*REC.BLK-Math.round(0.5*sr)), s1=Math.min(chunks.length*REC.BLK, (R.b+1)*REC.BLK+sr);
+  var file=new File([wavMono16(chunks, REC.BLK, s0, s1, sr)], recName('wav'), {type:'audio/wav', lastModified:Date.now()});
   $('recSheet').hidden=true;
   loadFile(file);
 }
-function recName(){ var d=new Date(), p=function(n){ return (n<10?'0':'')+n; };
-  return t('recName')+' '+d.getDate()+'.'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+'.wav'; }
+function recName(ext){ var d=new Date(), p=function(n){ return (n<10?'0':'')+n; };
+  return t('recName')+' '+d.getDate()+'.'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+'.'+ext; }
 // samples s0..s1 of the 16-bit blocks as a mono WAV file
 function wavMono16(chunks, blk, s0, s1, sr){
   var n=s1-s0, buf=new ArrayBuffer(44+2*n), v=new DataView(buf), o=0;
@@ -1965,10 +2023,11 @@ function wavMono16(chunks, blk, s0, s1, sr){
 }
 $('listenBtn').addEventListener('click', recOpen);
 $('recGo').addEventListener('click', function(){ if(REC.on) recStop(true); else if(!REC.starting) recStart(); });
-$('recCancel').addEventListener('click', function(){ if(REC.on || REC.starting) recStop(false); $('recSheet').hidden=true; });
-// leaving the app stops the microphone: keep what was heard if it is enough, else say why it stopped
+$('recCancel').addEventListener('click', function(){ if(REC.on || REC.starting) recStop(false); recClose(); });
+// in the browser, leaving the page stops the microphone: keep what was heard if it is enough, else say why it
+// stopped (the app's recorder goes on in the background)
 document.addEventListener('visibilitychange', function(){
-  if(!document.hidden || !REC.on) return;
+  if(!document.hidden || !REC.on || REC.native) return;
   var heard=REC.n/REC.sr;
   if(heard>=20) recStop(true); else { recStop(false); setMsg(t('recLeft')); }
 });
@@ -2055,7 +2114,7 @@ if(NATIVE){
     if(!$('cal').hidden){ endCal(); return; }
     if(!$('bigSnare').hidden){ closeBigSnare(); return; }
     if(!$('editSheet').hidden){ closeEdit(); return; }
-    if(!$('recSheet').hidden){ if(REC.on || REC.starting) recStop(false); $('recSheet').hidden=true; return; }
+    if(!$('recSheet').hidden){ if(REC.on || REC.starting) recStop(false); recClose(); return; }
     if(!$('setSheet').hidden){ closeSettings(); return; }
     if(!$('about').hidden){ $('about').hidden=true; return; }
     if(!$('intro').hidden){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} return; }
