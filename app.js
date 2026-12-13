@@ -204,7 +204,25 @@ function trimBuffer(buf, sec){
   for(var c=0;c<buf.numberOfChannels;c++) b.getChannelData(c).set(buf.getChannelData(c).subarray(0,n));
   return b;
 }
+// ---------------- anonymous usage count (the web version only) ----------------
+// How many people open the app and try a song, without knowing who: GoatCounter (goatcounter.com, free for small
+// sites) counts one request when the app opens and one per song opened (a file, the demo, or a song listened to).
+// None of its code is loaded: the request is a 1x1 image (its documented /count endpoint). No cookies, nothing
+// kept on the phone, no song or file names. Browsers that ask not to be tracked (Do Not Track, Global Privacy
+// Control) send nothing, and so do the iPhone and Android apps (the stores count their installs). privacy.html
+// says the same.
+var USAGE_URL='https://stikkodrum.goatcounter.com/count';
+function usage(path, isEvent){
+  try{
+    if(window.NATIVE || location.hostname!=='tzvieitan41.github.io' || navigator.webdriver) return;
+    if(navigator.doNotTrack==='1' || window.doNotTrack==='1' || navigator.globalPrivacyControl) return;
+    var q='p='+encodeURIComponent(path)+(isEvent ? '&e=true' : '');
+    if(!isEvent && document.referrer && document.referrer.indexOf(location.origin)!==0) q+='&r='+encodeURIComponent(document.referrer);
+    new Image().src=USAGE_URL+'?'+q+'&rnd='+Math.random().toString(36).slice(2);
+  }catch(e){}
+}
 function loadFile(file, fromList){
+  usage(file.demo ? 'demo' : (file.listen ? 'listen' : 'song'), true);
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
   stopAll(); clearTimeline(); setMsg(''); setListen('mix', true);
@@ -1744,7 +1762,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.19.2';
+var APP_VERSION='0.19.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1991,7 +2009,7 @@ function recStop(analyse){
     NL.stop({keep:true, from:Math.max(0, R.a*REC.BLK/nsr-0.5), to:(R.b+1)*REC.BLK/nsr+1}).then(function(x){
       return FS.readFile({path:x.path}).then(function(f){
         FS.deleteFile({path:x.path}).catch(function(){});
-        loadFile(new File([b64Blob(f.data,'audio/mp4')], recName('m4a'), {type:'audio/mp4', lastModified:Date.now()}));
+        var lf=new File([b64Blob(f.data,'audio/mp4')], recName('m4a'), {type:'audio/mp4', lastModified:Date.now()}); lf.listen=true; loadFile(lf);
       });
     }).catch(function(e){ overlay(false); console.warn('listen: '+(e && (e.code||e.message))); setMsg(t('recFailed')); });
     return;
@@ -2004,7 +2022,7 @@ function recStop(analyse){
   var R=recRange(db, sr);
   if(!R){ $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
   var s0=Math.max(0, R.a*REC.BLK-Math.round(0.5*sr)), s1=Math.min(chunks.length*REC.BLK, (R.b+1)*REC.BLK+sr);
-  var file=new File([wavMono16(chunks, REC.BLK, s0, s1, sr)], recName('wav'), {type:'audio/wav', lastModified:Date.now()});
+  var file=new File([wavMono16(chunks, REC.BLK, s0, s1, sr)], recName('wav'), {type:'audio/wav', lastModified:Date.now()}); file.listen=true;
   $('recSheet').hidden=true;
   loadFile(file);
 }
@@ -2044,6 +2062,7 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden &&
 // The apps (Capacitor) carry every file inside them, so they need no offline cache; Android's back button
 // closes whatever is open, then pauses, then leaves the app.
 var NATIVE = window.NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+usage('/stikkodrum/', false);
 // "Open in StikkoDrum" from Files, WhatsApp, Voice Memos or any share menu: the phone hands the app the file's
 // address (iPhone: a copy in the app's Inbox, file://; Android: content://)
 function b64Blob(data, type){

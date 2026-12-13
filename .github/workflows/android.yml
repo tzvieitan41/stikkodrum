@@ -52,6 +52,14 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           NOTE="Test build ${{ github.run_number }} from $(git rev-parse --short HEAD). Install on an Android phone: download StikkoDrum-test.apk and open it (allow installing from this source)."
+          # every build replaces the file and GitHub's count starts again: keep a running total in the notes
+          # (the downloads of all earlier builds; the current file's own count shows next to it)
+          if gh release view android-test >/dev/null 2>&1; then
+            PREV=$(gh api repos/${{ github.repository }}/releases/tags/android-test --jq '.body' | grep -o 'Downloads of earlier builds: [0-9]*' | grep -o '[0-9]*$' || true)
+            NOW=$(gh api repos/${{ github.repository }}/releases/tags/android-test --jq '[.assets[] | select(.name=="StikkoDrum-test.apk") | .download_count] | add // 0')
+            NOTE="$NOTE
+          Downloads of earlier builds: $(( ${PREV:-0} + ${NOW:-0} ))"
+          fi
           if gh release view android-test >/dev/null 2>&1; then
             gh release upload android-test out/StikkoDrum-test.apk --clobber
             gh release edit android-test --notes "$NOTE"
