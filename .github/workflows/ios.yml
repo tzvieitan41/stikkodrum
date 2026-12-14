@@ -1,4 +1,5 @@
 # The iPhone app, built on GitHub's Macs (no Mac needed at home).
+#  - release "ios-project": the ready Xcode project as one zip, to install the app on your own iPhone from a Mac
 #  - simulator: builds the app, runs it on an iPhone simulator where it opens a song by itself
 #    (scripts/ios-autotest.js), and saves screenshots and the results to the branch "ios-shots"
 #  - testflight: only once the App Store Connect key is in the repository secrets (APPSTORE_KEY_ID,
@@ -25,6 +26,31 @@ jobs:
       - run: xcodebuild -version && xcrun simctl list runtimes
       - name: Install Capacitor
         run: npm install --no-audit --no-fund
+      - name: The Xcode project to open on a Mac (release "ios-project")
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          BUNDLE_ID=com.stikkodrum.app.dev BUILD_NUMBER=${{ github.run_number }} bash scripts/build-ios.sh
+          P="$RUNNER_TEMP/StikkoDrum-iOS"; rm -rf "$P"; mkdir -p "$P"; cp -R ios "$P/"
+          # Swift packages of the Capacitor plugins are found by a relative path into node_modules: copy just those
+          for m in $(grep -o 'path: "[^"]*node_modules/[^"]*"' ios/App/CapApp-SPM/Package.swift | sed -E 's#^path: "(\.\./)*##; s#"$##'); do
+            mkdir -p "$P/$(dirname "$m")"; cp -R "$m" "$P/$m"; rm -rf "$P/$m/android"; echo "package: $m"
+          done
+          grep -rn "node_modules" ios --include=project.pbxproj --include=Package.swift || true
+          printf '%s\n' "StikkoDrum for iPhone, build ${{ github.run_number }} ($(git rev-parse --short HEAD))" \
+            "Open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run." \
+            "פותחים ב-Xcode את ios/App/App.xcodeproj, בוחרים Team ב-Signing & Capabilities, מחברים את האייפון ולוחצים Run." > "$P/README.txt"
+          (cd "$RUNNER_TEMP" && rm -f StikkoDrum-iOS.zip && ditto -c -k --keepParent StikkoDrum-iOS StikkoDrum-iOS.zip && ls -la StikkoDrum-iOS.zip)
+          # the zip must build alone, for a real iPhone, away from this checkout
+          C="$RUNNER_TEMP/zipcheck"; rm -rf "$C"; mkdir -p "$C"; ditto -x -k "$RUNNER_TEMP/StikkoDrum-iOS.zip" "$C"
+          xcodebuild -project "$C/StikkoDrum-iOS/ios/App/App.xcodeproj" -scheme App -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/zipdd" CODE_SIGNING_ALLOWED=NO build | tail -15
+          NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app.dev (a test copy, next to the App Store app)."
+          if gh release view ios-project >/dev/null 2>&1; then
+            gh release upload ios-project "$RUNNER_TEMP/StikkoDrum-iOS.zip" --clobber; gh release edit ios-project --notes "$NOTE"
+          else
+            gh release create ios-project "$RUNNER_TEMP/StikkoDrum-iOS.zip" --prerelease --title "StikkoDrum iPhone: Xcode project" --notes "$NOTE"
+          fi
       - name: Make the iPhone project (with the self-test)
         run: AUTOTEST=1 bash scripts/build-ios.sh
       - name: Build for the simulator

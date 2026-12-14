@@ -37,6 +37,9 @@ plutil -replace UIBackgroundModes -json '["audio"]' $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
 sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
+# BUNDLE_ID=... gives the app another id, for the copy installed from Xcode on a Mac (release "ios-project"):
+# an id first used with a free Apple ID can stay taken, so com.stikkodrum.app is kept for the App Store
+if [ -n "${BUNDLE_ID:-}" ]; then sed -i '' -E "s/PRODUCT_BUNDLE_IDENTIFIER = com\.stikkodrum\.app;/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};/g" $PBX; fi
 grep -E "MARKETING_VERSION|CURRENT_PROJECT_VERSION|TARGETED_DEVICE_FAMILY|IPHONEOS_DEPLOYMENT_TARGET|PRODUCT_BUNDLE_IDENTIFIER" $PBX | sort | uniq -c
 # our icon (1024, no transparency) and launch screen instead of Capacitor's
 for f in $A/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/ios/AppIcon-1024.png "$f"; done
