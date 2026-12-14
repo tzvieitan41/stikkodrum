@@ -19,7 +19,8 @@ sleep 8; adb exec-out screencap -p > shots/3-reopen.png
 # person would), YouTube open, and the recorder keep going in the background (ListenService); back in the app,
 # Back closes the sheet and lets the microphone go
 adb shell pm grant com.stikkodrum.app android.permission.RECORD_AUDIO
-adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://youtu.be/dQw4w9WgXcQ" --es android.intent.extra.SUBJECT 'Watch "Test Song" on YouTube' -n com.stikkodrum.app/.MainActivity > shots/share.txt 2>&1
+# (one string: the phone's own shell splits it again, so the subject keeps its spaces only inside its quotes)
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://youtu.be/dQw4w9WgXcQ' --es android.intent.extra.SUBJECT 'Watch \"Test Song\" on YouTube' -n com.stikkodrum.app/.MainActivity" > shots/share.txt 2>&1
 sleep 8; adb exec-out screencap -p > shots/4-after-share.png
 { echo "== services while away"; adb shell dumpsys activity services com.stikkodrum.app | grep -E "ListenService|isForeground|foregroundServiceType" ; echo "== notification"; adb shell dumpsys notification --noredact | grep -A2 "pkg=com.stikkodrum.app" | head -12; } > shots/listen.txt 2>&1
 sleep 6
