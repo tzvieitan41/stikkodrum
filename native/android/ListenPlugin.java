@@ -35,12 +35,14 @@ import java.util.ArrayList;
  *   start()                -> {sampleRate}; codes DENIED, NO_INPUT, BUSY, FAILED
  *   status()               -> {samples, sampleRate, db: [levels of the 4096-sample blocks since the last call], peak, stopped}
  *   stop({keep, from, to}) -> {path} of a mono 16-bit WAV with seconds from..to when keep, else {}
- * Also "Share" from Spotify, YouTube or any app (a link as text, MainActivity hands it over): the event "shared"
- * {text, subject}, kept until the page listens for it.
+ * Also "Share" from Spotify, YouTube or any app (a link as text, MainActivity hands it over): kept until the page
+ * takes it with takeShared() -> {text, subject} or {} (the page asks when it starts and whenever it comes back), and
+ * also announced as the event "shared".
  */
 @CapacitorPlugin(name = "Listen", permissions = { @Permission(strings = { Manifest.permission.RECORD_AUDIO }, alias = "microphone") })
 public class ListenPlugin extends Plugin {
     static ListenPlugin instance;
+    static JSObject pendingShare;
     static final int BLOCK = 4096;
     static final double MAX_SECONDS = 600;
 
@@ -69,7 +71,14 @@ public class ListenPlugin extends Plugin {
         String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
         if (subject != null) o.put("subject", subject);
         intent.setAction(Intent.ACTION_MAIN);           // handled: not again after a rotation
-        if (instance != null) instance.notifyListeners("shared", o, true);
+        pendingShare = o;
+        if (instance != null) instance.notifyListeners("shared", o, false);
+    }
+
+    @PluginMethod
+    public void takeShared(PluginCall call) {
+        JSObject o = pendingShare; pendingShare = null;
+        call.resolve(o != null ? o : new JSObject());
     }
 
     @PluginMethod

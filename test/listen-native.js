@@ -25,6 +25,7 @@ if(!fs.existsSync('/tmp/demo48.wav')) execSync('ffmpeg -loglevel error -y -i dem
       Plugins:{
         Listen:{
           addListener:(n,cb)=>{ L.on=L.on||{}; L.on[n]=cb; return Promise.resolve({remove(){}}); },
+          takeShared:()=>{ const d=L.pending||{}; L.pending=null; return Promise.resolve(d); },
           start:()=>{ L.calls.push(['start']); L.samples=0; return Promise.resolve({sampleRate:48000}); },
           status:()=>{ const db=[]; for(let i=0;i<30;i++){ db.push(level(L.samples/48000)); L.samples+=4096; } return Promise.resolve({samples:L.samples, sampleRate:48000, db, peak:0.4, stopped:false}); },
           stop:o=>{ L.calls.push(['stop',o]); return Promise.resolve(o.keep ? {path:L.wav ? 'file:///data/cache/listen-2.wav' : 'file:///tmp/listen-1.m4a'} : {}); }
@@ -64,7 +65,7 @@ if(!fs.existsSync('/tmp/demo48.wav')) execSync('ffmpeg -loglevel error -y -i dem
   ok(c2.calls[0][0]==='start' && c2.opened.length===1 && c2.opened[0]==='https://www.youtube.com/', 'listening starts, then YouTube opens ('+c2.opened+')');
   await p.click('#recCancel');
   // shared from YouTube: listening starts by itself and the same song opens again; the recording takes its name
-  await p.evaluate(()=>{ __opened.length=0; __listen.on.shared({text:'https://youtu.be/abc123?si=x', subject:'Watch "Back in Black" on YouTube'}); });
+  await p.evaluate(()=>{ __opened.length=0; __listen.pending={text:'https://youtu.be/abc123?si=x', subject:'Watch "Back in Black" on YouTube'}; __listen.on.shared({}); });
   await p.waitForSelector('#recLive', {state:'visible'}); await p.waitForTimeout(400);
   const sh=await p.evaluate(()=>({opened:__opened, hint:document.getElementById('recHint').textContent}));
   ok(sh.opened[0]==='https://youtu.be/abc123?si=x' && /Back in Black/.test(sh.hint), 'a shared song starts listening, opens again, and is named ('+sh.hint+')');

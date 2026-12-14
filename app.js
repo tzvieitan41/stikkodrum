@@ -1937,9 +1937,17 @@ function onShared(d){
   if(REC.title) recHint(t('recFor')+' '+REC.title);
   recGoApp(url);
 }
+// the share waits in the app until taken: when the page starts, whenever it comes back to the front, and when the
+// app announces it (the announcement alone can be missed, when the page reloads)
+function takeShared(){
+  var NL=nativeListen(); if(!NL || !NL.takeShared) return;
+  NL.takeShared().then(function(d){ if(d && d.text) onShared(d); }).catch(function(){});
+}
 function setupShare(){
-  var NL=nativeListen(); if(!NL || !NL.addListener) return;
-  try{ NL.addListener('shared', onShared); }catch(e){}
+  var NL=nativeListen(); if(!NL) return;
+  try{ if(NL.addListener) NL.addListener('shared', function(){ takeShared(); }); }catch(e){}
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) takeShared(); });
+  takeShared();
   // the main screen's button says what it does in the apps
   var b=$('listenBtn').querySelectorAll('[data-i18n]');
   b[0].setAttribute('data-i18n','listenN'); b[0].textContent=t('listenN'); b[1].setAttribute('data-i18n','listenDN'); b[1].textContent=t('listenDN');

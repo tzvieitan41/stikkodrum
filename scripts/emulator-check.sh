@@ -31,4 +31,5 @@ sleep 3; adb exec-out screencap -p > shots/6-after-cancel.png
 { echo "== services after cancel"; adb shell dumpsys activity services com.stikkodrum.app | grep -E "ListenService" || echo "(none)"; } >> shots/listen.txt 2>&1
 adb shell dumpsys package com.stikkodrum.app | grep -E "versionCode|versionName|targetSdk|minSdk" > shots/package.txt
 adb logcat -d | grep -iE "chromium|Capacitor|Console|AndroidRuntime|stikkodrum|FATAL" | tail -300 > shots/logcat.txt
+P=$(adb shell pidof com.stikkodrum.app | tr -d '\r'); adb logcat -d --pid=$P > shots/logcat-app.txt 2>&1
 exit 0
