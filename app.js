@@ -1762,7 +1762,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='0.19.3';
+var APP_VERSION='0.20.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1910,11 +1910,46 @@ function recSteps(){
   var nat=!!nativeListen(), li=$('recSheet').querySelectorAll('.recSteps li');
   ['recStep1','recStep2','recStep3'].forEach(function(k,i){ var key=nat ? k+'N' : k; li[i].setAttribute('data-i18n', key); li[i].textContent=t(key); li[i].hidden=!t(key); });
   $('recWebNote').hidden=!isIOSWeb();
+  $('recApps').hidden=!nat;
 }
+// "Play from Spotify / YouTube" (the apps only): listening starts, then the other app opens; the user plays the
+// song there and comes back. A link shared to StikkoDrum (Android: "Share" in Spotify or YouTube) does the same and
+// opens that very song again. Nothing of theirs is used but what the microphone hears.
+var REC_APPS={spotify:'https://open.spotify.com/', youtube:'https://www.youtube.com/'};
+// the app hands the address to Spotify / YouTube (or the browser); a variable so tests can catch it
+var openExternal=function(u){ location.href=u; };
+function recOpenUrl(u){ if(u) setTimeout(function(){ openExternal(u); }, 250); }
+function recGoApp(url){
+  if(REC.on){ recOpenUrl(url); return; }
+  REC.thenOpen=url; if(!REC.starting) recStart();
+}
+// a short song name from what was shared: YouTube's 'Watch "name" on YouTube', or the text around the link
+function sharedTitle(d){
+  var s=(d && d.subject) || '', txt=((d && d.text) || '').replace(/https?:\/\/\S+/g,'').trim(), m=(s+' '+txt).match(/["“”״]([^"“”״]{2,})["“”״]/);
+  var name=m ? m[1] : (s || txt);
+  name=name.replace(/[\\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
+  return name.length>60 ? name.slice(0,60).trim()+'…' : name;
+}
+function onShared(d){
+  var m=((d && d.text) || '').match(/https?:\/\/\S+/), url=m ? m[0] : null; console.info('listen: shared '+url);
+  REC.title=sharedTitle(d) || null;
+  if(!REC.on && !REC.starting){ recOpen(); REC.title=sharedTitle(d) || null; }
+  if(REC.title) recHint(t('recFor')+' '+REC.title);
+  recGoApp(url);
+}
+function setupShare(){
+  var NL=nativeListen(); if(!NL || !NL.addListener) return;
+  try{ NL.addListener('shared', onShared); }catch(e){}
+  // the main screen's button says what it does in the apps
+  var b=$('listenBtn').querySelectorAll('[data-i18n]');
+  b[0].setAttribute('data-i18n','listenN'); b[0].textContent=t('listenN'); b[1].setAttribute('data-i18n','listenDN'); b[1].textContent=t('listenDN');
+}
+function recStartKey(){ return nativeListen() ? 'recStartOnly' : 'recStart'; }
 function recOpen(){
+  REC.title=null; REC.thenOpen=null;
   if(MIC.on || MIC.starting) micStop();
   stopAll(); setMsg('');
-  $('recSheet').hidden=false; $('recLive').hidden=true; recHint(''); recSetGo('recStart'); recSteps();
+  $('recSheet').hidden=false; $('recLive').hidden=true; recHint(''); recSetGo(recStartKey()); recSteps();
   // in the app: our sound gets out of the way, so nothing we do pauses the music of another app
   if(nativeListen()){ try{ if(navigator.audioSession) navigator.audioSession.type='ambient'; }catch(e){} if(S.ctx && S.ctx.state==='running'){ try{ S.ctx.suspend(); }catch(e){} } }
 }
@@ -1927,10 +1962,11 @@ function recStart(){
       $('recGo').disabled=false;
       if(!REC.starting){ NL.stop({keep:false}).catch(function(){}); return; }
       REC.starting=false; REC.native=true; REC.on=true; REC.sr=r.sampleRate||48000; REC.n=0; REC.db=[]; REC.peak=0; REC.quietHint=false;
-      REC.timer=setInterval(recPoll, 250);
-      $('recLive').hidden=false; recHint(''); recSetGo('recStop');
+      REC.timer=setInterval(recPoll, 250); console.info('listen: started at '+REC.sr+' Hz');
+      $('recLive').hidden=false; recHint(REC.title ? t('recFor')+' '+REC.title : ''); recSetGo('recStop');
+      var u=REC.thenOpen; REC.thenOpen=null; recOpenUrl(u);
     }).catch(function(e){
-      REC.starting=false; $('recGo').disabled=false;
+      REC.starting=false; REC.thenOpen=null; $('recGo').disabled=false; console.info('listen: could not start ('+(e && (e.code||e.message))+')');
       recHint(t(e && e.code==='DENIED' ? 'micDenied' : 'micNo'));
     });
     return;
@@ -1970,6 +2006,7 @@ function recPoll(){
   nativeListen().status().then(function(st){
     REC.polling=false; if(!REC.on) return;
     Array.prototype.push.apply(REC.db, st.db||[]); REC.n=st.samples||0; REC.peak=Math.max(st.peak||0, REC.peak*0.8);
+    if(REC.db.length && REC.db.length%120<(st.db||[]).length) console.info('listen: '+(REC.n/REC.sr).toFixed(0)+' s heard');
     if(st.stopped){ recStop(true); return; }            // a phone call took the microphone, or 10 minutes are up
     recTick();
   }).catch(function(){ REC.polling=false; });
@@ -2000,16 +2037,18 @@ function recStop(analyse){
   if(!REC.on){ return; }
   REC.on=false; clearInterval(REC.timer);
   if(REC.native){
-    REC.native=false;
+    REC.native=false; console.info('listen: stop, '+(analyse ? 'keep' : 'throw away'));
     var NL=nativeListen(), ndb=REC.db, nsr=REC.sr, R=analyse ? recRange(ndb, nsr) : null; REC.db=[];
     if(!analyse){ NL.stop({keep:false}).catch(function(){}); recClose(); return; }
-    if(!R){ NL.stop({keep:false}).catch(function(){}); $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
+    if(!R){ NL.stop({keep:false}).catch(function(){}); $('recLive').hidden=true; recSetGo(recStartKey()); recHint(t('recShort')); return; }
     recClose(); overlay(true, t('recSaving'), 0.02);
     var FS=Capacitor.Plugins.Filesystem;
     NL.stop({keep:true, from:Math.max(0, R.a*REC.BLK/nsr-0.5), to:(R.b+1)*REC.BLK/nsr+1}).then(function(x){
-      return FS.readFile({path:x.path}).then(function(f){
+      var wav=/\.wav$/i.test(x.path), type=wav ? 'audio/wav' : 'audio/mp4';
+      var get=Capacitor.convertFileSrc ? fetch(Capacitor.convertFileSrc(x.path)).then(function(r){ if(!r.ok) throw new Error('fetch '+r.status); return r.blob(); }) : Promise.reject(new Error('no file url'));
+      return get.catch(function(){ return FS.readFile({path:x.path}).then(function(f){ return b64Blob(f.data, type); }); }).then(function(blob){
         FS.deleteFile({path:x.path}).catch(function(){});
-        var lf=new File([b64Blob(f.data,'audio/mp4')], recName('m4a'), {type:'audio/mp4', lastModified:Date.now()}); lf.listen=true; loadFile(lf);
+        var lf=new File([blob], recName(wav ? 'wav' : 'm4a'), {type:type, lastModified:Date.now()}); lf.listen=true; loadFile(lf);
       });
     }).catch(function(e){ overlay(false); console.warn('listen: '+(e && (e.code||e.message))); setMsg(t('recFailed')); });
     return;
@@ -2020,13 +2059,14 @@ function recStop(analyse){
   var chunks=REC.chunks, db=REC.db, sr=REC.sr; REC.chunks=[]; REC.db=[];
   if(!analyse){ $('recSheet').hidden=true; return; }
   var R=recRange(db, sr);
-  if(!R){ $('recLive').hidden=true; recSetGo('recStart'); recHint(t('recShort')); return; }
+  if(!R){ $('recLive').hidden=true; recSetGo(recStartKey()); recHint(t('recShort')); return; }
   var s0=Math.max(0, R.a*REC.BLK-Math.round(0.5*sr)), s1=Math.min(chunks.length*REC.BLK, (R.b+1)*REC.BLK+sr);
   var file=new File([wavMono16(chunks, REC.BLK, s0, s1, sr)], recName('wav'), {type:'audio/wav', lastModified:Date.now()}); file.listen=true;
   $('recSheet').hidden=true;
   loadFile(file);
 }
-function recName(ext){ var d=new Date(), p=function(n){ return (n<10?'0':'')+n; };
+function recName(ext){ var d=new Date(), p=function(n){ return (n<10?'0':'')+n; }, title=REC.title; REC.title=null;
+  if(title) return title+' ('+t('recName')+').'+ext;
   return t('recName')+' '+d.getDate()+'.'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+'.'+ext; }
 // samples s0..s1 of the 16-bit blocks as a mono WAV file
 function wavMono16(chunks, blk, s0, s1, sr){
@@ -2040,6 +2080,8 @@ function wavMono16(chunks, blk, s0, s1, sr){
   return buf;
 }
 $('listenBtn').addEventListener('click', recOpen);
+$('recSpotify').addEventListener('click', function(){ recGoApp(REC_APPS.spotify); });
+$('recYoutube').addEventListener('click', function(){ recGoApp(REC_APPS.youtube); });
 $('recGo').addEventListener('click', function(){ if(REC.on) recStop(true); else if(!REC.starting) recStart(); });
 $('recCancel').addEventListener('click', function(){ if(REC.on || REC.starting) recStop(false); recClose(); });
 // in the browser, leaving the page stops the microphone: keep what was heard if it is enough, else say why it
@@ -2063,6 +2105,7 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden &&
 // closes whatever is open, then pauses, then leaves the app.
 var NATIVE = window.NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
 usage('/stikkodrum/', false);
+setupShare();
 // "Open in StikkoDrum" from Files, WhatsApp, Voice Memos or any share menu: the phone hands the app the file's
 // address (iPhone: a copy in the app's Inbox, file://; Android: content://)
 function b64Blob(data, type){

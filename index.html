@@ -62,6 +62,12 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 .recWebNote[hidden]{display:none}
 .recSteps li[hidden]{display:none}
 .recHint{min-height:1.2em;color:var(--accent);font-size:14px;margin:6px 0}
+.recApps{display:flex;gap:10px;margin:10px 0 8px}
+.recApps[hidden]{display:none}
+.recApp{flex:1;min-height:50px;border-radius:14px;border:0;font:inherit;font-size:16px;font-weight:700}
+.recApp.spotify{background:#1db954;color:#06140b}
+.recApp.youtube{background:#e62117;color:#fff}
+.recApps:not([hidden])+.recGo{background:var(--panel2);color:var(--text);font-size:15px;min-height:42px}
 .recGo{width:100%;min-height:48px;margin-top:4px;background:linear-gradient(180deg,#f7b443,#e39412);color:#1b1205;font-size:17px}
 .recNote{color:var(--muted);font-size:12.5px;margin-top:8px;text-align:center}
 .wrap:not(.has-song) .progress,.wrap:not(.has-song) .transport,.wrap:not(.has-song) #fname{display:none}
@@ -417,6 +423,10 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   <div id="recWebNote" class="recWebNote" hidden data-i18n="recIosWeb">באייפון, בדפדפן, ההאזנה עוצרת מוזיקה שמתנגנת באותו טלפון. השמע את השיר ממכשיר אחר.</div>
   <div id="recLive" class="recLive" hidden><span class="recDot" aria-hidden="true"></span><output id="recTime">0:00</output><i id="recLvl" aria-hidden="true"><b></b></i></div>
   <div id="recHint" class="recHint" aria-live="polite"></div>
+  <div id="recApps" class="recApps" hidden>
+    <button type="button" id="recSpotify" class="recApp spotify" data-i18n="recSpotify">נגן מספוטיפיי</button>
+    <button type="button" id="recYoutube" class="recApp youtube" data-i18n="recYoutube">נגן מיוטיוב</button>
+  </div>
   <button type="button" id="recGo" class="btn recGo" data-i18n="recStart">התחל להקשיב</button>
   <div class="recNote" data-i18n="recPrivacy">ההקלטה נשמרת רק בטלפון ולא נשלחת לשום מקום.</div>
 </div>

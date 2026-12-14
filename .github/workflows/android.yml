@@ -92,6 +92,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # with sound (the default has -noaudio), so the microphone of "Listen to a song" exists
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
           script: bash scripts/emulator-check.sh
       - name: Save screenshots and log to branch ci-shots
         if: always()

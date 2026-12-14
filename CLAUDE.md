@@ -34,6 +34,6 @@ StikkoDrum (בעבר drum-viz) היא אפליקציית ווב לאייפון (
 - report.js: כרטיס "משהו לא עבד" ושליחת דיווח על תקלה. נטען ראשון.
 - sw.js ו-manifest.webmanifest: ה-PWA והעבודה בלי אינטרנט.
 - sounds/, demo/: צלילי הפדים ושיר הדוגמה.
-- native/, scripts/, capacitor.config.json: אפליקציות האייפון והאנדרואיד.
+- native/, scripts/, capacitor.config.json: אפליקציות האייפון והאנדרואיד. הקוד הנייטיב שלנו נמצא ב-native/ios/StikkoNative.swift (בורר המוזיקה ו-Listen) וב-native/android/*.java (Listen ושיתוף). build-ios.sh ו-build-android.sh מעתיקים אותו לפרויקטים שנוצרים.
 - test/, tools/: בדיקות, מדידת דיוק ואימון המודלים. לא חלק מהאתר.
 - הגרסה הקודמת ("רואים קצב") שמורה בענף roim-ketzev-v1.
