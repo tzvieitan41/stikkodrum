@@ -22,7 +22,7 @@ plutil -replace CFBundleDisplayName -string "StikkoDrum" $PL
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO $PL
 # the file picker can offer "Take Video": iOS needs a reason for the camera and microphone, or it closes the app
 plutil -replace NSCameraUsageDescription -string "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded." $PL
-plutil -replace NSMicrophoneUsageDescription -string "To hear the drums you play, or a song playing near the phone when you choose Listen, and show the drums on the kit. A song you listen to is kept only on this iPhone. Nothing is uploaded." $PL
+plutil -replace NSMicrophoneUsageDescription -string "Only for the sound of a video you choose to record to open in StikkoDrum. Nothing is uploaded." $PL
 plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your iPhone." $PL
 plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
 plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL
@@ -32,8 +32,6 @@ plutil -replace LSSupportsOpeningDocumentsInPlace -bool NO $PL
 # the Music library picker (native/ios/StikkoNative.swift) asks once for access
 plutil -replace NSAppleMusicUsageDescription -string "To open a song from your music library that is on this iPhone. Nothing is uploaded." $PL
 plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
-# "Listen to a song playing" keeps recording while the user is in Spotify or YouTube (native/ios/StikkoNative.swift: Listen)
-plutil -replace UIBackgroundModes -json '["audio"]' $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
 sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
@@ -48,12 +46,12 @@ for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.
 perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
-# our own native code (the Music library picker, listening to a song)
+# our own native code (the Music library picker)
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
 npx cap sync ios
 # Capacitor starts the plugins listed here (by class name) when the app opens: add ours, after the sync wrote it
 node -e "
 const f='$A/capacitor.config.json', c=JSON.parse(require('fs').readFileSync(f,'utf8'));
-c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin', 'ListenPlugin'])];
+c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin'])];
 require('fs').writeFileSync(f, JSON.stringify(c, null, 2)); console.log('plugins:', c.packageClassList.join(', '));"
 echo "ios/: $(du -sh ios | cut -f1)"

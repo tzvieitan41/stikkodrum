@@ -46,11 +46,7 @@ const {chromium}=require('playwright'), fs=require('fs');
   const st=await p.evaluate(()=>{ const h=__drum.hits, sn=h.filter(x=>x.d===1), ri=h.filter(x=>x.d===7), c={};
     h.forEach(x=>{ if(x.a) c[x.d+':'+x.a]=(c[x.d+':'+x.a]||0)+1; }); return {sn:sn.length, snA:sn.filter(x=>x.a).length, ri:ri.length, riA:ri.filter(x=>x.a).length, c}; });
   ok(st.sn>0 && st.snA===st.sn && st.riA===st.ri && !st.c['7:bell'], 'song: every snare and ride hit has its stroke '+JSON.stringify(st));
-  // microphone
-  await p.click('#micBtn'); await p.waitForTimeout(5000);
-  const mic=await p.evaluate(()=>({on:MIC.on, heard:MIC.total, seen:MIC.seen.length, name:document.querySelector('#drumName span').textContent}));
-  ok(mic.on && mic.heard>48000 && mic.seen>0, 'microphone: hears and finds hits '+JSON.stringify(mic));
-  await p.click('#micBtn'); ok(!(await p.evaluate(()=>MIC.on)) && (await p.getAttribute('#micBtn','aria-pressed'))==='false', 'microphone stops');
+  ok(!(await p.$('#micBtn')) && !(await p.$('#listenBtn')) && !(await p.$('#recSheet')), 'no microphone or listening buttons (removed in 0.21.0)');
   ok(errs.length===0, 'no page errors '+errs.join('|'));
   await b.close(); console.log(fails? fails+' FAILED':'all passed'); process.exit(fails?1:0);
 })();
