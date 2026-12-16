@@ -2,6 +2,7 @@
 #  - release "ios-project": the ready Xcode project as one zip, to install the app on your own iPhone from a Mac
 #  - simulator: builds the app, runs it on an iPhone simulator where it opens a song by itself
 #    (scripts/ios-autotest.js), and saves screenshots and the results to the branch "ios-shots"
+#  - every hour (schedule): builds again only when the last build of main did not get a Mac
 #  - testflight: only once the App Store Connect key is in the repository secrets (APPSTORE_KEY_ID,
 #    APPSTORE_ISSUER_ID, APPSTORE_KEY_P8, APPLE_TEAM_ID): signs the app (Apple manages the certificate) and
 #    uploads it to App Store Connect, where it appears in TestFlight for testing on real iPhones
@@ -13,11 +14,30 @@ on:
   workflow_dispatch:
     inputs:
       runner: { description: 'Mac to use (macos-15-intel by default: Apple-silicon macos-latest jobs kept waiting and were dropped in Dec 2026)', default: 'macos-15-intel' }
+  # GitHub's Macs are often busy for hours (the job fails with "not acquired"): every hour, build again, but only if
+  # the zip in the release "ios-project" is not yet from the latest commit (the gate job below decides, on Linux)
+  schedule:
+    - cron: '23 * * * *'
 permissions:
   contents: write
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.g.outputs.build }}
+    steps:
+      - id: g
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo build=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          BODY=$(gh api "repos/${{ github.repository }}/releases/tags/ios-project" --jq .body 2>/dev/null || true)
+          case "$BODY" in *"from $SHA"*) echo "the zip is already from $SHA"; echo build=false >> "$GITHUB_OUTPUT" ;; *) echo "the zip is older than $SHA"; echo build=true >> "$GITHUB_OUTPUT" ;; esac
   simulator:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    # on the hourly retry use macos-26-intel (it got a Mac on 14 Dec when macos-15-intel did not)
+    runs-on: ${{ inputs.runner || (github.event_name == 'schedule' && 'macos-26-intel') || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
