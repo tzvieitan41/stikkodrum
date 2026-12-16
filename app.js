@@ -1198,18 +1198,10 @@ function roomIR(c){
   for(var ch=0;ch<2;ch++){ var d=b.getChannelData(ch); for(var i=0;i<len;i++){ var t=i/c.sampleRate; d[i]=t<0.006?0:(Math.random()*2-1)*Math.exp(-t/0.12)*0.5; } }
   return b;
 }
-// Each sound's level through the soft clip below, set to what it was through the compressor it replaced
-// (measured offline, in dB), so the kit keeps its balance.
-var BUS_TRIM={kick:-1.1, snare:-4.6, hh:-3.7, hho:1.3, hhp:-2.2, t1:-0.9, t2:-0.6, ft:-0.1, ride:0.1, 'ride-edge':1.2, c1:1.2, c2:2.5, skcenter:-3.6, skedge:-3.6, skrim:-5.1, skside:-5.5};
-function trimOf(k){ var d=BUS_TRIM[k]; return d ? Math.pow(10,d/20) : 1; }
 function padBus(){
   if(S.padBus) return S.padBus;
-  // no DynamicsCompressor here: it delays its output by a fixed 6 ms look-ahead, which a drummer feels on every tap.
-  // A soft clip does the same job (several loud hits at once never crack) with no delay: straight up to 0.7, then
-  // a gentle knee that never passes 1.
-  var c=S.ctx, input=c.createGain(), dry=c.createGain(), wet=c.createGain(), comp=c.createWaveShaper();
-  var n=2049, cv=new Float32Array(n); for(var i=0;i<n;i++){ var x=i/(n-1)*2-1, ax=Math.abs(x); cv[i]=(x<0?-1:1)*(ax<0.7 ? ax : 0.7+0.3*Math.tanh((ax-0.7)/0.3)); }
-  comp.curve=cv; comp.oversample='none';
+  var c=S.ctx, input=c.createGain(), dry=c.createGain(), wet=c.createGain(), comp=c.createDynamicsCompressor();
+  comp.threshold.value=-12; comp.knee.value=10; comp.ratio.value=3; comp.attack.value=0.003; comp.release.value=0.12;
   dry.gain.value=1; wet.gain.value=0.16;
   input.connect(dry); dry.connect(comp);
   try{ var conv=c.createConvolver(); conv.buffer=roomIR(c); input.connect(conv); conv.connect(wet); wet.connect(comp); }catch(e){}
@@ -1251,7 +1243,7 @@ function padSound(c, b, key){
   var buf=b[key]; if(!buf) return null; if(c.state!=='running' && c.state!=='suspended') return null;
   var m=PAD_MIX[key]||{g:0.8,p:0}, src=c.createBufferSource(), gn=c.createGain(), out=gn;
   src.buffer=buf; src.playbackRate.value=(m.r||1)*(1+(Math.random()-0.5)*0.015);   // tiny variation so repeats don't sound like a machine gun
-  gn.gain.value=m.g*trimOf(key)*(0.9+Math.random()*0.1);
+  gn.gain.value=m.g*(0.9+Math.random()*0.1);
   src.connect(gn);
   if(c.createStereoPanner){ var pn=c.createStereoPanner(); pn.pan.value=m.p; gn.connect(pn); out=pn; }
   out.connect(padBus()); src.start(0);
@@ -1332,7 +1324,7 @@ function playSnare(art, vel, when, quiet){
     var top=set[n-1].pk, want=top*(0.06+0.94*Math.pow(vel,1.6)), gain=Math.max(0.3,Math.min(3,want/lay.pk));
     var src=c.createBufferSource(), gn=c.createGain(), out=gn, sr=buf.sampleRate, seg=lay.s[k];
     src.buffer=buf; src.playbackRate.value=1+(Math.random()-0.5)*0.012;
-    gn.gain.value=gain*(art==='edge'?0.8:1)*0.95*trimOf('sk'+art);
+    gn.gain.value=gain*(art==='edge'?0.8:1)*0.95;
     src.connect(gn);
     if(art==='edge'){   // near the edge: less body, more ring
       var hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=260;
@@ -1410,9 +1402,9 @@ function playStickShot(c, buf, vel, when){
   var at=Math.max(c.currentTime, when||0), side=SNK_IDX.side, cen=SNK_IDX.center;
   var sl=side[Math.min(side.length-1, Math.round(vel*(side.length-1)))], sseg=sl.s[Math.floor(Math.random()*sl.s.length)];
   var cl=cen[1], cseg=cl.s[Math.floor(Math.random()*cl.s.length)];
-  playSeg(c, shotClick(c), null, (0.55*vel+0.15)*trimOf('skside'), at);
-  playSeg(c, buf, sseg, Math.min(2.5, 0.42/sl.pk)*(0.4+0.6*vel)*trimOf('skside'), at+0.0015);
-  playSeg(c, buf, cseg, 0.55*(0.4+0.6*vel)*trimOf('skcenter'), at+0.003);
+  playSeg(c, shotClick(c), null, 0.55*vel+0.15, at);
+  playSeg(c, buf, sseg, Math.min(2.5, 0.42/sl.pk)*(0.4+0.6*vel), at+0.0015);
+  playSeg(c, buf, cseg, 0.55*(0.4+0.6*vel), at+0.003);
 }
 // long-press on the snare in the kit picture opens the big snare
 var LP=null;
@@ -1770,7 +1762,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.22.0';
+var APP_VERSION = '0.22.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
