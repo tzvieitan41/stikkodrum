@@ -31,6 +31,10 @@
     var ok2=await until(function(){ return !!__drum.clean; }, 300000);
     log('drumsOnly', {ok:ok2, seconds:(Date.now()-t2)/1000});
     await wait(2500);                                  // the kit, playing, is photographed here
+    // the drum sounds: recorded samples, or (if they could not be read) the synthesized stand-ins
+    try{ var pb=await loadPads(), d={}; PAD_KEYS.forEach(function(k){ d[k]=pb[k] ? +pb[k].duration.toFixed(3) : null; });
+      var sk=await loadSnareKit(); log('pads', {why:PAD_WHY, durations:d, snareKit:sk ? +sk.duration.toFixed(2) : null, ctxRate:__drum.ctx && __drum.ctx.sampleRate}); }
+    catch(e){ log('pads', {error:String(e.message||e)}); }
     // native extras: a haptic tap, and "Open in StikkoDrum" with the song the check put in the Inbox
     try{ var H=Capacitor.Plugins.Haptics; await H.impact({style:'LIGHT'}); log('haptics', {ok:true}); }catch(e){ log('haptics', {ok:false, error:String(e.message||e)}); }
     try{

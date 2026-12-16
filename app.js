@@ -1179,7 +1179,26 @@ function renderPad(kind){
 // Real drum recordings (Sonic Pi samples, CC0 public domain) — fetched early so the first tap is ready.
 // If a file can't be loaded, that drum falls back to the synthesized sound above.
 var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
-var PAD_RAW={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ return r.ok?r.arrayBuffer():null; }).catch(function(){ return null; }); });
+var PAD_RAW={}, PAD_WHY={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ if(!r.ok) PAD_WHY[k]='http '+r.status; return r.ok?r.arrayBuffer():null; })
+  .catch(function(e){ PAD_WHY[k]='fetch: '+(e && e.message || e); return null; }); });
+// Our drum sounds are plain 16-bit PCM WAV files: they are read straight into an AudioBuffer here instead of going
+// through decodeAudioData, which in the iPhone app gave none of them back (every drum then played its synthesized
+// stand-in, a thin electronic "bloop"). Anything that is not such a file still goes to decodeAudioData.
+function wavBuffer(ab){
+  try{
+    var v=new DataView(ab); if(v.byteLength<44 || v.getUint32(0,false)!==0x52494646 || v.getUint32(8,false)!==0x57415645) return null;   // RIFF....WAVE
+    var p=12, fmt=null, data=null;
+    while(p+8<=v.byteLength){ var id=v.getUint32(p,false), sz=v.getUint32(p+4,true);
+      if(id===0x666d7420) fmt={tag:v.getUint16(p+8,true), ch:v.getUint16(p+10,true), sr:v.getUint32(p+12,true), bits:v.getUint16(p+22,true)};   // "fmt "
+      else if(id===0x64617461){ data={off:p+8, len:Math.min(sz, v.byteLength-p-8)}; break; }                                                  // "data"
+      p+=8+sz+(sz&1); }
+    if(!fmt || !data || fmt.tag!==1 || fmt.bits!==16 || !fmt.ch) return null;
+    var n=Math.floor(data.len/(2*fmt.ch)), b=ensureCtx().createBuffer(fmt.ch, n, fmt.sr);
+    for(var ch=0; ch<fmt.ch; ch++){ var d=b.getChannelData(ch), o=data.off+ch*2, st=2*fmt.ch; for(var i=0;i<n;i++) d[i]=v.getInt16(o+i*st, true)/32768; }
+    return b;
+  }catch(e){ return null; }
+}
+function decodeSound(ab){ var b=wavBuffer(ab); return b ? Promise.resolve(b) : decode(ab); }
 // how each drum sits in the mix: level, stereo position from the drummer's seat, pitch
 var PAD_MIX={kick:{g:1.0,p:0}, snare:{g:0.8,p:-0.12}, hh:{g:0.85,p:-0.3}, hho:{g:0.42,p:-0.45}, hhp:{g:0.5,p:-0.4}, t1:{g:0.75,p:-0.15}, t2:{g:0.75,p:0.12},
   ft:{g:0.85,p:0.4}, ride:{g:0.5,p:0.5,r:0.82}, 'ride-edge':{g:0.55,p:0.5}, c1:{g:0.55,p:-0.55}, c2:{g:0.5,p:0.6}};
@@ -1187,9 +1206,11 @@ function loadPads(){
   if(PADS) return PADS;
   var bufs={}; ensureCtx();
   PADS=Promise.all(PAD_KEYS.map(function(k){
-    return PAD_RAW[k].then(function(ab){ return ab ? decode(ab.slice(0)) : null; }).catch(function(){ return null; })
-      .then(function(b){ return b || (k.indexOf('ride-')===0 ? null : renderPad(k)); }).then(function(b){ bufs[k]=b; });
-  })).then(function(){ if(!bufs['ride-edge']) bufs['ride-edge']=bufs.ride; return bufs; });
+    return PAD_RAW[k].then(function(ab){ return ab ? decodeSound(ab.slice(0)) : null; }).catch(function(e){ PAD_WHY[k]='decode: '+(e && e.message || e); return null; })
+      .then(function(b){ if(!b && !PAD_WHY[k]) PAD_WHY[k]='empty'; return b || (k.indexOf('ride-')===0 ? null : renderPad(k)); }).then(function(b){ bufs[k]=b; });
+  })).then(function(){ if(!bufs['ride-edge']) bufs['ride-edge']=bufs.ride;
+    var bad=Object.keys(PAD_WHY); console.info('pads: '+(PAD_KEYS.length-bad.length)+' recorded'+(bad.length ? ', synthesized: '+bad.map(function(k){ return k+' ('+PAD_WHY[k]+')'; }).join(', ') : ''));
+    return bufs; });
   return PADS;
 }
 // small room + gentle bus compression, the way a recorded kit is mixed
@@ -1302,7 +1323,7 @@ var SNK=null, SNK_LAST={};
 function loadSnareKit(){
   if(SNK) return SNK; ensureCtx();
   SNK=fetch('sounds/snare-kit.wav').then(function(r){ return r.ok?r.arrayBuffer():null; })
-    .then(function(ab){ return ab?decode(ab):null; }).catch(function(){ return null; });
+    .then(function(ab){ return ab?decodeSound(ab):null; }).catch(function(e){ console.info('snare kit: '+(e && e.message || e)); return null; });
   return SNK;
 }
 document.addEventListener('touchend', function(){ loadSnareKit(); }, {once:true, passive:true});
@@ -1762,7 +1783,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.22.1';
+var APP_VERSION = '0.22.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
