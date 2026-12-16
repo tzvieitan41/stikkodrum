@@ -273,6 +273,28 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 }
 #media{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0}
 
+/* ---------- full screen drumming: the kit alone, as big as the screen ---------- */
+#fullBtn{display:flex;align-items:center;gap:5px;background:rgba(12,14,19,.72);color:var(--accent2);
+  border:1px solid rgba(245,165,36,.45);border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;font-weight:700}
+#fullExit,#fullPlay,#rotateHint{display:none}
+body.drumMode{overflow:hidden}
+body.drumMode #stage{position:fixed;inset:0;z-index:40;margin:0;border:0;border-radius:0;background:#07080b;display:flex;flex-direction:column;touch-action:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body.drumMode #kit{flex:1 1 auto;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto}
+body.drumMode #stage.angle #kit{display:none}
+body.drumMode #stage.angle #kit3{flex:1 1 auto;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:auto}
+body.drumMode #lane,body.drumMode #notesBtn,body.drumMode #bigBtns,body.drumMode #setBtn2{display:none!important}
+body.drumMode #fullExit,body.drumMode .has-song #fullPlay{display:flex;position:absolute;top:calc(env(safe-area-inset-top) + 8px);z-index:3;width:40px;height:40px;border-radius:50%;
+  align-items:center;justify-content:center;padding:0;background:rgba(12,14,19,.72);color:#e6e8ee;border:1px solid rgba(255,255,255,.2)}
+body.drumMode #fullExit{inset-inline-start:calc(env(safe-area-inset-left) + 8px)}
+body.drumMode #fullPlay{inset-inline-start:calc(env(safe-area-inset-left) + 56px);color:var(--accent2);border-color:rgba(245,165,36,.45)}
+#fullExit svg,#fullPlay svg{width:20px;height:20px}
+#fullPlay .fpPause{display:none} #fullPlay.on .fpPause{display:block} #fullPlay.on .fpPlay{display:none}
+body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end:calc(env(safe-area-inset-right) + 8px)}
+@media (orientation:portrait){
+  body.drumMode #rotateHint{display:block;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);text-align:center;color:#c9cdd8;font-size:14px;pointer-events:none}
+}
+
 /* ---------- zones inside the snare and the ride (top view) ---------- */
 .zl text{fill:rgba(52,60,74,.8);font-weight:600;font-family:inherit;pointer-events:none}
 .zl.pill rect{fill:rgba(12,14,19,.55)} .zl.pill text{fill:#eef0f5}
@@ -314,7 +336,10 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <div id="drumName"><span class="empty">—</span></div>
     <button id="viewBtn" type="button" data-i18n-aria="viewAria" aria-label="החלפת זווית הצפייה" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>בזווית</span></button>
     <button id="setBtn2" class="gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
-    <div id="bigBtns"><button id="bigSnareBtn" type="button" data-i18n-aria="bigSnare" aria-label="סנר מורחב"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><ellipse cx="12" cy="9" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9v6c0 2.2 4 4 9 4s9-1.8 9-4V9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="bigSnareShort">סנר</span></button><button id="bigRideBtn" type="button" data-i18n-aria="bigRide" aria-label="רייד מורחב"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="12" cy="11" rx="3" ry="1.6" fill="currentColor"/></svg><span data-i18n="bigRideShort">רייד</span></button></div>
+    <div id="bigBtns"><button id="bigSnareBtn" type="button" data-i18n-aria="bigSnare" aria-label="סנר מורחב"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><ellipse cx="12" cy="9" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9v6c0 2.2 4 4 9 4s9-1.8 9-4V9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="bigSnareShort">סנר</span></button><button id="bigRideBtn" type="button" data-i18n-aria="bigRide" aria-label="רייד מורחב"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="5" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="12" cy="11" rx="3" ry="1.6" fill="currentColor"/></svg><span data-i18n="bigRideShort">רייד</span></button><button id="fullBtn" type="button" data-i18n-aria="fullAria" aria-label="תיפוף במסך מלא"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="fullShort">מסך מלא</span></button></div>
+    <button id="fullExit" type="button" data-i18n-aria="fullExit" aria-label="יציאה ממסך מלא"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    <button id="fullPlay" type="button" data-i18n-aria="playPause" aria-label="נגן / השהה"><svg class="fpPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="fpPause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+    <div id="rotateHint" data-i18n="rotateHint">סובב את הטלפון לרוחב, והמערכת תגדל</div>
     <div id="cal" hidden><div id="calPulse"></div><div id="calText" data-i18n="calTap">הקש על המסך בדיוק עם כל צליל</div><div id="calCount">0 / 16</div><button id="calCancel" type="button" data-i18n="cancel">ביטול</button></div>
     <div id="overlay" hidden><div class="spinner"></div><div id="ovText" data-i18n="analyzing">מנתח את השיר…</div><div id="ovBar"><i></i></div><div id="ovEta" aria-live="polite"></div><button type="button" id="ovCancel" class="ovCancel" hidden data-i18n="cancel">ביטול</button></div>
   </div>
