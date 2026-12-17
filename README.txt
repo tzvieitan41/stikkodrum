@@ -1,0 +1,1 @@
+Training rows from the E-GMD train split with generated accompaniment, the drum track separated by HTDemucs (not the app's Open-Unmix). htdK = the seeds K01.. of songs.yml (1: plain, 2: percussion 60%, 3: + concerts 40%, 4: + fills 60%, 5: + room-heard 40%). Row id prefix pSEED-.
