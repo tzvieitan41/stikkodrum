@@ -4,7 +4,7 @@
 #   BUILD_NUMBER  the build number (must grow with every upload to App Store Connect); default 1
 #   AUTOTEST=1    adds scripts/ios-autotest.js: the app opens a song by itself and prints the result to the
 #                 log (only for the simulator check, never in a build for the App Store)
-#   STORE=1       the App Store build: iOS 27 or newer (MIN_IOS) and only iPhones with the A17 Pro chip or newer
+#   STORE=1       the App Store build: iOS 27 or newer (MIN_IOS). No chip restriction (Zvi's iPhone 16e must be able to install it)
 #                 (iPhone 15 Pro and up), Zvi's decision of 17 Dec 2026. Needs Xcode with the iOS 27 SDK. Not set for
 #                 the simulator check or the Mac copy, which keep running on the Macs GitHub has (older Xcode)
 set -euo pipefail
@@ -38,15 +38,11 @@ plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
 sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
-# App Store build: the on-device AI needs a recent chip. "iphone-performance-gaming-tier" is Apple's only key that
-# keeps the app off iPhones older than the A17 Pro; it also marks the app for Game Mode, which LSSupportsGameMode
-# turns off. Check the device list App Store Connect shows after the first upload (is the iPhone 16e in it?)
+# App Store build: only a minimum iOS version, no device restriction, so every iPhone on iOS 27 can install it
 if [ "${STORE:-}" = "1" ]; then
   MIN_IOS="${MIN_IOS:-27.0}"
   sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = ${MIN_IOS};/g" $PBX
-  plutil -replace UIRequiredDeviceCapabilities -json '["arm64","iphone-performance-gaming-tier"]' $PL
-  plutil -replace LSSupportsGameMode -bool NO $PL
-  echo "App Store build: iOS ${MIN_IOS}+, A17 Pro and newer"
+  echo "App Store build: iOS ${MIN_IOS}+"
 fi
 # BUNDLE_ID=... gives the app another id, for the copy installed from Xcode on a Mac (release "ios-project"):
 # an id first used with a free Apple ID can stay taken, so com.stikkodrum.app is kept for the App Store
