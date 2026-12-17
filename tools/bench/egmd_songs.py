@@ -223,6 +223,7 @@ def main():
     ap.add_argument('--live', type=float, default=0, help='share of songs made into a concert recording: applause before/after, the hall, clapping along (crowd.py)')
     ap.add_argument('--fills', type=float, default=0, help='share of songs with 1-3 drum fills (toms, crashes) spliced into the groove, as in real songs')
     ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
+    ap.add_argument('--save-drums', action='store_true', help='also write NAME.drums.wav: the drums alone, as in the mix (a perfect separation)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     z = open_archive(); names = z.namelist()
@@ -294,18 +295,23 @@ def main():
         if a.perc > 0 and prnd.random_sample() < a.perc:
             ps, perc = percussion(len(d), float(r['bpm'] or 120), prnd, labels)
             mix = mix + ps * (rms(d) / rms(ps) * float(prnd.uniform(0.25, 0.7)))
-        live = None
+        live = None; pre_s = 0.0
         lrnd = np.random.RandomState(a.seed * 1000 + i + 500000)   # own random stream again
         if a.live > 0 and lrnd.random_sample() < a.live:
-            mix, pre, live = concert(mix, float(r['bpm'] or 120), lrnd, rms(d))
+            mix, pre, live = concert(mix, float(r['bpm'] or 120), lrnd, rms(d)); pre_s = pre
             labels = [[round(t + pre, 4), c, v] for t, c, v in labels]
             live['musicStart'] = round(pre, 3); live['musicEnd'] = round(pre + len(d) / SR, 3)
         heard = None
         rrnd = np.random.RandomState(a.seed * 1000 + i + 700000)   # own random stream again
         if a.room > 0 and rrnd.random_sample() < a.room:
             mix, heard = room(mix, rrnd)
-        mix *= 0.89 / max(1e-6, np.abs(mix).max())
+        gain = 0.89 / max(1e-6, np.abs(mix).max()); mix *= gain
         wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
+        if a.save_drums:   # no random numbers used here: the songs stay exactly as without the flag
+            dr = np.zeros(mix.shape, np.float32); o = int(round(pre_s * SR)); k = max(0, min(len(d), len(mix) - o))
+            dd = d if d.ndim == mix.ndim else (d.mean(1) if mix.ndim == 1 else np.repeat(d[:, :1], mix.shape[1], 1))
+            dr[o:o + k] = dd[:k] * gain
+            wavfile.write(os.path.join(a.out, name + '.drums.wav'), SR, (np.clip(dr, -1, 1) * 32767).astype(np.int16))
         json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
                    'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'room': heard, 'duration': len(mix) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))

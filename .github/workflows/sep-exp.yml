@@ -1,0 +1,72 @@
+# Experiment (branch sep-exp only): would a bigger drum-separation model, like the ones that run on Apple's chips,
+# make the app find more hits? The five song sets of songs.yml are scored four ways, with the drum track from:
+#   current    - the app's own Open-Unmix (as on the phone today)
+#   htdemucs   - Meta's Hybrid Transformer Demucs (MIT, 42 M parameters)
+#   roformer18 - Mini-BS-RoFormer-18M (MIT)
+#   clean      - the drums alone (a perfect separation: the most any model could give)
+# Results: artifacts res-*.
+name: Separation experiment
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/sep-exp.yml', 'tools/sep/exp_*', 'tools/bench/songs_eval.js', 'tools/bench/egmd_songs.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { set: songs,       args: '--seed 3' }
+          - { set: songs-perc,  args: '--seed 5 --perc 1' }
+          - { set: songs-live,  args: '--seed 7 --perc 0.3 --live 1' }
+          - { set: songs-fills, args: '--seed 9 --perc 0.3 --fills 1' }
+          - { set: songs-room,  args: '--seed 11 --perc 0.2 --fills 0.5 --room 1' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install --quiet remotezip numpy scipy
+      - run: python3 tools/bench/egmd_songs.py data --split test --n 60 --max-dur 30 --save-drums ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with: { name: 'set-${{ matrix.set }}', path: data, retention-days: 5, compression-level: 1 }
+
+  run:
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [songs, songs-perc, songs-live, songs-fills, songs-room]
+        variant: [current, clean, htdemucs, roformer18]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: 'set-${{ matrix.set }}', path: data }
+      - uses: actions/setup-python@v5
+        if: matrix.variant == 'htdemucs' || matrix.variant == 'roformer18'
+        with: { python-version: '3.11' }
+      - name: Separate with ${{ matrix.variant }}
+        if: matrix.variant == 'htdemucs' || matrix.variant == 'roformer18'
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 soundfile "numpy<2" transformers==4.55.4 einops librosa safetensors
+          python tools/sep/exp_separate.py ${{ matrix.variant }} data stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Score
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p res
+          case "${{ matrix.variant }}" in current) ST="";; clean) ST="--stem data";; *) ST="--stem stems";; esac
+          node tools/bench/songs_eval.js data res/${{ matrix.set }}-${{ matrix.variant }} $ST
+          [ -f stems/_speed.json ] && cp stems/_speed.json res/${{ matrix.set }}-${{ matrix.variant }}-speed.json || true
+      - uses: actions/upload-artifact@v4
+        with: { name: 'res-${{ matrix.set }}-${{ matrix.variant }}', path: res, retention-days: 14 }
+
