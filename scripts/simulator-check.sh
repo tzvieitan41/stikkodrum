@@ -40,3 +40,5 @@ kill $LP 2>/dev/null
 xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "App" OR subsystem CONTAINS "WebKit"' 2>/dev/null | grep -iE "error|fail|crash|wasm|worker|jetsam" | tail -200 > shots/syslog.txt
 cat shots/info.txt shots/autotest.txt
 grep -q "AUTOTEST done" shots/autotest.txt
+# every drum sound must be the recording, not the synthesized stand-in (0.22.2 found "http 0" for all of them)
+grep -q 'AUTOTEST pads {"why":{}' shots/autotest.txt || { echo "::error::drum sounds fell back to the synthesized ones"; exit 1; }

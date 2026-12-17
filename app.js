@@ -882,7 +882,7 @@ $('stopBtn').addEventListener('click', function(){ stopAll(); });
 // the demo song: a real drummer (E-GMD, CC BY 4.0) with a band part made for the app; opens like any song
 $('demoBtn').addEventListener('click', function(){
   ensureCtx();
-  function get(u, how){ return fetch(u).then(function(r){ if(!r.ok) throw new Error(r.status); return r[how](); }); }
+  function get(u, how){ return fetch(u).then(function(r){ if(!localOk(r)) throw new Error(r.status); return r[how](); }); }
   Promise.all([get('demo/demo.mp3','blob'), get('demo/demo.json','json')]).then(function(x){
     var b=x[0], d=x[1], f; try{ f=new File([b], t('demoName'), {type:'audio/mpeg'}); }catch(e){ f=b; f.name=t('demoName'); }
     f.demo={hits:d.hits.map(function(h){ var o={t:h[0], d:h[1], v:h[2]}; if(h[3]) o.a=h[3]; return o; }), bpm:d.bpm, beats:d.beats};
@@ -1176,10 +1176,14 @@ function renderPad(kind){
   else { metal(300,2.5,0.07); hiss('highpass',4500,0.6,2.4,0.3); }
   return o.startRendering ? new Promise(function(res){ o.oncomplete=function(e){ res(e.renderedBuffer); }; var pr=o.startRendering(); if(pr&&pr.then) pr.then(res); }) : Promise.resolve(null);
 }
+// A file of the app itself, fetched in the iPhone app (capacitor://), comes back with status 0 when it is audio or
+// video (.wav, .mp3: Capacitor serves those without an HTTP status) although the whole file is there. That is why
+// none of the drum recordings loaded in the iPhone app (the simulator check saw "http 0" for every one).
+function localOk(r){ return r.ok || (r.status===0 && r.type!=='opaque'); }
 // Real drum recordings (Sonic Pi samples, CC0 public domain) — fetched early so the first tap is ready.
 // If a file can't be loaded, that drum falls back to the synthesized sound above.
 var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
-var PAD_RAW={}, PAD_WHY={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ if(!r.ok) PAD_WHY[k]='http '+r.status; return r.ok?r.arrayBuffer():null; })
+var PAD_RAW={}, PAD_WHY={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ if(!localOk(r)){ PAD_WHY[k]='http '+r.status; return null; } return r.arrayBuffer(); })
   .catch(function(e){ PAD_WHY[k]='fetch: '+(e && e.message || e); return null; }); });
 // Our drum sounds are plain 16-bit PCM WAV files: they are read straight into an AudioBuffer here instead of going
 // through decodeAudioData, which in the iPhone app gave none of them back (every drum then played its synthesized
@@ -1322,7 +1326,7 @@ var SNK_IDX = {"center":[{"pk":0.099,"s":[[0,37485],[38367,37485],[76734,37485]]
 var SNK=null, SNK_LAST={};
 function loadSnareKit(){
   if(SNK) return SNK; ensureCtx();
-  SNK=fetch('sounds/snare-kit.wav').then(function(r){ return r.ok?r.arrayBuffer():null; })
+  SNK=fetch('sounds/snare-kit.wav').then(function(r){ return localOk(r)?r.arrayBuffer():null; })
     .then(function(ab){ return ab?decodeSound(ab):null; }).catch(function(e){ console.info('snare kit: '+(e && e.message || e)); return null; });
   return SNK;
 }
@@ -1783,7 +1787,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.22.2';
+var APP_VERSION = '0.22.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
