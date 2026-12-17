@@ -4,6 +4,9 @@
 #   BUILD_NUMBER  the build number (must grow with every upload to App Store Connect); default 1
 #   AUTOTEST=1    adds scripts/ios-autotest.js: the app opens a song by itself and prints the result to the
 #                 log (only for the simulator check, never in a build for the App Store)
+#   STORE=1       the App Store build: iOS 27 or newer (MIN_IOS) and only iPhones with the A17 Pro chip or newer
+#                 (iPhone 15 Pro and up), Zvi's decision of 17 Dec 2026. Needs Xcode with the iOS 27 SDK. Not set for
+#                 the simulator check or the Mac copy, which keep running on the Macs GitHub has (older Xcode)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BUILD="${BUILD_NUMBER:-1}"
@@ -22,7 +25,7 @@ plutil -replace CFBundleDisplayName -string "StikkoDrum" $PL
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO $PL
 # the file picker can offer "Take Video": iOS needs a reason for the camera and microphone, or it closes the app
 plutil -replace NSCameraUsageDescription -string "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded." $PL
-plutil -replace NSMicrophoneUsageDescription -string "Only for the sound of a video you choose to record to open in StikkoDrum. Nothing is uploaded." $PL
+plutil -replace NSMicrophoneUsageDescription -string "To record a song playing near your iPhone when you tap Record, so StikkoDrum can show its drums. The recording stays on your iPhone." $PL
 plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your iPhone." $PL
 plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
 plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL
@@ -35,6 +38,16 @@ plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
 sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
+# App Store build: the on-device AI needs a recent chip. "iphone-performance-gaming-tier" is Apple's only key that
+# keeps the app off iPhones older than the A17 Pro; it also marks the app for Game Mode, which LSSupportsGameMode
+# turns off. Check the device list App Store Connect shows after the first upload (is the iPhone 16e in it?)
+if [ "${STORE:-}" = "1" ]; then
+  MIN_IOS="${MIN_IOS:-27.0}"
+  sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = ${MIN_IOS};/g" $PBX
+  plutil -replace UIRequiredDeviceCapabilities -json '["arm64","iphone-performance-gaming-tier"]' $PL
+  plutil -replace LSSupportsGameMode -bool NO $PL
+  echo "App Store build: iOS ${MIN_IOS}+, A17 Pro and newer"
+fi
 # BUNDLE_ID=... gives the app another id, for the copy installed from Xcode on a Mac (release "ios-project"):
 # an id first used with a free Apple ID can stay taken, so com.stikkodrum.app is kept for the App Store
 if [ -n "${BUNDLE_ID:-}" ]; then sed -i '' -E "s/PRODUCT_BUNDLE_IDENTIFIER = com\.stikkodrum\.app;/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};/g" $PBX; fi

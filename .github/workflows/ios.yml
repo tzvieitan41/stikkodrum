@@ -111,7 +111,7 @@ jobs:
         with: { node-version: 22 }
       - name: Make the iPhone project
         if: steps.key.outputs.ok == '1'
-        run: npm install --no-audit --no-fund && BUILD_NUMBER=${{ github.run_number }} bash scripts/build-ios.sh
+        run: npm install --no-audit --no-fund && STORE=1 BUILD_NUMBER=${{ github.run_number }} bash scripts/build-ios.sh
       - name: Sign and upload to App Store Connect (TestFlight)
         if: steps.key.outputs.ok == '1'
         run: |

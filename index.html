@@ -78,6 +78,18 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #overlay[hidden]{display:none}
 #cal{position:absolute;inset:0;background:rgba(8,10,14,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-weight:700;font-size:17px;touch-action:none;z-index:3;text-align:center;padding:0 16px}
 #cal[hidden]{display:none}
+#recPanel{position:absolute;inset:0;background:rgba(8,10,14,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:3;text-align:center;padding:0 18px}
+#recPanel[hidden]{display:none}
+.recTop{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700}
+.recDot{width:14px;height:14px;border-radius:50%;background:#ff4d4d;animation:recBlink 1.2s ease-in-out infinite}
+@keyframes recBlink{50%{opacity:.25}}
+#recTime{font-variant-numeric:tabular-nums;color:var(--muted)}
+#recLevel{width:min(240px,70%);height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+#recLevel i{display:block;height:100%;width:0;background:#ff4d4d;transition:width .08s linear}
+#recHint{font-size:14px;line-height:1.4;color:var(--muted);max-width:300px}
+#recStop{min-height:48px;padding:0 26px;border-radius:24px;border:0;background:#ff4d4d;color:#fff;font:inherit;font-size:16px;font-weight:700}
+.recBtn{color:#ff8a8a}
+.wrap.has-song .recBtn{display:flex;min-height:38px;font-size:13.5px}
 #calCount{font-size:28px;color:var(--accent2);font-variant-numeric:tabular-nums;direction:ltr}
 #calPulse{width:64px;height:64px;border-radius:50%;border:3px solid var(--accent);opacity:.35}
 #calPulse.on{animation:calp .25s ease-out}
@@ -243,6 +255,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   .file svg{width:18px;height:18px;flex:0 0 auto}
   .howto{display:none}
   .demoBtn{grid-column:2;grid-row:2;min-height:38px;font-size:12.5px;padding:0 6px}
+  .recBtn{grid-row:3}
+  .wrap.has-song .recBtn{display:none}
   .transport{grid-column:2;grid-row:2;display:flex;justify-content:space-between;align-items:center;gap:4px}
   .round{width:44px;height:44px} .round svg{width:20px;height:20px}
   .round.big{width:58px;height:58px} .round.big svg{width:26px;height:26px}
@@ -341,6 +355,7 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
     <button id="fullPlay" type="button" data-i18n-aria="playPause" aria-label="נגן / השהה"><svg class="fpPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="fpPause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
     <div id="rotateHint" data-i18n="rotateHint">סובב את הטלפון לרוחב, והמערכת תגדל</div>
     <div id="cal" hidden><div id="calPulse"></div><div id="calText" data-i18n="calTap">הקש על המסך בדיוק עם כל צליל</div><div id="calCount">0 / 16</div><button id="calCancel" type="button" data-i18n="cancel">ביטול</button></div>
+    <div id="recPanel" hidden role="dialog" aria-live="polite"><div class="recTop"><i class="recDot"></i><b data-i18n="recTitle">מקליט</b><span id="recTime">0:00</span></div><div id="recLevel"><i></i></div><div id="recHint" data-i18n="recHint">הפעל את השיר ברמקול ליד הטלפון. התופים מחכים עד שתסיים.</div><button type="button" id="recStop" data-i18n="recStop">סיים הקלטה</button><button type="button" id="recCancel" class="ovCancel" data-i18n="cancel">ביטול</button></div>
     <div id="overlay" hidden><div class="spinner"></div><div id="ovText" data-i18n="analyzing">מנתח את השיר…</div><div id="ovBar"><i></i></div><div id="ovEta" aria-live="polite"></div><button type="button" id="ovCancel" class="ovCancel" hidden data-i18n="cancel">ביטול</button></div>
   </div>
 
@@ -352,7 +367,8 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
     <input type="file" id="file" accept=".mp3,.m4a,.aac,.wav,.mp4,.mov,.m4v,audio/*,video/*">
   </label>
   <button type="button" id="demoBtn" class="demoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="demo">נסה שיר לדוגמה</span></button>
-  <div class="srcHint" data-i18n="whereSongs">אפשר לפתוח שירים שקנית ושמורים בטלפון, הקלטות שלך וסרטונים שצילמת.</div>
+  <button type="button" id="recBtn" class="demoBtn recBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.42V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.08a6.5 6.5 0 0 0 5.5-6.42z"/></svg><span data-i18n="recBtn">הקלט שיר מהמיקרופון</span></button>
+  <div class="srcHint" data-i18n="whereSongs">אפשר לפתוח שירים שקנית ושמורים בטלפון, הקלטות שלך וסרטונים שצילמת, או להקליט שיר שמתנגן לידך.</div>
   <div class="steps howto">
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg></span><b data-i18n="step1T">בחר שיר</b><span data-i18n="step1D">מהטלפון, או שיר לדוגמה</span></div>
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="11" rx="8" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 11v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 3l6 7M18 3l-6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><b data-i18n="step2T">התופים מזוהים</b><span data-i18n="step2D">כל מכה, בכל תוף</span></div>

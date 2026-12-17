@@ -229,7 +229,7 @@ function loadFile(file, fromList){
   S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
   ensureCtx();
   $('fname').textContent = file.name;
-  overlay(true,t('loading'),0.02);
+  overlay(true,t(file.rec?'recProcessing':'loading'),0.02);
   // a very large file (a long video) would not fit in the phone's memory once read whole: play it as it
   // streams, and find the hits live
   if(file.size > BIG_FILE){ startLive(file, 'bigFile'); return; }
@@ -283,6 +283,7 @@ function loadFile(file, fromList){
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
       S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[]; loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
+      if(file.rec) setMsg(t('recReady'));
     });
   }).catch(function(err){
     if(token!==S.fileToken) return;
@@ -889,6 +890,74 @@ $('demoBtn').addEventListener('click', function(){
     loadFile(f);
   }).catch(function(){ setMsg(t('demoFail')); });
 });
+// ---------------- record a song with the microphone (Zvi's decision of 17 Dec 2026, the way Moises does it) ----------
+// Record first, then process, then play: nothing is found live. While recording the kit stays still (no song is
+// open, so no hits); the panel says "Recording", then the usual overlay says "Processing", then "Ready, press play".
+// The sound is kept as plain 16-bit PCM and handed to loadFile as a WAV file, so it goes through the same drum
+// separation and hit finding as any file, and lands in "My songs". Nothing leaves the phone.
+// Echo cancellation, noise suppression and auto gain are off: they are made for speech and eat drums.
+var REC_MIN_SEC=5, REC={};
+function recSupported(){ return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+function recWav(chunks, n, sr){
+  var b=new ArrayBuffer(44+n*2), v=new DataView(b), o=44;
+  function str(p,s){ for(var i=0;i<s.length;i++) v.setUint8(p+i, s.charCodeAt(i)); }
+  str(0,'RIFF'); v.setUint32(4,36+n*2,true); str(8,'WAVE'); str(12,'fmt '); v.setUint32(16,16,true);
+  v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,sr,true); v.setUint32(28,sr*2,true);
+  v.setUint16(32,2,true); v.setUint16(34,16,true); str(36,'data'); v.setUint32(40,n*2,true);
+  chunks.forEach(function(c){ new Int16Array(b, o, c.length).set(c); o+=c.length*2; });
+  return b;
+}
+function recStart(){
+  if(REC.on) return;
+  if(!recSupported()){ setMsg(t('recFailed')); return; }
+  var c=ensureCtx(); if(c.state!=='running') c.resume();
+  S.fileToken++; S.loading=false; stopAll(); clearTimeline(); enableControls(false); overlay(false); setMsg('');
+  S.mode=null; S.buffer=null; S.songId=null; $('fname').textContent=t('noFile');
+  try{ if(navigator.audioSession) navigator.audioSession.type='play-and-record'; }catch(e){}
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1}}).then(function(stream){
+    var src=c.createMediaStreamSource(stream), proc=c.createScriptProcessor(4096,1,1), mute=c.createGain();
+    mute.gain.value=0;                                // the processor must reach the output to run; nothing is heard
+    REC={on:true, stream:stream, src:src, proc:proc, mute:mute, chunks:[], n:0, sr:c.sampleRate, t0:performance.now(), peak:0, loud:0};
+    proc.onaudioprocess=function(e){
+      if(!REC.on) return;
+      var d=e.inputBuffer.getChannelData(0), q=new Int16Array(d.length), pk=0;
+      for(var i=0;i<d.length;i++){ var x=d[i]; if(x>1) x=1; else if(x<-1) x=-1; q[i]=x*32767; var a=x<0?-x:x; if(a>pk) pk=a; }
+      REC.chunks.push(q); REC.n+=q.length; REC.peak=Math.max(pk, REC.peak*0.85); if(pk>0.02) REC.loud=performance.now();
+      if(REC.n/REC.sr >= MAX_SONG_SEC){ setTimeout(function(){ recStop(true); setMsg(t('recMax')); }, 0); }
+    };
+    src.connect(proc); proc.connect(mute); mute.connect(c.destination);
+    $('recPanel').hidden=false; $('recTime').textContent='0:00'; $('recHint').textContent=t('recHint');
+    REC.timer=setInterval(function(){
+      var sec=REC.n/REC.sr; $('recTime').textContent=fmt(sec);
+      $('recLevel').firstChild.style.width=Math.min(100, Math.round(Math.sqrt(REC.peak)*100))+'%';
+      $('recHint').textContent = (sec>4 && performance.now()-REC.loud>4000) ? t('recQuiet') : t('recHint');
+    }, 150);
+  }).catch(function(err){
+    setSessionType(); REC={};
+    setMsg(t(err && (err.name==='NotAllowedError' || err.name==='SecurityError') ? 'recDenied' : 'recFailed'));
+  });
+}
+function recEnd(){
+  REC.on=false; clearInterval(REC.timer);
+  try{ REC.src.disconnect(); REC.proc.disconnect(); REC.mute.disconnect(); }catch(e){}
+  try{ REC.stream.getTracks().forEach(function(tr){ tr.stop(); }); }catch(e){}
+  setSessionType(); $('recPanel').hidden=true; $('recLevel').firstChild.style.width='0';
+}
+// keep: false = cancel (the recording is thrown away)
+function recStop(keep){
+  if(!REC.on) return;
+  var r=REC; recEnd(); REC={};
+  if(!keep) return;
+  if(r.n/r.sr < REC_MIN_SEC){ setMsg(t('recShort')); return; }
+  var d=new Date(), p=function(x){ return (x<10?'0':'')+x; };
+  var name=t('recName')+' '+d.getDate()+'.'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes()), f, wav=recWav(r.chunks, r.n, r.sr);
+  try{ f=new File([wav], name+'.wav', {type:'audio/wav', lastModified:d.getTime()}); }catch(e){ f=new Blob([wav], {type:'audio/wav'}); f.name=name+'.wav'; }
+  f.rec=true;
+  loadFile(f);
+}
+$('recBtn').addEventListener('click', recStart);
+$('recStop').addEventListener('click', function(){ recStop(true); });
+$('recCancel').addEventListener('click', function(){ recStop(false); });
 function skipBy(d){ if(!S.duration) return; seekTo(heardPos(performance.now())+d); }
 $('backBtn').addEventListener('click', function(){ skipBy(-5); });
 $('fwdBtn').addEventListener('click', function(){ skipBy(5); });
@@ -1787,7 +1856,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.22.3';
+var APP_VERSION = '0.23.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
