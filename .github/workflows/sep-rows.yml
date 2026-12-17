@@ -1,0 +1,62 @@
+# Training rows from HTDemucs drum tracks (branch sep-exp only): the same five training song sets as songs.yml has
+# made over time (seeds 101-104, 201-208, 301-308, 401-412, 501-512; E-GMD train split, CC BY 4.0, with generated
+# accompaniment), separated by HTDemucs instead of the app's Open-Unmix; rows (46 numbers + 9 labels per attack on
+# the drum track) -> branch train-htd (htd1..htd5.csv.gz), to retrain the hit model for a separation like that.
+name: HTDemucs training rows
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/sep-rows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [101, 102, 103, 104, 201, 202, 203, 204, 205, 206, 207, 208, 301, 302, 303, 304, 305, 306, 307, 308,
+               401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs (as songs.yml made them for this seed)
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy
+          S=${{ matrix.seed }}
+          case $((S / 100)) in 1) A="";; 2) A="--perc 0.6";; 3) A="--perc 0.5 --live 0.4";; 4) A="--perc 0.4 --live 0.3 --fills 0.6";; *) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; esac
+          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $S --max-dur 30 $A
+      - name: Separate with HTDemucs
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 soundfile
+          python tools/sep/exp_separate.py htdemucs songs stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Rows (attacks found on the HTDemucs drum track)
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/raw.csv --stem stems
+          sed "s/^/p${{ matrix.seed }}-/" out/raw.csv | gzip -9 > out/rows-${{ matrix.seed }}.csv.gz && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'rows-${{ matrix.seed }}', path: 'out/rows-${{ matrix.seed }}.csv.gz', retention-days: 7 }
+  publish:
+    needs: rows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'rows-*', merge-multiple: true }
+      - run: |
+          mkdir -p out && ls parts | sort
+          for k in 1 2 3 4 5; do ls parts/rows-${k}??.csv.gz >/dev/null 2>&1 && cat $(ls parts/rows-${k}??.csv.gz | sort) > out/htd$k.csv.gz; done
+          ls -la out
+          cd out && printf 'Training rows from the E-GMD train split with generated accompaniment, the drum track separated by HTDemucs (not the app'"'"'s Open-Unmix). htdK = the seeds K01.. of songs.yml (1: plain, 2: percussion 60%%, 3: + concerts 40%%, 4: + fills 60%%, 5: + room-heard 40%%). Row id prefix pSEED-.\n' > README.txt
+          git init -q && git checkout -q -b train-htd
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs training rows (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-htd
