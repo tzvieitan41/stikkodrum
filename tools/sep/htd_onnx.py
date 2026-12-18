@@ -120,8 +120,43 @@ for fd in ({'mix': mix.numpy(), 'mag': mag.numpy()}, {'mix': pmix, 'mag': pmag})
 KEEP32 = ['ReduceSum', 'ReduceMean', 'Pow', 'Sqrt', 'InstanceNormalization']
 hot = [n.name for n in m32.graph.node if any(peaks.get(o, 0) > 1e4 for o in list(n.output) + list(n.input))]   # making or using such a number
 print('nodes passing 10000:', len(hot), sorted({n.op_type for n in m32.graph.node if n.name in hot}), 'largest', max(peaks.values()), flush=True)
-m16 = float16.convert_float_to_float16(m32, min_positive_val=5.96e-08, max_finite_val=65504.0, keep_io_types=True,
-                                       op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32, node_block_list=hot)
+def convert(block):
+    return float16.convert_float_to_float16(m32, min_positive_val=5.96e-08, max_finite_val=65504.0, keep_io_types=True,
+                                            op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32, node_block_list=block)
+def first_bad(model, feeds):   # the first node (in graph order) whose output is not finite
+    inf = onnx.shape_inference.infer_shapes(model)
+    types = {v.name: v.type.tensor_type.elem_type for v in list(inf.graph.value_info) + list(inf.graph.output)}
+    FL = (onnx.TensorProto.FLOAT, onnx.TensorProto.FLOAT16)
+    outs = [(o, n) for n in model.graph.node for o in n.output if o and types.get(o) in FL]
+    for i in range(0, len(outs), 250):
+        mm = onnx.ModelProto(); mm.CopyFrom(model); del mm.graph.output[:]
+        mm.graph.output.extend([onnx.helper.make_tensor_value_info(o, types[o], None) for o, _ in outs[i:i + 250]])
+        r = ort.InferenceSession(mm.SerializeToString(), providers=['CPUExecutionProvider']).run(None, feeds)
+        for (o, n), v in zip(outs[i:i + 250], r):
+            if not np.isfinite(v.astype(np.float32)).all(): return n
+    return None
+orig = {n.name: n for n in m32.graph.node}
+prod = {o: n for n in m32.graph.node for o in n.output}
+cons = {}
+for n in m32.graph.node:
+    for x in n.input: cons.setdefault(x, []).append(n)
+block = list(hot)
+for it in range(25):
+    m16 = convert(block); bad = None
+    for fd in ({'mix': mix.numpy(), 'mag': mag.numpy()}, {'mix': pmix, 'mag': pmag}):
+        bad = first_bad(m16, fd)
+        if bad is not None: break
+    if bad is None: break
+    if bad.name in orig: add = [bad.name]
+    else:   # a cast the converter put in: keep 32-bit the original nodes on both sides of it
+        add = [prod[x].name for x in bad.input if x in prod] + [c.name for o in bad.output for c in cons.get(o, [])]
+        add += [c.name for x in bad.input for c in cons.get(x, [])]
+    add = [a for a in add if a in orig and a not in block]
+    print('round', it, 'first non-finite at', bad.name, bad.op_type, '-> 32-bit:', add, flush=True)
+    if not add: break
+    block += add
+print('32-bit nodes:', len(block), flush=True)
+hot = block
 f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0; x32 = open(os.path.join(out, 'htd16x.data'), 'wb'); n32 = 0
 for t in m16.graph.initializer:
     if t.data_type == onnx.TensorProto.FLOAT and len(t.raw_data) >= 1 << 16:   # a large weight of a 32-bit node
