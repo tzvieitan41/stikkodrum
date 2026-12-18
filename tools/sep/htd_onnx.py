@@ -100,7 +100,7 @@ where = {}
 for t in graph.graph.initializer:
     if t.data_location == onnx.TensorProto.EXTERNAL:
         kv = {e.key: e.value for e in t.external_data}; where[t.name] = (int(kv.get('offset', 0)), int(kv['length']))
-# 16 bits hold numbers up to 65504 only. Find the nodes whose output passes 10000 on song-like input (in 32 bits,
+# 16 bits hold numbers up to 65504 only. Find the nodes whose output or input passes 10000 on song-like input (in 32 bits,
 # all node outputs exposed, a few hundred at a time) and keep those 32-bit, with the sums and group norms.
 def node_peaks(model, feeds):
     inf = onnx.shape_inference.infer_shapes(model)
@@ -118,7 +118,7 @@ peaks = {}
 for fd in ({'mix': mix.numpy(), 'mag': mag.numpy()}, {'mix': pmix, 'mag': pmag}):
     for k, v in node_peaks(m32, fd).items(): peaks[k] = max(v, peaks.get(k, 0.0))
 KEEP32 = ['ReduceSum', 'ReduceMean', 'Pow', 'Sqrt', 'InstanceNormalization']
-hot = [n.name for n in m32.graph.node if any(peaks.get(o, 0) > 1e4 for o in n.output)]
+hot = [n.name for n in m32.graph.node if any(peaks.get(o, 0) > 1e4 for o in list(n.output) + list(n.input))]   # making or using such a number
 print('nodes passing 10000:', len(hot), sorted({n.op_type for n in m32.graph.node if n.name in hot}), 'largest', max(peaks.values()), flush=True)
 m16 = float16.convert_float_to_float16(m32, min_positive_val=5.96e-08, max_finite_val=65504.0, keep_io_types=True,
                                        op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32, node_block_list=hot)
