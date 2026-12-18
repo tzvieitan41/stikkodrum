@@ -1,0 +1,46 @@
+# The phone speed test of HTDemucs (branch sep-exp only): export the model to ONNX (tools/sep/htd_onnx.py), check it
+# against PyTorch, take the newest onnxruntime-web (WebGPU build), run lab/htd-speed.html in headless Chromium, and
+# put the page with its files on branch lab-htd, ready to copy under lab/ of the site.
+name: HTDemucs phone test
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/lab-htd.yml', 'tools/sep/htd_onnx.py', 'tools/sep/lab_check.js', 'lab/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Export and check
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 "numpy<2" onnx==1.17.0 onnxruntime==1.20.1
+          python tools/sep/htd_onnx.py out && ls -la out
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: onnxruntime-web (newest)
+        run: |
+          mkdir -p ortpkg && cd ortpkg && npm pack --silent onnxruntime-web@latest && tar xzf onnxruntime-web-*.tgz && ls -la package/dist && grep '"version"' package/package.json
+          cd .. && mkdir -p site/lab/models/ort
+          cp ortpkg/package/dist/ort.webgpu.min.mjs ortpkg/package/dist/ort-wasm-simd-threaded*.mjs ortpkg/package/dist/ort-wasm-simd-threaded*.wasm site/lab/models/ort/
+          cp ortpkg/package/LICENSE site/lab/models/ort/ 2>/dev/null || true
+          cp lab/htd-speed.html site/lab/ && cp out/htd.onnx out/htd.f16 out/meta.json site/lab/models/
+      - name: The page in headless Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+          node tools/sep/lab_check.js "$PWD/site"
+          echo "requested:"; cat requests.txt
+      - name: Keep only the onnxruntime files the page loads, publish to branch lab-htd
+        run: |
+          for f in site/lab/models/ort/ort-wasm-simd-threaded*; do grep -q "/$(basename $f)\$" requests.txt || { echo "not used: $f"; rm "$f"; }; done
+          du -ah site/lab | sort -h | tail -12
+          cd site && printf 'Files for lab/ of the site (phone speed test of HTDemucs, MIT, Meta; onnxruntime-web, MIT). Run %s.\n' "${{ github.run_id }}" > lab/models/README.txt
+          git init -q && git checkout -q -b lab-htd && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs phone test files (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lab-htd
