@@ -65,6 +65,18 @@ def run_check(path, tag):
     return dict(seconds=round(dt, 2), max_diff=float((y - ref).abs().max()), drums_snr_db=round(snr, 1))
 
 c32 = run_check(full, 'fp32')
+
+def page_inputs():   # the same numbers lab/htd-speed.html makes (Math.imul LCG)
+    x = 12345; a = np.empty(2 * L + 4 * F * T, np.float64)
+    for i in range(len(a)):
+        x = (x * 1103515245 + 12345) & 0xFFFFFFFF; a[i] = x / 4294967296 - 0.5
+    return (0.2 * a[:2 * L]).astype(np.float32).reshape(1, 2, L), a[2 * L:].astype(np.float32).reshape(1, 4, F, T)
+pmix, pmag = page_inputs()
+pt, pf = ort.InferenceSession(full, providers=['CPUExecutionProvider']).run(None, {'mix': pmix, 'mag': pmag})
+NS = 4000
+ref_idx = dict(time_stride=pt.size // NS, freq_stride=pf.size // NS)
+ref_val = dict(time=[float('%.6g' % v) for v in pt.reshape(-1)[::ref_idx['time_stride']][:NS]],
+               freq=[float('%.6g' % v) for v in pf.reshape(-1)[::ref_idx['freq_stride']][:NS]])
 mod = onnx.load(full)
 onnx.save_model(mod, os.path.join(out, 'htd.onnx'), save_as_external_data=True, all_tensors_to_one_file=True, location='htd.data', size_threshold=1024)
 os.remove(full)
@@ -81,11 +93,40 @@ assert np.isfinite(raw).all() and np.abs(raw).max() < 60000, np.abs(raw).max()
 raw.astype('<f2').tofile(os.path.join(out, 'htd.f16'))
 raw.astype('<f2').astype('<f4').tofile(os.path.join(out, 'htd.data'))   # what the phone will have
 c16 = run_check(os.path.join(out, 'htd.onnx'), 'fp16 weights')
+
+from onnxconverter_common import float16
+from onnx.external_data_helper import set_external_data
+where = {}
+for t in graph.graph.initializer:
+    if t.data_location == onnx.TensorProto.EXTERNAL:
+        kv = {e.key: e.value for e in t.external_data}; where[t.name] = (int(kv.get('offset', 0)), int(kv['length']))
+m16 = float16.convert_float_to_float16(onnx.load(os.path.join(out, 'htd.onnx')), keep_io_types=True, disable_shape_infer=True)
+f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0
+for t in m16.graph.initializer:
+    if t.name in where:
+        assert t.data_type == onnx.TensorProto.FLOAT16, ('stayed 32-bit', t.name)
+        off, ln = where[t.name]; mine = np.frombuffer(t.raw_data, '<u2')
+        assert len(mine) == ln // 4 and (mine == f16[off // 4: off // 4 + ln // 4]).all(), ('differs from htd.f16', t.name)
+        t.ClearField('raw_data'); set_external_data(t, location='htd.f16', offset=off // 2, length=ln // 2)
+        t.data_location = onnx.TensorProto.EXTERNAL; big += 1
+    else:
+        assert len(t.raw_data) < 1 << 20, ('large tensor not in htd.f16', t.name, len(t.raw_data))
+onnx.save_model(m16, os.path.join(out, 'htd16.onnx'))
+print('16-bit graph:', big, 'weights read from htd.f16,', os.path.getsize(os.path.join(out, 'htd16.onnx')), 'bytes', flush=True)
+try:   # onnxruntime on this CPU may lack 16-bit kernels; the phone page checks the numbers itself
+    s16 = ort.InferenceSession(os.path.join(out, 'htd16.onnx'), providers=['CPUExecutionProvider'])
+    a, b = s16.run(None, {'mix': pmix, 'mag': pmag})
+    e = np.concatenate([(a - pt).ravel(), (b - pf).ravel()]); r = np.concatenate([pt.ravel(), pf.ravel()])
+    c16b = dict(snr_db=round(float(10 * np.log10((r ** 2).sum() / ((e ** 2).sum() + 1e-12))), 1))
+except Exception as ex:
+    c16b = dict(error=str(ex)[:300])
+print('16-bit graph on this CPU:', c16b, flush=True)
 os.remove(os.path.join(out, 'htd.data'))
 params = sum(p.numel() for p in m.parameters())
 meta = dict(model='htdemucs', sources=m.sources, samplerate=m.samplerate, L=L, T=T, F=F, nfft=m.nfft, hop=m.hop_length,
             params_m=round(params / 1e6, 1), external_tensors=len(ext), data_bytes_f32=int(raw.nbytes),
             graph_bytes=os.path.getsize(os.path.join(out, 'htd.onnx')), f16_bytes=os.path.getsize(os.path.join(out, 'htd.f16')),
-            pytorch_seconds=round(t_ref, 2), check_fp32=c32, check_fp16=c16)
+            pytorch_seconds=round(t_ref, 2), check_fp32=c32, check_fp16=c16, check_graph16_cpu=c16b,
+            graph16_bytes=os.path.getsize(os.path.join(out, 'htd16.onnx')), ref_idx=ref_idx, ref=ref_val)
 json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'), indent=1)
-print(json.dumps(meta), flush=True)
+print(json.dumps({k: v for k, v in meta.items() if k != 'ref'}), flush=True)

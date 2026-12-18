@@ -20,7 +20,7 @@ jobs:
       - name: Export and check
         run: |
           pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install --quiet demucs==4.0.1 "numpy<2" onnx==1.17.0 onnxruntime==1.20.1
+          pip install --quiet demucs==4.0.1 "numpy<2" onnx==1.17.0 onnxruntime==1.20.1 onnxconverter-common==1.14.0
           python tools/sep/htd_onnx.py out && ls -la out
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
@@ -30,7 +30,7 @@ jobs:
           cd .. && mkdir -p site/lab/models/ort
           cp ortpkg/package/dist/ort.webgpu.min.mjs ortpkg/package/dist/ort-wasm-simd-threaded*.mjs ortpkg/package/dist/ort-wasm-simd-threaded*.wasm site/lab/models/ort/
           cp ortpkg/package/LICENSE site/lab/models/ort/ 2>/dev/null || true
-          cp lab/htd-speed.html site/lab/ && cp out/htd.onnx out/htd.f16 out/meta.json site/lab/models/
+          cp lab/htd-speed.html site/lab/ && cp out/htd.onnx out/htd16.onnx out/htd.f16 out/meta.json site/lab/models/
       - name: The page in headless Chromium
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium

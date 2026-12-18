@@ -25,9 +25,10 @@ async function once(b, mode, minutes) {
   const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'] });
   const cpu = await once(b, 'wasm', 10);
   console.log('CPU RESULT', JSON.stringify(cpu));
-  const gpu = await once(b, 'webgpu', +(process.argv[3] || 30));
-  console.log('WEBGPU RESULT', gpu ? JSON.stringify(gpu) : 'did not finish in time (SwiftShader)');
+  const mins = +(process.argv[3] || 0);
+  if (mins) { const gpu = await once(b, 'webgpu', mins); console.log('WEBGPU RESULT', gpu ? JSON.stringify(gpu) : 'did not finish in time (SwiftShader)'); }
   fs.writeFileSync(path.join(root, '..', 'requests.txt'), [...req].join('\n') + '\n');
   await b.close(); srv.close();
   if (!cpu || cpu.error || cpu.cpu_finite !== true) { console.log('::error::the page did not separate a chunk on the CPU'); process.exit(1); }
+  if (!(cpu.cpu_snr_db > 40)) { console.log('::error::the page and the server disagree on the chunk: ' + cpu.cpu_snr_db + ' dB'); process.exit(1); }
 })();
