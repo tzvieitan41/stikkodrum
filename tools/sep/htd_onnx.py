@@ -100,14 +100,34 @@ where = {}
 for t in graph.graph.initializer:
     if t.data_location == onnx.TensorProto.EXTERNAL:
         kv = {e.key: e.value for e in t.external_data}; where[t.name] = (int(kv.get('offset', 0)), int(kv['length']))
-# the sums inside the standard deviations (over a whole chunk) and the group norms pass 65504, the largest 16-bit
-# number, so those stay 32-bit (their weights are small and stay inside the graph)
+# 16 bits hold numbers up to 65504 only. Find the nodes whose output passes 10000 on song-like input (in 32 bits,
+# all node outputs exposed, a few hundred at a time) and keep those 32-bit, with the sums and group norms.
+def node_peaks(model, feeds):
+    inf = onnx.shape_inference.infer_shapes(model)
+    types = {v.name: v.type.tensor_type.elem_type for v in list(inf.graph.value_info) + list(inf.graph.output)}
+    outs = [o for n in model.graph.node for o in n.output if o and types.get(o) == onnx.TensorProto.FLOAT]
+    peak = {}
+    for i in range(0, len(outs), 150):
+        mm = onnx.ModelProto(); mm.CopyFrom(model); del mm.graph.output[:]
+        mm.graph.output.extend([onnx.helper.make_tensor_value_info(o, onnx.TensorProto.FLOAT, None) for o in outs[i:i + 150]])
+        r = ort.InferenceSession(mm.SerializeToString(), providers=['CPUExecutionProvider']).run(None, feeds)
+        for o, v in zip(outs[i:i + 150], r): peak[o] = float(np.abs(v).max()) if v.size else 0.0
+    return peak
+m32 = onnx.load(os.path.join(out, 'htd.onnx'))
+peaks = {}
+for fd in ({'mix': mix.numpy(), 'mag': mag.numpy()}, {'mix': pmix, 'mag': pmag}):
+    for k, v in node_peaks(m32, fd).items(): peaks[k] = max(v, peaks.get(k, 0.0))
 KEEP32 = ['ReduceSum', 'ReduceMean', 'Pow', 'Sqrt', 'InstanceNormalization']
-m16 = float16.convert_float_to_float16(onnx.load(os.path.join(out, 'htd.onnx')), min_positive_val=5.96e-08, max_finite_val=65504.0,
-                                       keep_io_types=True, op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32)
-f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0
+hot = [n.name for n in m32.graph.node if any(peaks.get(o, 0) > 1e4 for o in n.output)]
+print('nodes passing 10000:', len(hot), sorted({n.op_type for n in m32.graph.node if n.name in hot}), 'largest', max(peaks.values()), flush=True)
+m16 = float16.convert_float_to_float16(m32, min_positive_val=5.96e-08, max_finite_val=65504.0, keep_io_types=True,
+                                       op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32, node_block_list=hot)
+f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0; x32 = open(os.path.join(out, 'htd16x.data'), 'wb'); n32 = 0
 for t in m16.graph.initializer:
-    if t.name in where and t.data_type == onnx.TensorProto.FLOAT and len(t.raw_data) < 1 << 20:
+    if t.data_type == onnx.TensorProto.FLOAT and len(t.raw_data) >= 1 << 16:   # a large weight of a 32-bit node
+        off = x32.tell(); x32.write(t.raw_data); set_external_data(t, location='htd16x.data', offset=off, length=len(t.raw_data))
+        t.ClearField('raw_data'); t.data_location = onnx.TensorProto.EXTERNAL; n32 += 1; continue
+    if t.name in where and t.data_type == onnx.TensorProto.FLOAT:
         continue   # a small weight of a 32-bit node: stays in the graph
     if t.name in where:
         assert t.data_type == onnx.TensorProto.FLOAT16, ('stayed 32-bit', t.name)
@@ -118,8 +138,10 @@ for t in m16.graph.initializer:
         t.data_location = onnx.TensorProto.EXTERNAL; big += 1
     else:
         assert len(t.raw_data) < 1 << 20, ('large tensor not in htd.f16', t.name, len(t.raw_data))
+x32.close()
+if not n32: os.remove(os.path.join(out, 'htd16x.data'))
 onnx.save_model(m16, os.path.join(out, 'htd16.onnx'))
-print('16-bit graph:', big, 'weights read from htd.f16,', os.path.getsize(os.path.join(out, 'htd16.onnx')), 'bytes', flush=True)
+print('16-bit graph:', big, 'weights read from htd.f16,', n32, 'stay 32-bit,', os.path.getsize(os.path.join(out, 'htd16.onnx')), 'bytes', flush=True)
 try:   # onnxruntime on this CPU may lack 16-bit kernels; the phone page checks the numbers itself
     s16 = ort.InferenceSession(os.path.join(out, 'htd16.onnx'), providers=['CPUExecutionProvider'])
     def snr(a, b, ra, rb):
@@ -140,6 +162,7 @@ meta = dict(model='htdemucs', sources=m.sources, samplerate=m.samplerate, L=L, T
             params_m=round(params / 1e6, 1), external_tensors=len(ext), data_bytes_f32=int(raw.nbytes),
             graph_bytes=os.path.getsize(os.path.join(out, 'htd.onnx')), f16_bytes=os.path.getsize(os.path.join(out, 'htd.f16')),
             pytorch_seconds=round(t_ref, 2), check_fp32=c32, check_fp16=c16, check_graph16_cpu=c16b,
-            graph16_bytes=os.path.getsize(os.path.join(out, 'htd16.onnx')), ref_idx=ref_idx, ref=ref_val)
+            graph16_bytes=os.path.getsize(os.path.join(out, 'htd16.onnx')), graph16_files=['htd.f16'] + (['htd16x.data'] if n32 else []),
+            graph16_kept32_nodes=len(hot), ref_idx=ref_idx, ref=ref_val)
 json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'), indent=1)
 print(json.dumps({k: v for k, v in meta.items() if k != 'ref'}), flush=True)

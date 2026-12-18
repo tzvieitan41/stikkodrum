@@ -35,6 +35,7 @@ let ort, meta, mix, mag;
 const step = s => { R.steps = (R.steps || []).concat(s); try { localStorage.setItem('htdStep', s); } catch (e) {} };
 try {   // the page was closed by Safari in the middle of the last test (out of memory): say where
   const p = localStorage.getItem('htdStep');
+  R.prev_half = localStorage.getItem('htdHalf') !== '0';
   if (p && p !== 'done') { R.prev_stopped_at = p; $('prev').hidden = false; $('prev').textContent = 'בפעם הקודמת הבדיקה נעצרה בשלב: ' + p + '. אפשר לנסות שוב.'; }
 } catch (e) {}
 
@@ -89,7 +90,7 @@ async function prepare() {
 async function session(ep, half) {   // half: 16-bit weights and math on the GPU; onnxruntime fetches the files itself
   if (half) {
     step('download+create16'); say('מוריד את המודל ומכין את כרטיס המסך…');
-    return ort.InferenceSession.create(base + 'htd16.onnx', { executionProviders: [ep], externalData: [{ path: 'htd.f16', data: base + 'htd.f16' }] });
+    return ort.InferenceSession.create(base + 'htd16.onnx', { executionProviders: [ep], externalData: (meta.graph16_files || ['htd.f16']).map(f => ({ path: f, data: base + f })) });
   }
   step('download32');
   const graph = await fetchBytes(base + 'htd.onnx', 'מוריד את המודל (1/2)');
@@ -111,7 +112,9 @@ function accuracy(o) {   // compare with the same chunk separated on a server (P
 }
 async function bench(ep, runs) {
   const k = ep === 'webgpu' ? 'gpu' : 'cpu';
-  const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32';
+  const crashed16 = /create16|gpu first run|gpu timing/.test(R.prev_stopped_at || '') && (R.prev_half !== false);
+  const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32' && (q.get('fp') === '16' || !crashed16);
+  try { localStorage.setItem('htdHalf', half ? '1' : '0'); } catch (e) {}
   R[k + '_half'] = !!half;
   let t = performance.now();
   const s = await session(ep, half);
