@@ -94,7 +94,7 @@ raw.astype('<f2').tofile(os.path.join(out, 'htd.f16'))
 raw.astype('<f2').astype('<f4').tofile(os.path.join(out, 'htd.data'))   # what the phone will have
 c16 = run_check(os.path.join(out, 'htd.onnx'), 'fp16 weights')
 
-from onnxconverter_common import float16
+from onnxruntime.transformers import float16   # onnxruntime's converter: puts the casts around the 32-bit nodes
 from onnx.external_data_helper import set_external_data
 where = {}
 for t in graph.graph.initializer:
@@ -104,7 +104,7 @@ for t in graph.graph.initializer:
 # number, so those stay 32-bit (their weights are small and stay inside the graph)
 KEEP32 = ['ReduceSum', 'ReduceMean', 'Pow', 'Sqrt', 'InstanceNormalization']
 m16 = float16.convert_float_to_float16(onnx.load(os.path.join(out, 'htd.onnx')), min_positive_val=5.96e-08, max_finite_val=65504.0,
-                                       keep_io_types=True, disable_shape_infer=True, op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32)
+                                       keep_io_types=True, op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32)
 f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0
 for t in m16.graph.initializer:
     if t.name in where and t.data_type == onnx.TensorProto.FLOAT and len(t.raw_data) < 1 << 20:
@@ -133,6 +133,7 @@ try:   # onnxruntime on this CPU may lack 16-bit kernels; the phone page checks 
 except Exception as ex:
     c16b = dict(error=str(ex)[:300])
 print('16-bit graph on this CPU:', c16b, flush=True)
+assert 'error' not in c16b and c16b['nonfinite'] == 0 and c16b['song_like_drums_snr_db'] > 30, ('16-bit graph not usable', c16b)
 os.remove(os.path.join(out, 'htd.data'))
 params = sum(p.numel() for p in m.parameters())
 meta = dict(model='htdemucs', sources=m.sources, samplerate=m.samplerate, L=L, T=T, F=F, nfft=m.nfft, hop=m.hop_length,
