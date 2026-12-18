@@ -17,7 +17,8 @@
 </head>
 <body>
 <h2>בדיקת מהירות: הפרדת התופים החדשה</h2>
-<p class="note">הבדיקה מורידה פעם אחת כ-130MB (עדיף ב-Wi-Fi) ומודדת כמה זמן לוקח לטלפון להפריד קטע של 7.8 שניות מהשיר. השאר את המסך דולק ואל תצא מהדף עד שמופיעה התוצאה.</p>
+<p class="note">הבדיקה מורידה פעם אחת כ-120MB (עדיף ב-Wi-Fi) ומודדת כמה זמן לוקח לטלפון להפריד קטע של 7.8 שניות מהשיר. השאר את המסך דולק ואל תצא מהדף עד שמופיעה התוצאה.</p>
+<p class="note" id="prev" hidden></p>
 <button id="go">התחל בדיקה</button>
 <button id="cpu" disabled>בדוק גם בלי כרטיס המסך (לאט, עד כמה דקות)</button>
 <div class="big" id="sum"></div>
@@ -30,34 +31,35 @@ const q = new URLSearchParams(location.search);
 const R = { page: 1, ua: navigator.userAgent, when: new Date().toISOString() };
 const log = s => { $('out').textContent += s + '\n'; console.log('HTD ' + s); };
 const say = s => { $('sum').textContent = s; };
-let ort, meta, graph, ext, mix, mag;
+let ort, meta, mix, mag;
+const step = s => { R.steps = (R.steps || []).concat(s); try { localStorage.setItem('htdStep', s); } catch (e) {} };
+try {   // the page was closed by Safari in the middle of the last test (out of memory): say where
+  const p = localStorage.getItem('htdStep');
+  R.prev_half = localStorage.getItem('htdHalf') !== '0';
+  if (p && p !== 'done') { R.prev_stopped_at = p; $('prev').hidden = false; $('prev').textContent = 'בפעם הקודמת הבדיקה נעצרה בשלב: ' + p + '. אפשר לנסות שוב.'; }
+} catch (e) {}
 
-async function fetchBytes(url, label) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + ' ' + r.status);
-  const n = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await rd.read(); if (done) break;
-    parts.push(value); got += value.length;
-    if (label && n) say(label + ' ' + Math.round(got * 100 / n) + '%');
-  }
-  const b = new Uint8Array(got); let o = 0;
-  for (const p of parts) { b.set(p, o); o += p.length; }
-  return b;
-}
-function widen(u8) {   // 16-bit floats -> 32-bit floats
+async function fetchWide(url, nBytes, label) {   // download 16-bit floats straight into 32-bit floats (no second copy)
   const lut = new Float32Array(65536);
   for (let i = 0; i < 65536; i++) {
     const s = i >> 15 ? -1 : 1, e = (i >> 10) & 31, m = i & 1023;
     lut[i] = e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * Math.pow(2, e - 15);
   }
-  const h = new Uint16Array(u8.buffer, u8.byteOffset, u8.byteLength >> 1), f = new Float32Array(h.length);
-  for (let i = 0; i < h.length; i++) f[i] = lut[h[i]];
-  return new Uint8Array(f.buffer);
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const out = new Float32Array(nBytes >> 1), rd = r.body.getReader(); let k = 0, carry = -1, got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    let i = 0; got += value.length;
+    if (carry >= 0 && value.length) { out[k++] = lut[carry | (value[0] << 8)]; i = 1; carry = -1; }
+    for (; i + 1 < value.length; i += 2) out[k++] = lut[value[i] | (value[i + 1] << 8)];
+    if (i < value.length) carry = value[i];
+    say(label + ' ' + Math.min(100, Math.round(got * 100 / nBytes)) + '%');
+  }
+  if (k !== out.length) throw new Error('model file cut short: ' + k + ' of ' + out.length);
+  return new Uint8Array(out.buffer);
 }
 function inputs() {   // a fixed made-up chunk (the time does not depend on what is in it)
-  let x = 12345; const rnd = () => ((x = (x * 1103515245 + 12345) >>> 0) / 4294967296 - 0.5);
+  let x = 12345; const rnd = () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 4294967296 - 0.5);
   mix = new Float32Array(2 * meta.L); for (let i = 0; i < mix.length; i++) mix[i] = 0.2 * rnd();
   mag = new Float32Array(4 * meta.F * meta.T); for (let i = 0; i < mag.length; i++) mag[i] = rnd();
 }
@@ -71,30 +73,50 @@ async function gpuInfo() {
   } catch (e) { return { error: String(e) }; }
 }
 async function prepare() {
-  if (ext) return;
-  say('טוען…');
+  if (meta) return;
+  say('טוען…'); step('load');
   ort = await import('./models/ort/ort.webgpu.min.mjs');
   ort.env.wasm.wasmPaths = base + 'ort/';
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
   R.ort = ort.env.versions; R.threads = ort.env.wasm.numThreads;
   meta = await (await fetch(base + 'meta.json')).json();
-  graph = await fetchBytes(base + 'htd.onnx', 'מוריד את המודל (1/2)');
-  const t = performance.now();
-  ext = widen(await fetchBytes(base + 'htd.f16', 'מוריד את המודל (2/2)'));
-  R.widen_ms = Math.round(performance.now() - t);
   inputs();
+}
+async function session(ep, half) {   // half: 16-bit weights and math on the GPU; onnxruntime fetches the files itself
+  if (half) {
+    step('download+create16'); say('מוריד את המודל ומכין את כרטיס המסך…');
+    return ort.InferenceSession.create(base + 'htd16.onnx', { executionProviders: [ep], externalData: (meta.graph16_files || ['htd.f16']).map(f => ({ path: f, data: base + f })) });
+  }
+  step('download32');
+  let ext = await fetchWide(base + 'htd.f16', meta.f16_bytes, 'מוריד את המודל');
+  step('create32'); say(ep === 'webgpu' ? 'מכין את כרטיס המסך…' : 'מכין את המעבד…');
+  const s = await ort.InferenceSession.create(base + 'htd.onnx', { executionProviders: [ep], externalData: [{ path: 'htd.data', data: ext }] });
+  ext = null;
+  return s;
+}
+function accuracy(o) {   // compare with the same chunk separated on a server (PyTorch's model, 32-bit)
+  const ref = meta.ref, ix = meta.ref_idx; let se = 0, sr = 0, worst = 0;
+  for (const [name, stride] of [['time', ix.time_stride], ['freq', ix.freq_stride]]) {
+    const d = o[name].data, r = ref[name];
+    for (let i = 0; i < r.length; i++) { const v = Number(d[i * stride]), e = v - r[i]; se += e * e; sr += r[i] * r[i]; worst = Math.max(worst, Math.abs(e)); }
+  }
+  return { snr_db: Math.round(100 * 10 * Math.log10(sr / (se + 1e-20))) / 100, max_err: worst };
 }
 async function bench(ep, runs) {
   const k = ep === 'webgpu' ? 'gpu' : 'cpu';
-  say(ep === 'webgpu' ? 'מכין את כרטיס המסך…' : 'מכין את המעבד…');
+  const crashed16 = /create16|gpu first run|gpu timing/.test(R.prev_stopped_at || '') && (R.prev_half !== false);
+  const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32' && (q.get('fp') === '16' || !crashed16);
+  try { localStorage.setItem('htdHalf', half ? '1' : '0'); } catch (e) {}
+  R[k + '_half'] = !!half;
   let t = performance.now();
-  const s = await ort.InferenceSession.create(graph, { executionProviders: [ep], externalData: [{ path: 'htd.data', data: ext }] });
+  const s = await session(ep, half);
   R[k + '_create_ms'] = Math.round(performance.now() - t);
   const feeds = { mix: new ort.Tensor('float32', mix, [1, 2, meta.L]), mag: new ort.Tensor('float32', mag, [1, 4, meta.F, meta.T]) };
-  say('מפריד קטע ראשון…');
+  say('מפריד קטע ראשון…'); step(k + ' first run');
   t = performance.now(); let o = await s.run(feeds); R[k + '_first_ms'] = Math.round(performance.now() - t);
   const ok = Array.from(o.time.data.subarray(0, 1000)).every(Number.isFinite) && Array.from(o.freq.data.subarray(0, 1000)).every(Number.isFinite);
-  R[k + '_finite'] = ok;
+  R[k + '_finite'] = ok; Object.assign(R, Object.fromEntries(Object.entries(accuracy(o)).map(([a, b]) => [k + '_' + a, b])));
+  step(k + ' timing');
   const ms = [];
   for (let i = 0; i < runs; i++) { say(`מפריד קטע ${i + 2}…`); t = performance.now(); o = await s.run(feeds); ms.push(Math.round(performance.now() - t)); }
   R[k + '_runs_ms'] = ms;
@@ -106,12 +128,13 @@ async function bench(ep, runs) {
 }
 function summary() {
   const lines = [];
+  if (R.gpu_snr_db != null) lines.push(R.gpu_snr_db > 30 ? `דיוק: תקין (${Math.round(R.gpu_snr_db)} dB)` : `דיוק: לא תקין (${R.gpu_snr_db} dB)`);
   if (R.gpu_song4min_s != null) lines.push(`כרטיס מסך: קטע של 7.8 שניות ב-${(R.gpu_ms / 1000).toFixed(1)} שניות. שיר של 4 דקות: בערך ${R.gpu_song4min_s} שניות.`);
   if (R.cpu_song4min_s != null) lines.push(`מעבד: שיר של 4 דקות: בערך ${R.cpu_song4min_s} שניות.`);
   lines.push('(היום ההפרדה של שיר של 4 דקות לוקחת כ-14 עד 19 שניות)');
   say(lines.join('\n')); $('sum').style.whiteSpace = 'pre-wrap';
 }
-function report() { log('HTD_RESULT ' + JSON.stringify(R)); $('copy').disabled = false; }
+function report() { step('done'); log('HTD_RESULT ' + JSON.stringify(R)); $('copy').disabled = false; }
 async function run(eps) {
   $('go').disabled = true; $('cpu').disabled = true;
   try {
