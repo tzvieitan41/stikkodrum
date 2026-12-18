@@ -100,14 +100,16 @@ where = {}
 for t in graph.graph.initializer:
     if t.data_location == onnx.TensorProto.EXTERNAL:
         kv = {e.key: e.value for e in t.external_data}; where[t.name] = (int(kv.get('offset', 0)), int(kv['length']))
-m16 = float16.convert_float_to_float16(onnx.load(os.path.join(out, 'htd.onnx')), keep_io_types=True, disable_shape_infer=True)
+m16 = float16.convert_float_to_float16(onnx.load(os.path.join(out, 'htd.onnx')), min_positive_val=5.96e-08, max_finite_val=65504.0,
+                                       keep_io_types=True, disable_shape_infer=True)
 f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0
 for t in m16.graph.initializer:
     if t.name in where:
         assert t.data_type == onnx.TensorProto.FLOAT16, ('stayed 32-bit', t.name)
-        off, ln = where[t.name]; mine = np.frombuffer(t.raw_data, '<u2')
-        assert len(mine) == ln // 4 and (mine == f16[off // 4: off // 4 + ln // 4]).all(), ('differs from htd.f16', t.name)
-        t.ClearField('raw_data'); set_external_data(t, location='htd.f16', offset=off // 2, length=ln // 2)
+        off, ln = where[t.name]; mine = np.frombuffer(t.raw_data, '<f2').astype(np.float32)
+        theirs = f16[off // 4: off // 4 + ln // 4].view('<f2').astype(np.float32)   # numpy's rounding; tiny values may differ by 1e-7
+        assert len(mine) == ln // 4 and np.abs(mine - theirs).max() <= 2e-7, ('differs from htd.f16', t.name, float(np.abs(mine - theirs).max()))
+        set_external_data(t, location='htd.f16', offset=off // 2, length=ln // 2); t.ClearField('raw_data')
         t.data_location = onnx.TensorProto.EXTERNAL; big += 1
     else:
         assert len(t.raw_data) < 1 << 20, ('large tensor not in htd.f16', t.name, len(t.raw_data))
