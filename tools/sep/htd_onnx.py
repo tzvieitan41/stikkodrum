@@ -100,10 +100,15 @@ where = {}
 for t in graph.graph.initializer:
     if t.data_location == onnx.TensorProto.EXTERNAL:
         kv = {e.key: e.value for e in t.external_data}; where[t.name] = (int(kv.get('offset', 0)), int(kv['length']))
+# the sums inside the standard deviations (over a whole chunk) and the group norms pass 65504, the largest 16-bit
+# number, so those stay 32-bit (their weights are small and stay inside the graph)
+KEEP32 = ['ReduceSum', 'ReduceMean', 'Pow', 'Sqrt', 'InstanceNormalization']
 m16 = float16.convert_float_to_float16(onnx.load(os.path.join(out, 'htd.onnx')), min_positive_val=5.96e-08, max_finite_val=65504.0,
-                                       keep_io_types=True, disable_shape_infer=True)
+                                       keep_io_types=True, disable_shape_infer=True, op_block_list=float16.DEFAULT_OP_BLOCK_LIST + KEEP32)
 f16 = np.fromfile(os.path.join(out, 'htd.f16'), '<u2'); big = 0
 for t in m16.graph.initializer:
+    if t.name in where and t.data_type == onnx.TensorProto.FLOAT and len(t.raw_data) < 1 << 20:
+        continue   # a small weight of a 32-bit node: stays in the graph
     if t.name in where:
         assert t.data_type == onnx.TensorProto.FLOAT16, ('stayed 32-bit', t.name)
         off, ln = where[t.name]; mine = np.frombuffer(t.raw_data, '<f2').astype(np.float32)
@@ -117,9 +122,14 @@ onnx.save_model(m16, os.path.join(out, 'htd16.onnx'))
 print('16-bit graph:', big, 'weights read from htd.f16,', os.path.getsize(os.path.join(out, 'htd16.onnx')), 'bytes', flush=True)
 try:   # onnxruntime on this CPU may lack 16-bit kernels; the phone page checks the numbers itself
     s16 = ort.InferenceSession(os.path.join(out, 'htd16.onnx'), providers=['CPUExecutionProvider'])
+    def snr(a, b, ra, rb):
+        e = np.concatenate([(a - ra).ravel(), (b - rb).ravel()]); r = np.concatenate([ra.ravel(), rb.ravel()])
+        v = 10 * np.log10((r ** 2).sum() / ((e ** 2).sum() + 1e-12)); return round(float(v), 1) if np.isfinite(v) else None
     a, b = s16.run(None, {'mix': pmix, 'mag': pmag})
-    e = np.concatenate([(a - pt).ravel(), (b - pf).ravel()]); r = np.concatenate([pt.ravel(), pf.ravel()])
-    c16b = dict(snr_db=round(float(10 * np.log10((r ** 2).sum() / ((e ** 2).sum() + 1e-12))), 1))
+    a2, b2 = s16.run(None, {'mix': mix.numpy(), 'mag': mag.numpy()})
+    y = finish(m, mix, z, torch.from_numpy(a2), torch.from_numpy(b2)); di = m.sources.index('drums'); r_ = ref[0, di]; e_ = y[0, di] - r_
+    c16b = dict(page_chunk_snr_db=snr(a, b, pt, pf), nonfinite=int((~np.isfinite(a)).sum() + (~np.isfinite(b)).sum()),
+                song_like_drums_snr_db=round(float(10 * torch.log10((r_ ** 2).sum() / ((e_ ** 2).sum() + 1e-12))), 1))
 except Exception as ex:
     c16b = dict(error=str(ex)[:300])
 print('16-bit graph on this CPU:', c16b, flush=True)
