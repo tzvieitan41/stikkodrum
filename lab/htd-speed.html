@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StikkoDrum – בדיקת מהירות</title>
+<style>
+  body { font: 17px -apple-system, system-ui, sans-serif; margin: 16px; background: #111; color: #eee; line-height: 1.45 }
+  h2 { font-size: 21px; margin: 4px 0 8px }
+  button { font: inherit; padding: 14px 16px; border-radius: 12px; border: 0; background: #2b7cff; color: #fff; margin: 6px 0; width: 100% }
+  button:disabled { opacity: .35 }
+  #cpu, #copy { background: #333 }
+  .big { font-size: 20px; margin: 14px 0; min-height: 1.4em }
+  .note { color: #aaa; font-size: 15px }
+  #out { white-space: pre-wrap; direction: ltr; text-align: left; font: 12px ui-monospace, Menlo, monospace; background: #000; padding: 10px; border-radius: 8px; margin-top: 12px }
+</style>
+</head>
+<body>
+<h2>בדיקת מהירות: הפרדת התופים החדשה</h2>
+<p class="note">הבדיקה מורידה פעם אחת כ-84MB (עדיף ב-Wi-Fi) ומודדת כמה זמן לוקח לטלפון להפריד קטע של 7.8 שניות מהשיר. השאר את המסך דולק ואל תצא מהדף עד שמופיעה התוצאה.</p>
+<button id="go">התחל בדיקה</button>
+<button id="cpu" disabled>בדוק גם בלי כרטיס המסך (לאט, עד כמה דקות)</button>
+<div class="big" id="sum"></div>
+<button id="copy" disabled>העתק את התוצאות (ושלח לי בצ'אט)</button>
+<div id="out"></div>
+<script type="module">
+const $ = id => document.getElementById(id);
+const base = new URL('./models/', location.href).href;
+const q = new URLSearchParams(location.search);
+const R = { page: 1, ua: navigator.userAgent, when: new Date().toISOString() };
+const log = s => { $('out').textContent += s + '\n'; console.log('HTD ' + s); };
+const say = s => { $('sum').textContent = s; };
+let ort, meta, graph, ext, mix, mag;
+
+async function fetchBytes(url, label) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  const n = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    parts.push(value); got += value.length;
+    if (label && n) say(label + ' ' + Math.round(got * 100 / n) + '%');
+  }
+  const b = new Uint8Array(got); let o = 0;
+  for (const p of parts) { b.set(p, o); o += p.length; }
+  return b;
+}
+function widen(u8) {   // 16-bit floats -> 32-bit floats
+  const lut = new Float32Array(65536);
+  for (let i = 0; i < 65536; i++) {
+    const s = i >> 15 ? -1 : 1, e = (i >> 10) & 31, m = i & 1023;
+    lut[i] = e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * Math.pow(2, e - 15);
+  }
+  const h = new Uint16Array(u8.buffer, u8.byteOffset, u8.byteLength >> 1), f = new Float32Array(h.length);
+  for (let i = 0; i < h.length; i++) f[i] = lut[h[i]];
+  return new Uint8Array(f.buffer);
+}
+function inputs() {   // a fixed made-up chunk (the time does not depend on what is in it)
+  let x = 12345; const rnd = () => ((x = (x * 1103515245 + 12345) >>> 0) / 4294967296 - 0.5);
+  mix = new Float32Array(2 * meta.L); for (let i = 0; i < mix.length; i++) mix[i] = 0.2 * rnd();
+  mag = new Float32Array(4 * meta.F * meta.T); for (let i = 0; i < mag.length; i++) mag[i] = rnd();
+}
+async function gpuInfo() {
+  if (!navigator.gpu) return null;
+  try {
+    const a = await navigator.gpu.requestAdapter(); if (!a) return { adapter: null };
+    const i = a.info || {};
+    return { vendor: i.vendor, arch: i.architecture, f16: a.features.has('shader-f16'),
+             maxBuffer: a.limits.maxBufferSize, maxStorageBinding: a.limits.maxStorageBufferBindingSize };
+  } catch (e) { return { error: String(e) }; }
+}
+async function prepare() {
+  if (ext) return;
+  say('טוען…');
+  ort = await import('./models/ort/ort.webgpu.min.mjs');
+  ort.env.wasm.wasmPaths = base + 'ort/';
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  R.ort = ort.env.versions; R.threads = ort.env.wasm.numThreads;
+  meta = await (await fetch(base + 'meta.json')).json();
+  graph = await fetchBytes(base + 'htd.onnx', 'מוריד את המודל (1/2)');
+  const t = performance.now();
+  ext = widen(await fetchBytes(base + 'htd.f16', 'מוריד את המודל (2/2)'));
+  R.widen_ms = Math.round(performance.now() - t);
+  inputs();
+}
+async function bench(ep, runs) {
+  const k = ep === 'webgpu' ? 'gpu' : 'cpu';
+  say(ep === 'webgpu' ? 'מכין את כרטיס המסך…' : 'מכין את המעבד…');
+  let t = performance.now();
+  const s = await ort.InferenceSession.create(graph, { executionProviders: [ep], externalData: [{ path: 'htd.data', data: ext }] });
+  R[k + '_create_ms'] = Math.round(performance.now() - t);
+  const feeds = { mix: new ort.Tensor('float32', mix, [1, 2, meta.L]), mag: new ort.Tensor('float32', mag, [1, 4, meta.F, meta.T]) };
+  say('מפריד קטע ראשון…');
+  t = performance.now(); let o = await s.run(feeds); R[k + '_first_ms'] = Math.round(performance.now() - t);
+  const ok = Array.from(o.time.data.subarray(0, 1000)).every(Number.isFinite) && Array.from(o.freq.data.subarray(0, 1000)).every(Number.isFinite);
+  R[k + '_finite'] = ok;
+  const ms = [];
+  for (let i = 0; i < runs; i++) { say(`מפריד קטע ${i + 2}…`); t = performance.now(); o = await s.run(feeds); ms.push(Math.round(performance.now() - t)); }
+  R[k + '_runs_ms'] = ms;
+  await s.release();
+  const best = ms.length ? [...ms].sort((a, b) => a - b)[Math.floor(ms.length / 2)] : R[k + '_first_ms'];
+  const chunks = Math.ceil((240 - 7.8) / (7.8 * 0.75)) + 1;   // a 4-minute song, chunks overlapping by a quarter
+  R[k + '_ms'] = best; R[k + '_song4min_s'] = Math.round(best * chunks / 100) / 10;
+  return best;
+}
+function summary() {
+  const lines = [];
+  if (R.gpu_song4min_s != null) lines.push(`כרטיס מסך: קטע של 7.8 שניות ב-${(R.gpu_ms / 1000).toFixed(1)} שניות. שיר של 4 דקות: בערך ${R.gpu_song4min_s} שניות.`);
+  if (R.cpu_song4min_s != null) lines.push(`מעבד: שיר של 4 דקות: בערך ${R.cpu_song4min_s} שניות.`);
+  lines.push('(היום ההפרדה של שיר של 4 דקות לוקחת כ-14 עד 19 שניות)');
+  say(lines.join('\n')); $('sum').style.whiteSpace = 'pre-wrap';
+}
+function report() { log('HTD_RESULT ' + JSON.stringify(R)); $('copy').disabled = false; }
+async function run(eps) {
+  $('go').disabled = true; $('cpu').disabled = true;
+  try {
+    R.gpu = R.gpu || await gpuInfo(); log('gpu: ' + JSON.stringify(R.gpu));
+    await prepare(); log('model: ' + meta.params_m + 'M parameters, chunk ' + meta.L + ' samples');
+    for (const ep of eps) {
+      if (ep === 'webgpu' && !navigator.gpu) { R.gpu_error = 'no WebGPU in this browser'; log(R.gpu_error); continue; }
+      try { await bench(ep, ep === 'webgpu' ? 3 : 0); log(ep + ': ' + JSON.stringify(Object.fromEntries(Object.entries(R).filter(([k]) => k.startsWith(ep === 'webgpu' ? 'gpu_' : 'cpu_'))))); }
+      catch (e) { R[(ep === 'webgpu' ? 'gpu' : 'cpu') + '_error'] = String(e && e.message || e).slice(0, 400); log(ep + ' failed: ' + R[(ep === 'webgpu' ? 'gpu' : 'cpu') + '_error']); }
+    }
+    summary();
+    if (R.gpu_error && R.cpu_song4min_s == null) say('כרטיס המסך לא הצליח. אפשר ללחוץ "בדוק גם בלי כרטיס המסך", ולשלוח לי את התוצאות.');
+  } catch (e) { R.error = String(e && e.message || e).slice(0, 400); say('משהו נכשל: ' + R.error); log(R.error); }
+  report(); $('cpu').disabled = R.cpu_song4min_s != null; $('go').disabled = false;
+}
+$('go').onclick = () => run(['webgpu']);
+$('cpu').onclick = () => run(['wasm']);
+$('copy').onclick = async () => {
+  const text = 'StikkoDrum speed test ' + JSON.stringify(R);
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'הועתק. עכשיו הדבק לי בצ\'אט'; }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); $('copy').textContent = 'הועתק'; }
+};
+if (q.get('auto')) run(q.get('auto').split(','));
+</script>
+</body>
+</html>

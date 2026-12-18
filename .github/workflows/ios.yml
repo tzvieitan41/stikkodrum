@@ -10,7 +10,7 @@ name: iPhone app
 on:
   push:
     branches: [main]
-    paths-ignore: ['test/**', 'tools/**', '**.md']
+    paths-ignore: ['test/**', 'tools/**', 'lab/**', '**.md']
   workflow_dispatch:
     inputs:
       runner: { description: 'Mac to use (macos-15-intel by default: Apple-silicon macos-latest jobs kept waiting and were dropped in Dec 2026)', default: 'macos-15-intel' }

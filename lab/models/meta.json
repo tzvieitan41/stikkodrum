@@ -1,0 +1,31 @@
+{
+ "model": "htdemucs",
+ "sources": [
+  "drums",
+  "bass",
+  "other",
+  "vocals"
+ ],
+ "samplerate": 44100,
+ "L": 343980,
+ "T": 336,
+ "F": 2048,
+ "nfft": 4096,
+ "hop": 1024,
+ "params_m": 42.0,
+ "external_tensors": 347,
+ "data_bytes_f32": 167880704,
+ "graph_bytes": 17452406,
+ "f16_bytes": 83940352,
+ "pytorch_seconds": 8.59,
+ "check_fp32": {
+  "seconds": 2.99,
+  "max_diff": 8.940696716308594e-05,
+  "drums_snr_db": 89.3
+ },
+ "check_fp16": {
+  "seconds": 2.88,
+  "max_diff": 0.00012126564979553223,
+  "drums_snr_db": 79.1
+ }
+}
