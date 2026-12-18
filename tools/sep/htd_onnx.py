@@ -20,6 +20,17 @@ L = int(m.segment * m.samplerate); T = -(-L // m.hop_length); F = m.nfft // 2
 print('segment', float(m.segment), 'samples', L, 'frames', T, 'sources', m.sources, 'nfft', m.nfft, 'hop', m.hop_length, 'cac', m.cac, flush=True)
 assert m.cac and m.audio_channels == 2
 
+torch_std = torch.Tensor.std
+def safe_std(self, dim=None, keepdim=False, unbiased=True, correction=None):
+    # the same standard deviation, from means instead of a sum and a count: torch's own export divides a sum by the
+    # number of values (2,752,512 for the spectrogram), which a 16-bit graph cannot hold (65504 at most)
+    dims = tuple(range(self.dim())) if dim is None else tuple(dim) if isinstance(dim, (tuple, list)) else (dim,)
+    n = 1
+    for d in dims: n *= self.shape[d]
+    c = (1 if unbiased else 0) if correction is None else correction
+    m = self.mean(dim=dims, keepdim=True)
+    return torch.sqrt(((self - m) * (self - m)).mean(dim=dims, keepdim=keepdim) * (n / max(n - c, 1)))
+
 class Wrap(torch.nn.Module):
     """HTDemucs.forward with _spec/_magnitude fed from the input and _mask/_ispec returning the raw frequency branch."""
     def __init__(self, net): super().__init__(); self.net = net
@@ -29,9 +40,11 @@ class Wrap(torch.nn.Module):
             box['z'] = z
             return torch.zeros(z.shape[0], z.shape[1], mix.shape[1], length, dtype=mix.dtype)
         net._spec = lambda x: None; net._magnitude = lambda z: mag; net._mask = lambda z, x: x; net._ispec = ispec
+        torch.Tensor.std = safe_std
         try:
             y = net(mix)
         finally:
+            torch.Tensor.std = torch_std
             for k in ('_spec', '_magnitude', '_mask', '_ispec'): net.__dict__.pop(k, None)
         return y, box['z']
 
