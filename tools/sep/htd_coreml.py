@@ -74,9 +74,14 @@ with torch.no_grad():
     torch.backends.mha.set_fastpath_enabled(False)   # plain attention ops (Core ML has no _native_multi_head_attention)
     traced = torch.jit.trace(w, (mix, mag), check_trace=False)
     torch.Tensor.std = torch_std
+# all in 16 bits gives wrong numbers (checked on a Mac: the 32-bit model matches PyTorch, the 16-bit one does not);
+# sums, means, norms and roots stay 32-bit, everything else 16-bit
+KEEP32 = {'reduce_mean', 'reduce_sum', 'reduce_sum_square', 'reduce_l2_norm', 'sqrt', 'rsqrt', 'pow', 'real_div', 'inverse',
+          'layer_norm', 'instance_norm', 'batch_norm', 'l2_norm', 'softmax'}
 mlm = ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
                  outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
-                 compute_precision=ct.precision.FLOAT16, minimum_deployment_target=ct.target.iOS17)
+                 compute_precision=ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type not in KEEP32),
+                 minimum_deployment_target=ct.target.iOS17)
 mlm.short_description = 'HTDemucs (Meta, MIT), STFT outside; for StikkoDrum'
 mlm.save(os.path.join(out, 'htd.mlpackage'))
 if os.environ.get('FP32'):   # for checking on a Mac only: the same network in 32-bit numbers
