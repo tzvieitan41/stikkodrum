@@ -141,14 +141,20 @@ async function session(ep, half) {   // half: 16-bit weights and math on the GPU
   ext = null;
   return s;
 }
+function pack(w, p) {   // the weights of one part, one after another
+  if (p.w_ranges.length === 1) return w.subarray(p.w_ranges[0][0], p.w_ranges[0][0] + p.w_ranges[0][1]);
+  const b = new Uint8Array(p.w_bytes); let o = 0;
+  for (const [a, n] of p.w_ranges) { b.set(w.subarray(a, a + n), o); o += n; }
+  return b;
+}
 async function partSessions(ep) {   // the model in parts: the GPU holds one part's numbers at a time
   step('download16'); let w = await fetchKnown(base + 'htd.f16', meta.f16_bytes, 'מוריד את המודל');
   const S = [];
   for (let i = 0; i < meta.parts.length; i++) {
     step('create part ' + (i + 1)); say(`מכין את כרטיס המסך: חלק ${i + 1} מתוך ${meta.parts.length}…`);
     S.push(await ort.InferenceSession.create(base + meta.parts[i].file, { executionProviders: [epOpt(ep, 'lazyRelease')], enableCpuMemArena: false,
-      ...(q.get('gpuio') && i < meta.parts.length - 1 ? { preferredOutputLocation: 'gpu-buffer' } : {}),   // ?gpuio=1: numbers between parts stay on the GPU
-      enableMemPattern: false, externalData: [{ path: 'htd.f16', data: w.subarray(meta.parts[i].w_lo, meta.parts[i].w_hi) }] }));
+      ...(q.get('cpuio') ? {} : { preferredOutputLocation: 'gpu-buffer' }),   // the numbers between parts stay on the GPU (6GB of copies a chunk otherwise)
+      enableMemPattern: false, externalData: [{ path: 'htd.f16', data: pack(w, meta.parts[i]) }] }));
   }
   w = null;
   return { parts: S, async run(feeds, tag) {
@@ -159,7 +165,8 @@ async function partSessions(ep) {   // the model in parts: the GPU holds one par
       Object.assign(env, await S[i].run(f));
       for (const n of p.drop) { if (env[n] && env[n].dispose && !(n in feeds)) env[n].dispose(); delete env[n]; }
     }
-    return { time: env.time, freq: env.freq };
+    const cpu = async t => t.location === 'gpu-buffer' ? new ort.Tensor(t.type, await t.getData(true), t.dims) : t;
+    return { time: await cpu(env.time), freq: await cpu(env.freq) };
   }, async release() { for (const s of S) await s.release(); } };
 }
 function accuracy(o) {   // compare with the same chunk separated on a server (PyTorch's model, 32-bit)
