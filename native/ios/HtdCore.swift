@@ -1,5 +1,5 @@
 // HtdCore: the drum track of a whole song with HTDemucs (Meta, MIT) on Core ML. No Capacitor here, so the same
-// file also builds into a Mac command-line check (tools/sep/htd_cli.swift, .github/workflows/htd-swift.yml) that
+// file also builds into a Mac command-line check (tools/sep/htd_cli/main.swift, .github/workflows/htd-swift.yml) that
 // compares it with demucs' own apply_model.
 // What demucs does, copied: the song is normalized by the mean and standard deviation of its mono mix, cut in
 // 7.8 s pieces 25% overlapping (the last one padded from the audio before it), each piece's drums are weighted by a
@@ -105,8 +105,15 @@ final class HtdSeparator {
     private func reader(_ a: MLMultiArray) -> (Int) -> Float {
         switch a.dataType {
         case .float16:
+            #if arch(arm64)
             let p = a.dataPointer.bindMemory(to: Float16.self, capacity: 1)
             return { Float(p[$0]) }
+            #else
+            let p = a.dataPointer.bindMemory(to: UInt16.self, capacity: 1)   // Intel Macs (the simulator): no Float16
+            return { v in var f: Float = 0, h = p[v]
+                var src = vImage_Buffer(data: &h, height: 1, width: 1, rowBytes: 2), dst = vImage_Buffer(data: &f, height: 1, width: 1, rowBytes: 4)
+                vImageConvert_Planar16FtoPlanarF(&src, &dst, 0); return f }
+            #endif
         case .double:
             let p = a.dataPointer.bindMemory(to: Double.self, capacity: 1)
             return { Float(p[$0]) }

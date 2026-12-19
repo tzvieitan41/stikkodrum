@@ -12,6 +12,12 @@ cd "$(dirname "$0")/.."
 BUILD="${BUILD_NUMBER:-1}"
 VERSION="$(node -p "require('./package.json').version")"
 bash scripts/build-www.sh
+# the bigger drum separation, iPhone only (models/htd/README.md): its weights joined (they are kept in two halves) and
+# the model compiled for Core ML here, so the app loads it at once; and its hit model
+H=www/models/htd; mkdir -p $H/pkg && cp -r models/htd/htd.mlpackage $H/pkg/ && cp models/htd/hits.json $H/
+W=$H/pkg/htd.mlpackage/Data/com.apple.CoreML/weights
+cat $W/weight.bin.0 $W/weight.bin.1 > $W/weight.bin && rm $W/weight.bin.0 $W/weight.bin.1
+xcrun coremlcompiler compile $H/pkg/htd.mlpackage $H/ && rm -rf $H/pkg && du -sh $H
 if [ "${AUTOTEST:-}" = "1" ]; then
   cp scripts/ios-autotest.js www/autotest.js
   perl -0pi -e 's#</body>#<script src="autotest.js"></script>\n</body>#' www/index.html
@@ -52,15 +58,16 @@ grep -E "MARKETING_VERSION|CURRENT_PROJECT_VERSION|TARGETED_DEVICE_FAMILY|IPHONE
 for f in $A/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/ios/AppIcon-1024.png "$f"; done
 for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.png "$f"; done
 # sound plays with the silent switch on (it is a music app), and the screen stays on while the app is open
-perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport CoreML\n/' $A/AppDelegate.swift
+perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport CoreML\nimport Accelerate\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
-# our own native code (the Music library picker)
+# our own native code (the Music library picker, the HTDemucs separation)
+printf '\n' >> $A/AppDelegate.swift; grep -v '^import ' native/ios/HtdCore.swift >> $A/AppDelegate.swift
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
 npx cap sync ios
 # Capacitor starts the plugins listed here (by class name) when the app opens: add ours, after the sync wrote it
 node -e "
 const f='$A/capacitor.config.json', c=JSON.parse(require('fs').readFileSync(f,'utf8'));
-c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin', 'HtdTestPlugin'])];
+c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin', 'HtdSepPlugin'])];
 require('fs').writeFileSync(f, JSON.stringify(c, null, 2)); console.log('plugins:', c.packageClassList.join(', '));"
 echo "ios/: $(du -sh ios | cut -f1)"

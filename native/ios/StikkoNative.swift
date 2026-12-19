@@ -89,115 +89,98 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
     }
 }
 
-// HtdTest (temporary, December 2026): speed and accuracy of the bigger drum separation (HTDemucs, Meta, MIT) on
-// Apple's Core ML. Downloads the model's three files once from the site (lab/models/coreml/), compiles it, runs it
-// on a made-up 7.8 s chunk (the same numbers as lab/htd-speed.html, made here) and compares with the server's
-// numbers. The song's STFT is not part of it (the network's inputs are the waveform and its spectrogram).
-//   run({base, units: all|gpu|ane|cpu}) -> {results: [{units, load_s, first_s, runs_s, song4min_s, snr_db} | {units, error}], ...}
-//   (one kind of chip a call: the page keeps each result, so a crash in one does not lose the others)
-//   event "progress" {text}
-@objc(HtdTestPlugin)
-public class HtdTestPlugin: CAPPlugin, CAPBridgedPlugin {
-    public let identifier = "HtdTestPlugin"
-    public let jsName = "HtdTest"
-    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "run", returnType: CAPPluginReturnPromise)]
-    private let files = ["Manifest.json", "Data/com.apple.CoreML/model.mlmodel", "Data/com.apple.CoreML/weights/weight.bin.0",
-                         "Data/com.apple.CoreML/weights/weight.bin.1"]   // weight.bin in two halves (GitHub's 100MB a file)
+// HtdSep: the drum track by HTDemucs (Meta, MIT) on Core ML (native/ios/HtdCore.swift), the bigger separation that
+// only the iPhone app has. The model is compiled into the app (public/models/htd/htd.mlmodelc, scripts/build-ios.sh).
+// The song goes over in 16-bit pieces as base64, and the drums come back the same way while the rest is still
+// being separated (event "ready" {n}: samples 0..<n are final).
+//   available()           -> {ok, why}   (iOS 17, the model in the app, 6 GB of memory or more)
+//   begin({n})             a song of n samples at 44.1 kHz (stereo)
+//   put({at, l, r})        samples from at, each channel base64 of 16-bit little-endian
+//   run()                 -> {secs} when the whole song is done; events "ready" {n}
+//   get({at, k})          -> {l, r} of k samples from at (only below the last "ready")
+//   end()                  stops and frees the song (the model stays loaded)
+@objc(HtdSepPlugin)
+public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "HtdSepPlugin"
+    public let jsName = "HtdSep"
+    public let pluginMethods: [CAPPluginMethod] = ["available", "begin", "put", "run", "get", "end"].map {
+        CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
+    }
+    private var sep: HtdSeparator?
+    private var inL: UnsafeMutablePointer<Int16>?, inR: UnsafeMutablePointer<Int16>?
+    private var outL: UnsafeMutablePointer<Int16>?, outR: UnsafeMutablePointer<Int16>?
+    private var n = 0, ready = 0, gen = 0
+    private let lock = NSLock(), work = DispatchQueue(label: "htd", qos: .userInitiated)
+    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/htd/htd.mlmodelc") }
 
-    @objc func run(_ call: CAPPluginCall) {
-        let base = call.getString("base") ?? "https://tzvieitan41.github.io/stikkodrum/lab/models/coreml/"
-        let units = call.getString("units") ?? "all"
-        guard #available(iOS 17.0, *) else { call.reject("Needs iOS 17", "OLD_IOS"); return }
-        Task.detached(priority: .userInitiated) {
-            do { call.resolve(try await self.test(base: base, only: units)) }
-            catch { call.reject(String(describing: error), "FAILED") }
-        }
+    @objc func available(_ call: CAPPluginCall) {
+        var why = ""
+        if #unavailable(iOS 17.0) { why = "iOS" }
+        else if url == nil || !FileManager.default.fileExists(atPath: url!.path) { why = "no model" }
+        else if ProcessInfo.processInfo.physicalMemory < 5_500_000_000 { why = "memory" }
+        call.resolve(["ok": why.isEmpty, "why": why])
     }
-    private func say(_ s: String) { notifyListeners("progress", data: ["text": s]) }
-    private func fetch(_ url: URL, to: URL) async throws {
-        let (tmp, resp) = try await URLSession.shared.download(from: url)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            throw NSError(domain: "HtdTest", code: 1, userInfo: [NSLocalizedDescriptionKey: "download failed: \(url.lastPathComponent)"])
-        }
-        let fm = FileManager.default
-        try? fm.removeItem(at: to)
-        try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fm.moveItem(at: tmp, to: to)
+    private func free() {
+        for p in [inL, inR, outL, outR] { p?.deallocate() }
+        inL = nil; inR = nil; outL = nil; outR = nil; n = 0; ready = 0
     }
-    @available(iOS 17.0, *)
-    private func test(base: String, only: String) async throws -> [String: Any] {
-        let fm = FileManager.default, b = URL(string: base)!
-        let dir = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("htd")
-        let pkg = dir.appendingPathComponent("htd.mlpackage"), compiled = dir.appendingPathComponent("htd.mlmodelc")
-        var R: [String: Any] = ["os": UIDevice.current.systemVersion]
-        var sys = utsname(); uname(&sys)
-        R["device"] = withUnsafePointer(to: &sys.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
-        say("downloading")
-        let (md, _) = try await URLSession.shared.data(from: b.appendingPathComponent("coreml-meta.json"))
-        guard let meta = try JSONSerialization.jsonObject(with: md) as? [String: Any],
-              let L = meta["L"] as? Int, let F = meta["F"] as? Int, let T = meta["T"] as? Int,
-              let rt = meta["ref_time"] as? [Double], let rf = meta["ref_freq"] as? [Double],
-              let ts = meta["time_stride"] as? Int, let fs = meta["freq_stride"] as? Int else {
-            throw NSError(domain: "HtdTest", code: 2, userInfo: [NSLocalizedDescriptionKey: "bad coreml-meta.json"])
-        }
-        let stamp = dir.appendingPathComponent("stamp"), want = String(md.count)
-        if !fm.fileExists(atPath: compiled.path) || (try? String(contentsOf: stamp, encoding: .utf8)) != want {
-            var t = Date()
-            for (i, f) in files.enumerated() {
-                say("downloading \(i + 1)/\(files.count)")
-                try await fetch(b.appendingPathComponent("htd.mlpackage/" + f), to: pkg.appendingPathComponent(f))
+    @objc func begin(_ call: CAPPluginCall) {
+        let k = call.getInt("n") ?? 0
+        lock.lock(); gen += 1; lock.unlock()   // a song still separating stops after its piece; then its memory goes
+        work.async {
+            self.lock.lock(); self.free()
+            if k > 0 {
+                self.n = k
+                self.inL = .allocate(capacity: k); self.inR = .allocate(capacity: k); self.outL = .allocate(capacity: k); self.outR = .allocate(capacity: k)
+                for p in [self.inL!, self.inR!, self.outL!, self.outR!] { p.initialize(repeating: 0, count: k) }
             }
-            let wdir = pkg.appendingPathComponent("Data/com.apple.CoreML/weights"), whole = wdir.appendingPathComponent("weight.bin")
-            var data = try Data(contentsOf: wdir.appendingPathComponent("weight.bin.0"))
-            data.append(try Data(contentsOf: wdir.appendingPathComponent("weight.bin.1")))
-            try data.write(to: whole); data = Data()
-            try? fm.removeItem(at: wdir.appendingPathComponent("weight.bin.0")); try? fm.removeItem(at: wdir.appendingPathComponent("weight.bin.1"))
-            R["download_s"] = -t.timeIntervalSinceNow
-            say("compiling"); t = Date()
-            let c = try await MLModel.compileModel(at: pkg)
-            try? fm.removeItem(at: compiled); try fm.moveItem(at: c, to: compiled); try? fm.removeItem(at: pkg)
-            try want.write(to: stamp, atomically: true, encoding: .utf8)
-            R["compile_s"] = -t.timeIntervalSinceNow
+            self.lock.unlock(); call.resolve()
         }
-        // the made-up chunk (Math.imul LCG of the lab page)
-        let mix = try MLMultiArray(shape: [1, 2, NSNumber(value: L)], dataType: .float32)
-        let mag = try MLMultiArray(shape: [1, 4, NSNumber(value: F), NSNumber(value: T)], dataType: .float32)
-        var x: UInt32 = 12345
-        func rnd() -> Double { x = x &* 1103515245 &+ 12345; return Double(x) / 4294967296 - 0.5 }
-        let pm = mix.dataPointer.bindMemory(to: Float.self, capacity: 2 * L)
-        for i in 0..<(2 * L) { pm[i] = Float(0.2 * rnd()) }
-        let pg = mag.dataPointer.bindMemory(to: Float.self, capacity: 4 * F * T)
-        for i in 0..<(4 * F * T) { pg[i] = Float(rnd()) }
-        let input = try MLDictionaryFeatureProvider(dictionary: ["mix": mix, "mag": mag])
-        func value(_ a: MLMultiArray, _ flat: Int) -> Double {   // by position in a packed array of the same shape
-            var rest = flat, idx = [NSNumber](repeating: 0, count: a.shape.count)
-            for d in stride(from: a.shape.count - 1, through: 0, by: -1) { let n = a.shape[d].intValue; idx[d] = NSNumber(value: rest % n); rest /= n }
-            return a[idx].doubleValue
+    }
+    private func unpack(_ b64: String?, _ to: UnsafeMutablePointer<Int16>?, _ at: Int) -> Bool {
+        guard let b = b64, let d = Data(base64Encoded: b), let to = to else { return false }
+        let k = min(d.count / 2, n - at); if k <= 0 { return k == 0 }
+        d.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
+            let s = p.bindMemory(to: Int16.self); for i in 0..<k { to[at + i] = Int16(littleEndian: s[i]) }
         }
-        var results: [[String: Any]] = []
-        for (name, cu) in [("all", MLComputeUnits.all), ("gpu", .cpuAndGPU), ("ane", .cpuAndNeuralEngine), ("cpu", .cpuOnly)] where name == only {
-            var r: [String: Any] = ["units": name]
+        return true
+    }
+    @objc func put(_ call: CAPPluginCall) {
+        let at = call.getInt("at") ?? 0
+        lock.lock(); let ok = at >= 0 && unpack(call.getString("l"), inL, at) && unpack(call.getString("r"), inR, at); lock.unlock()
+        ok ? call.resolve() : call.reject("bad piece", "BAD")
+    }
+    @objc func run(_ call: CAPPluginCall) {
+        lock.lock(); let my = gen, k = n, a = inL, b = inR, c = outL, d = outR; lock.unlock()
+        guard k > 0, let a = a, let b = b, let c = c, let d = d else { call.reject("no song", "NO_SONG"); return }
+        work.async {
             do {
-                say("loading (\(name))")
-                let cfg = MLModelConfiguration(); cfg.computeUnits = cu
-                var t = Date(); let model = try await MLModel.load(contentsOf: compiled, configuration: cfg); r["load_s"] = -t.timeIntervalSinceNow
-                say("separating (\(name))")
-                t = Date(); var out = try await model.prediction(from: input); r["first_s"] = -t.timeIntervalSinceNow
-                var runs: [Double] = []
-                for _ in 0..<3 { t = Date(); out = try await model.prediction(from: input); runs.append(-t.timeIntervalSinceNow) }
-                r["runs_s"] = runs
-                let med = runs.sorted()[1]; r["song4min_s"] = med * 41
-                guard let ot = out.featureValue(for: "time")?.multiArrayValue, let of = out.featureValue(for: "freq")?.multiArrayValue else {
-                    throw NSError(domain: "HtdTest", code: 3, userInfo: [NSLocalizedDescriptionKey: "no outputs"])
+                let t0 = Date()
+                if self.sep == nil, let u = self.url { self.sep = try HtdSeparator(compiled: u, units: .cpuAndGPU) }
+                guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
+                let load = -t0.timeIntervalSinceNow
+                try sep.song(a, b, k, c, d) { r in
+                    self.lock.lock(); let live = self.gen == my; if live { self.ready = r }; self.lock.unlock()
+                    if live { self.notifyListeners("ready", data: ["n": r]) }
+                    return live
                 }
-                var se = 0.0, sr = 0.0
-                for (i, v) in rt.enumerated() { let e = value(ot, i * ts) - v; se += e * e; sr += v * v }
-                for (i, v) in rf.enumerated() { let e = value(of, i * fs) - v; se += e * e; sr += v * v }
-                r["snr_db"] = se.isFinite ? 10 * log10(sr / (se + 1e-20)) : -1
-            } catch { r["error"] = String(describing: error) }
-            results.append(r)
+                self.lock.lock(); let live = self.gen == my; self.lock.unlock()
+                live ? call.resolve(["secs": -t0.timeIntervalSinceNow, "load": load]) : call.reject("stopped", "STOPPED")
+            } catch { call.reject(String(describing: error), "FAILED") }
         }
-        R["results"] = results
-        return R
+    }
+    @objc func get(_ call: CAPPluginCall) {
+        let at = call.getInt("at") ?? 0
+        lock.lock()
+        let k = min(call.getInt("k") ?? 0, ready - at)
+        guard at >= 0, k > 0, let l = outL, let r = outR else { lock.unlock(); call.reject("not ready", "NOT_READY"); return }
+        let dl = Data(bytes: l + at, count: 2 * k), dr = Data(bytes: r + at, count: 2 * k)
+        lock.unlock()
+        call.resolve(["l": dl.base64EncodedString(), "r": dr.base64EncodedString(), "k": k])
+    }
+    @objc func end(_ call: CAPPluginCall) {
+        lock.lock(); gen += 1; let g = gen; lock.unlock()
+        work.async { self.lock.lock(); if self.gen == g { self.free() }; self.lock.unlock() }   // after a running song stops
+        call.resolve()
     }
 }

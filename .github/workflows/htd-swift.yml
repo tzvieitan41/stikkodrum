@@ -4,7 +4,7 @@ name: HTDemucs Swift check
 on:
   push:
     branches: [main]
-    paths: ['native/ios/HtdCore.swift', 'tools/sep/htd_cli.swift', 'tools/sep/htd_ref.py', '.github/workflows/htd-swift.yml']
+    paths: ['native/ios/HtdCore.swift', 'tools/sep/htd_cli/**', 'tools/sep/htd_ref.py', '.github/workflows/htd-swift.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,5 +27,5 @@ jobs:
           W=models/htd/htd.mlpackage/Data/com.apple.CoreML/weights
           cat $W/weight.bin.0 $W/weight.bin.1 > $W/weight.bin && rm $W/weight.bin.0 $W/weight.bin.1
           xcrun coremlcompiler compile models/htd/htd.mlpackage out/
-          swiftc -O -o htd_cli native/ios/HtdCore.swift tools/sep/htd_cli.swift
+          swiftc -O -o htd_cli native/ios/HtdCore.swift tools/sep/htd_cli/main.swift
           for u in gpu cpu; do ./htd_cli out/htd.mlmodelc in.f32 out-$u.f32 $u && python3 tools/sep/htd_ref.py compare ref.f32 out-$u.f32; done
