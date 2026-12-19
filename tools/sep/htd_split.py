@@ -14,15 +14,31 @@ inf = onnx.shape_inference.infer_shapes(m)
 vi = {v.name: v for v in list(inf.graph.value_info) + list(inf.graph.input) + list(inf.graph.output)}
 ES = {TensorProto.FLOAT: 4, TensorProto.FLOAT16: 2, TensorProto.INT64: 8, TensorProto.INT32: 4, TensorProto.BOOL: 1, TensorProto.DOUBLE: 8,
       TensorProto.INT8: 1, TensorProto.UINT8: 1}
+meta = json.load(open(os.path.join(out, 'meta.json')))
+x = 12345; arr = np.empty(2 * meta['L'] + 4 * meta['F'] * meta['T'], np.float64)
+for i in range(len(arr)):
+    x = (x * 1103515245 + 12345) & 0xFFFFFFFF; arr[i] = x / 4294967296 - 0.5
+feeds = {'mix': (0.2 * arr[:2 * meta['L']]).astype(np.float32).reshape(1, 2, meta['L']),
+         'mag': arr[2 * meta['L']:].astype(np.float32).reshape(1, 4, meta['F'], meta['T'])}
+# real size and type of every tensor: run the whole graph once with all of them exposed, a few hundred at a time
+NP2ONNX = {np.dtype('float32'): TensorProto.FLOAT, np.dtype('float16'): TensorProto.FLOAT16, np.dtype('int64'): TensorProto.INT64,
+           np.dtype('int32'): TensorProto.INT32, np.dtype('bool'): TensorProto.BOOL, np.dtype('float64'): TensorProto.DOUBLE,
+           np.dtype('int8'): TensorProto.INT8, np.dtype('uint8'): TensorProto.UINT8}
+names = [o for n in m.graph.node for o in n.output if o]
+real = {}
+for i in range(0, len(names), 300):
+    mm = onnx.ModelProto(); mm.CopyFrom(m); del mm.graph.output[:]
+    mm.graph.output.extend([helper.make_tensor_value_info(o, vi[o].type.tensor_type.elem_type, None) if o in vi and vi[o].type.tensor_type.elem_type
+                            else helper.make_empty_tensor_value_info(o) for o in names[i:i + 300]])
+    mm_path = os.path.join(out, '_probe.onnx'); onnx.save(mm, mm_path)
+    r = ort.InferenceSession(mm_path, providers=['CPUExecutionProvider']).run(None, feeds)
+    for o, v in zip(names[i:i + 300], r): real[o] = (v.dtype, v.shape)
+os.remove(os.path.join(out, '_probe.onnx'))
+for o, (dt, sh) in real.items(): vi[o] = helper.make_tensor_value_info(o, NP2ONNX[np.dtype(dt)], list(sh))
 unknown = set()
 def nbytes(x):
-    v = vi.get(x)
-    if v is None: unknown.add(x); return 0
-    n = 1
-    for d in v.type.tensor_type.shape.dim:
-        if d.dim_value <= 0: unknown.add(x); return 0
-        n *= d.dim_value
-    return n * ES.get(v.type.tensor_type.elem_type, 4)
+    if x in real: dt, sh = real[x]; return int(np.prod(sh, dtype=np.int64)) * np.dtype(dt).itemsize
+    unknown.add(x); return 0
 
 inits = {t.name: t for t in m.graph.initializer}
 gin = [i.name for i in m.graph.input]; gout = [o.name for o in m.graph.output]
@@ -88,12 +104,6 @@ for p, part in enumerate(parts):
     part['drop'] = [x for x in part['inputs'] if all(x not in q['inputs'] for q in parts[p + 1:]) and x not in gout]
 
 # check: the parts one after another give what the whole graph gives (on this CPU)
-meta = json.load(open(os.path.join(out, 'meta.json')))
-x = 12345; arr = np.empty(2 * meta['L'] + 4 * meta['F'] * meta['T'], np.float64)
-for i in range(len(arr)):
-    x = (x * 1103515245 + 12345) & 0xFFFFFFFF; arr[i] = x / 4294967296 - 0.5
-feeds = {'mix': (0.2 * arr[:2 * meta['L']]).astype(np.float32).reshape(1, 2, meta['L']),
-         'mag': arr[2 * meta['L']:].astype(np.float32).reshape(1, 4, meta['F'], meta['T'])}
 whole = ort.InferenceSession(os.path.join(out, 'htd16.onnx'), providers=['CPUExecutionProvider']).run(None, feeds)
 env = dict(feeds); t0 = time.time()
 for part in parts:
