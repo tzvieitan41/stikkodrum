@@ -1856,7 +1856,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.23.2';
+var APP_VERSION = '0.23.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1871,19 +1871,31 @@ $('setAbout').addEventListener('click', function(){ closeSettings(); openAbout()
 (function(){
   // (NATIVE is set further down the file, so ask Capacitor here)
   if(!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('HtdTest'))) return;
-  var HT=Capacitor.Plugins.HtdTest||Capacitor.registerPlugin('HtdTest'), btn=$('setHtd'), out=$('htdOut'), result=null, busy=false;
+  var HT=Capacitor.Plugins.HtdTest||Capacitor.registerPlugin('HtdTest'), btn=$('setHtd'), out=$('htdOut'), busy=false;
+  var KINDS=['all','gpu','ane'], saved=function(){ try{ return JSON.parse(localStorage.getItem('htdRes')||'null'); }catch(e){ return null; } };
+  function show(){ var S=saved(); if(!S) return;
+    out.hidden=false; out.textContent=S.results.map(function(x){ return x.units+': '+(x.error?t('htdFail'):x.crashed?'✕':(Math.round(x.song4min_s)+'s / '+Math.round(x.snr_db)+'dB')); }).join(' · ');
+    btn.textContent=S.results.length>=KINDS.length?t('htdCopy'):t('htdTest'); }
   btn.hidden=false;
+  // the app was closed in the middle of one kind (out of memory): that one counts as crashed, the next tap goes on
+  (function(){ var S=saved(), now=localStorage.getItem('htdNow'); if(S && now){ S.results.push({units:now, crashed:true}); localStorage.setItem('htdRes', JSON.stringify(S)); localStorage.removeItem('htdNow'); } })();
+  show();
   btn.addEventListener('click', function(){
-    if(result){ var txt='StikkoDrum Core ML test '+result;
-      (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){ btn.textContent=t('htdCopied'); })
+    var S=saved()||{results:[]};
+    if(S.results.length>=KINDS.length){ var txt='StikkoDrum Core ML test '+JSON.stringify(S);
+      (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){ btn.textContent=t('htdCopied'); localStorage.removeItem('htdRes'); })
         .catch(function(){ out.textContent=txt; out.hidden=false; });
       return; }
-    if(busy) return; busy=true; btn.textContent=t('htdRun'); out.hidden=false; out.textContent='';
+    if(busy) return; busy=true; btn.textContent=t('htdRun'); out.hidden=false;
     var h=HT.addListener && HT.addListener('progress', function(e){ out.textContent=e && e.text || ''; });
-    HT.run({}).then(function(r){ result=JSON.stringify(r); }, function(e){ result=JSON.stringify({error:String(e&&(e.message||e))}); })
-      .then(function(){ busy=false; if(h&&h.then) h.then(function(x){ x.remove(); }); else if(h&&h.remove) h.remove();
-        var rs=(JSON.parse(result).results||[]).map(function(x){ return x.units+': '+(x.error?t('htdFail'):(Math.round(x.song4min_s)+'s / '+Math.round(x.snr_db)+'dB')); });
-        out.textContent=rs.join(' · ')||t('htdFail'); btn.textContent=t('htdCopy'); });
+    (function next(){
+      var S=saved()||{results:[]}, done=S.results.map(function(x){ return x.units; }), u=KINDS.filter(function(k){ return done.indexOf(k)<0; })[0];
+      if(!u){ busy=false; if(h&&h.then) h.then(function(x){ x.remove(); }); show(); return; }
+      localStorage.setItem('htdNow', u); localStorage.setItem('htdRes', JSON.stringify(S));
+      HT.run({units:u}).then(function(r){ var x=(r.results||[])[0]||{units:u,error:'none'}; S.os=r.os; S.device=r.device; S.download_s=S.download_s||r.download_s; S.compile_s=S.compile_s||r.compile_s; S.results.push(x); },
+        function(e){ S.results.push({units:u, error:String(e&&(e.message||e))}); })
+        .then(function(){ localStorage.removeItem('htdNow'); localStorage.setItem('htdRes', JSON.stringify(S)); show(); next(); });
+    })();
   });
 })();
 // feedback by e-mail, with what helps us reproduce a problem (version, device, screen); nothing else is sent

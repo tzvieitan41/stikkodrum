@@ -93,7 +93,8 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
 // Apple's Core ML. Downloads the model's three files once from the site (lab/models/coreml/), compiles it, runs it
 // on a made-up 7.8 s chunk (the same numbers as lab/htd-speed.html, made here) and compares with the server's
 // numbers. The song's STFT is not part of it (the network's inputs are the waveform and its spectrogram).
-//   run({base}) -> {results: [{units, load_s, first_s, runs_s, song4min_s, snr_db} | {units, error}], ...}
+//   run({base, units: all|gpu|ane|cpu}) -> {results: [{units, load_s, first_s, runs_s, song4min_s, snr_db} | {units, error}], ...}
+//   (one kind of chip a call: the page keeps each result, so a crash in one does not lose the others)
 //   event "progress" {text}
 @objc(HtdTestPlugin)
 public class HtdTestPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -105,9 +106,10 @@ public class HtdTestPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func run(_ call: CAPPluginCall) {
         let base = call.getString("base") ?? "https://tzvieitan41.github.io/stikkodrum/lab/models/coreml/"
+        let units = call.getString("units") ?? "all"
         guard #available(iOS 17.0, *) else { call.reject("Needs iOS 17", "OLD_IOS"); return }
         Task.detached(priority: .userInitiated) {
-            do { call.resolve(try await self.test(base: base)) }
+            do { call.resolve(try await self.test(base: base, only: units)) }
             catch { call.reject(String(describing: error), "FAILED") }
         }
     }
@@ -123,7 +125,7 @@ public class HtdTestPlugin: CAPPlugin, CAPBridgedPlugin {
         try fm.moveItem(at: tmp, to: to)
     }
     @available(iOS 17.0, *)
-    private func test(base: String) async throws -> [String: Any] {
+    private func test(base: String, only: String) async throws -> [String: Any] {
         let fm = FileManager.default, b = URL(string: base)!
         let dir = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("htd")
         let pkg = dir.appendingPathComponent("htd.mlpackage"), compiled = dir.appendingPathComponent("htd.mlmodelc")
@@ -173,7 +175,7 @@ public class HtdTestPlugin: CAPPlugin, CAPBridgedPlugin {
             return a[idx].doubleValue
         }
         var results: [[String: Any]] = []
-        for (name, cu) in [("all", MLComputeUnits.all), ("gpu", .cpuAndGPU), ("ane", .cpuAndNeuralEngine)] {
+        for (name, cu) in [("all", MLComputeUnits.all), ("gpu", .cpuAndGPU), ("ane", .cpuAndNeuralEngine), ("cpu", .cpuOnly)] where name == only {
             var r: [String: Any] = ["units": name]
             do {
                 say("loading (\(name))")
