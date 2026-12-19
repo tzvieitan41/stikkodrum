@@ -20,10 +20,10 @@
     var f=new File([blob], 'autotest.mp3', {type:'audio/mpeg'});   // a plain file: the full pipeline, not the demo's notes
     var t1=Date.now(), maxW=0, iv=setInterval(function(){ var n=(__drum.sepWorkers||[]).length; if(n>maxW) maxW=n; }, 200);
     loadFile(f);
-    var ok=await until(function(){ return !__drum.loading && document.getElementById('overlay').hidden; }, 600000);
+    var ok=await until(function(){ return !__drum.loading && !__drum.htdEarly && document.getElementById('overlay').hidden; }, 600000);   // (with HTDemucs: the whole song done)
     clearInterval(iv);
     log('song', {ok:ok, seconds:(Date.now()-t1)/1000, duration:Math.round(__drum.duration||0), hits:(__drum.hits||[]).length,
-      separation:!!__drum.sepOk, why:__drum.sepWhy||'', copies:maxW, message:document.getElementById('msg').textContent});
+      separation:!!__drum.sepOk, htd:!!__drum.htd, why:__drum.sepWhy||'', copies:maxW, message:document.getElementById('msg').textContent});
     document.getElementById('playBtn').click();
     await wait(4000);
     log('play', {playing:!!__drum.playing, ctx:__drum.ctx && __drum.ctx.state, position:+(heardPos(performance.now())||0).toFixed(2)});

@@ -238,12 +238,16 @@ function loadFile(file, fromList){
     overlay(true,t('decoding'),0.04);
     return decode(ab).then(function(buf){ return buf; }, function(){ return null; });
   }).then(function(buf){
+    // on the iPhone app: is the bigger separation there (HTDemucs)? asked once, at start-up
+    return Promise.resolve(S.htdReady).then(function(){ return buf; }, function(){ return buf; });
+  }).then(function(buf){
     if(token!==S.fileToken) return;
     if(!buf || buf.duration<0.5){ startLive(file); return; }
     // past 10 minutes the drum track and the analysis need more memory than many phones have: keep the first 10
     var trimmed = buf.duration > MAX_SONG_SEC;
     if(trimmed) buf = trimBuffer(buf, MAX_SONG_SEC);
-    S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf); S.songName=file.name;
+    S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false;
+    S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?'htd1-':null); S.songName=file.name;
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
     if(trimmed) setMsg(t('trimmed'));
     // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
@@ -254,34 +258,41 @@ function loadFile(file, fromList){
     var mixP = anaP.then(function(a){ if(a || file.demo || long || lowMem || token!==S.fileToken) return null;
       return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, null); }); });
     mixP.catch(function(){});
-    // 1) separate the drums from the rest of the song (AI model, runs on the phone)
-    return separateDrums(buf, token).then(function(stem){
+    // 1) separate the drums from the rest of the song (AI model, runs on the phone); with HTDemucs the song can be
+    //    played while the rest is separated
+    var early = (S.htd && !file.demo) ? earlyPlay(token, mixP, anaP) : null;
+    var sepP = !S.htd ? separateDrums(buf, token) : separateHtd(buf, token, early && early.part).then(function(stem){
+      if(stem || token!==S.fileToken) return stem;
+      S.htd=false; S.anaNoPut=true; return separateDrums(buf, token);   // Open-Unmix (its hits are not kept under this key)
+    });
+    return sepP.then(function(stem){
       if(token!==S.fileToken) return;
       var src = stem || buf;
       if(stem){ S.stem=stem; S.sepOk=true; $('listen').hidden=false; }
       if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null; return file.demo; }   // the demo song comes with its drummer's own notes
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
-      overlay(true,t('analyzing'),0.05);
+      if(!S.htdEarly) overlay(true,t('analyzing'),0.05);
       if(!stem) return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false); }); })
         .then(function(rm){ if(rm){ S.crowd=rm.crowd||null; rm.hits=crowdGate(rm.hits, rm.crowd); } return rm; });
       // two passes: the drum track (kick, snare, hi-hat stay clean of bass and guitar)
       // and the full song (toms and cymbals, which the separation model partly removes; already under way)
       return anaP.then(function(a){
         if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats}; }
-        return toMono(stem).then(function(m){ return runWorker(m.data, m.sr, token, true, 0, (long||lowMem)?0.5:1); }).then(function(rs){
+        return toMono(stem).then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null); }).then(function(rs){
         if(token!==S.fileToken) return null;
-        return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, (long||lowMem)?0.5:null, 0.5); }); }).then(function(rm){
+        return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, ((long||lowMem)&&!S.htdEarly)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
           if(rm) S.crowd=rm.crowd||null;
           var out = rm && {hits:crowdGate(timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), rm.crowd), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
-          if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
+          if(out && token===S.fileToken && !S.anaNoPut) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
           return out;
         });
       });
       });
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
+      if(S.htdEarly){ S.htdEarly=false; setMsg(''); }
       S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[]; loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
       if(file.rec) setMsg(t('recReady'));
     });
@@ -309,10 +320,10 @@ function to44k(buf, views){
     try{ var p=oac.startRendering(); if(p&&p.then) p.then(done,rej); }catch(e){ rej(e); }
   });
 }
-function songKey(buf){
+function songKey(buf, pfx){   // pfx: which separation the stored drum track and hits come from
   var d=buf.getChannelData(0), h=2166136261, step=Math.max(1,Math.floor(d.length/4096));
   for(var i=0;i<d.length;i+=step){ h^=Math.round(d[i]*32767)&0xffff; h=Math.imul(h,16777619); }
-  return 'umxhq-v1-'+buf.sampleRate+'-'+buf.length+'-'+(h>>>0);
+  return (pfx||'umxhq-v1-')+buf.sampleRate+'-'+buf.length+'-'+(h>>>0);
 }
 function stemDB(){
   return new Promise(function(res){
@@ -415,6 +426,115 @@ function separateDrums(buf, token){
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
 }
+// ---------------- the bigger drum separation: HTDemucs (Meta, MIT) on Core ML, iPhone app only ----------------
+// HtdSep in native/ios (HtdCore.swift does what demucs does). It separates better than Open-Unmix (hit F1 74->84 on
+// the song tests, with the hit model trained on its drum tracks, models/htd/hits.json) but takes about 9 s of
+// phone time per minute of song, so the song can be played once its start is done (earlyPlay below).
+// Elsewhere, or if it fails, Open-Unmix as before.
+var HTD=null;
+(function(){
+  var C=window.Capacitor;
+  if(!(C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform()==='ios' && C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return;
+  HTD=C.Plugins.HtdSep||C.registerPlugin('HtdSep');
+  S.htdReady=HTD.available().then(function(r){
+    if(!r || !r.ok){ console.warn('HTDemucs not used:', r && r.why); return false; }
+    return fetch('models/htd/hits.json').then(function(x){ if(!localOk(x)) throw new Error('hits.json '+x.status); return x.json(); })
+      .then(function(m){ S.htdModel=m; S.htdOk=true; return true; });
+  }).catch(function(e){ console.warn('HTDemucs not used:', e); return false; });
+})();
+function htdStop(){
+  if(S.htdRun){ S.htdRun=false; try{ HTD.end(); }catch(e){} }
+  if(S.htdH){ try{ S.htdH.remove(); }catch(e){} S.htdH=null; }
+}
+// the bridge carries text: 16-bit samples as base64 (little-endian, as the phone)
+function b64i16(f, at, k){
+  var a=new Int16Array(k), i, v;
+  for(i=0;i<k;i++){ v=Math.round(f[at+i]*32768); a[i]=v>32767?32767:(v<-32768?-32768:v); }
+  var u=new Uint8Array(a.buffer), s='', C=0x8000;
+  for(i=0;i<u.length;i+=C) s+=String.fromCharCode.apply(null, u.subarray(i, i+C));
+  return btoa(s);
+}
+function unb64i16(b, out, at){
+  var s=atob(b), n=s.length>>1, i, v;
+  for(i=0;i<n;i++){ v=s.charCodeAt(2*i)|(s.charCodeAt(2*i+1)<<8); out[at+i]=(v>=32768?v-65536:v)/32768; }
+  return n;
+}
+// onPart(stem, n): the drum track's first n samples are done (the rest of stem is still silent)
+function separateHtd(buf, token, onPart){
+  var key=songKey(buf,'htd1-'), dbP=stemDB();
+  overlay(true,t('separating'),0.05);
+  return dbP.then(function(db){ return stemGet(db,key).then(function(c){ return {db:db,cached:c}; }); }).then(function(o){
+    if(o.cached) return makeBuffer(o.cached.left,o.cached.right,o.cached.sampleRate||SEP_SR);
+    return to44k(buf, true).then(function(mix){
+      if(token!==S.fileToken) return null;
+      var n=mix.left.length, stem=S.ctx.createBuffer(2,n,SEP_SR), oL=stem.getChannelData(0), oR=stem.getChannelData(1);
+      var STEP=1<<18, got=0, ready=0, pulling=null;
+      htdStop(); S.htdRun=true;
+      var live=function(){ return token===S.fileToken && S.htdRun; };
+      function pull(){
+        if(pulling) return pulling;
+        pulling=(function more(){
+          if(!live() || got>=ready) return Promise.resolve();
+          return HTD.get({at:got, k:Math.min(STEP, ready-got)}).then(function(r){
+            unb64i16(r.l, oL, got); unb64i16(r.r, oR, got); got+=r.k;
+            if(!S.htdEarly) overlay(true, t('separating'), 0.05+0.75*got/n);
+            if(onPart) onPart(stem, got);
+            return more();
+          });
+        })().then(function(){ pulling=null; }, function(e){ pulling=null; throw e; });
+        return pulling;
+      }
+      function put(at){
+        if(!live()) return Promise.reject(new Error('stopped'));
+        if(at>=n) return Promise.resolve();
+        var k=Math.min(STEP, n-at);
+        return HTD.put({at:at, l:b64i16(mix.left,at,k), r:b64i16(mix.right,at,k)}).then(function(){ return put(at+k); });
+      }
+      return HTD.begin({n:n}).then(function(){ return put(0); })
+        .then(function(){ return HTD.addListener('ready', function(e){ ready=Math.max(ready, e.n|0); pull().catch(function(){}); }); })
+        .then(function(h){ S.htdH=h; return HTD.run(); })
+        .then(function(r){
+          ready=n; console.log('HTDemucs', Math.round(n/SEP_SR)+' s of song in '+(r && r.secs ? r.secs.toFixed(1) : '?')+' s');
+          return (function fin(){ return pull().then(function(){ if(live() && got<n) return fin(); }); })();
+        })
+        .then(function(){
+          var ok=live() && got>=n; htdStop();
+          if(!ok) return null;
+          stemPut(o.db,key,{left:oL,right:oR,sampleRate:SEP_SR});
+          return stem;
+        });
+    });
+  }).catch(function(e){ htdStop(); console.warn('HTDemucs failed', e); S.sepWhy='htd: '+(e&&e.message||e); return null; });
+}
+// Play before the whole song is separated: once its first 20 s are, the hits found there are shown and the
+// song can be played; every 45 s more, the hits again. The whole song's analysis replaces them at the end.
+function earlyPlay(token, mixP, anaP){
+  var E={busy:false, at:0, mix:null, cached:null};
+  mixP.then(function(rm){ E.mix=rm; }, function(){});
+  anaP.then(function(a){ E.cached=a; }, function(){});
+  E.part=function(stem, got){
+    if(E.busy || token!==S.fileToken || got>=stem.length) return;
+    if(got < (E.at ? E.at+45*SEP_SR : 20*SEP_SR)) return;
+    E.busy=true;
+    var sec=got/SEP_SR, L=stem.getChannelData(0), R=stem.getChannelData(1), m=new Float32Array(got), i;
+    for(i=0;i<got;i++) m[i]=(L[i]+R[i])/2;
+    var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats})
+      : runWorker(m, SEP_SR, token, true, null, 1, S.htdModel).then(function(rs){
+          var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3; }); };
+          var hits = rm ? crowdGate(timeFix(mergeHits(rs.hits, cut(rm.hits), rs.onsets||[], rs.model==='real')), rm.crowd) : rs.hits;
+          return {hits:cut(hits), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
+        });
+    hitsP.then(function(res){
+      if(token!==S.fileToken || !S.loading && !S.htdEarly) return;
+      S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[];
+      buildTimeline(); updateInfo();
+      if(!S.htdEarly){ S.htdEarly=true; S.loading=false; overlay(false); enableControls(true); }
+      $('editBtn').disabled=true; $('practice').hidden=true;   // until the whole song's hits are in
+      E.at=got; setMsg(t('htdMore').replace('{n}', Math.round(100*got/stem.length)));
+    }).catch(function(e){ console.warn('early hits', e); }).then(function(){ E.busy=false; });
+  };
+  return E;
+}
 // The model runs on one core, and phones have 6 to 8: run a few copies side by side, each on its own piece
 // of the song (about 6.5 s, neighbours overlap by 0.9 s and are cross-faded). Each copy needs memory, so
 // phones with less of it get fewer. If a copy fails to start (out of memory), the others carry on.
@@ -427,7 +547,7 @@ function sepPoolSize(){
   if(S.sepMax) k=Math.min(k,S.sepMax);
   return k;
 }
-function stopSeparation(){ (S.sepWorkers||[]).forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.sepWorkers=[]; }
+function stopSeparation(){ (S.sepWorkers||[]).forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.sepWorkers=[]; htdStop(); }
 function separatePool(mix, token){
   var L=mix.left, R=mix.right, length=L.length, starts=[];
   for(var s0=0;;s0+=SEP_CHUNK-SEP_OVL){ starts.push(s0); if(s0+SEP_CHUNK>=length) break; }
@@ -732,7 +852,7 @@ function toMono(buf){
 // being separated); with p0 === null it runs quietly, without moving the progress bar.
 S.anaWorkers=[];
 function stopAnalysis(){ S.anaWorkers.forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.anaWorkers=[]; }
-function runWorker(samples, sr, token, isStem, p0, pw){
+function runWorker(samples, sr, token, isStem, p0, pw, model){
   var quiet=(p0===null); p0=p0||0; pw=pw||1;
   return new Promise(function(res,rej){
     var url = URL.createObjectURL(new Blob([$('dsp').textContent],{type:'text/javascript'}));
@@ -745,7 +865,7 @@ function runWorker(samples, sr, token, isStem, p0, pw){
       else if(m.type==='error'){ gone(); rej(new Error(m.message)); }
     };
     w.onerror=function(e){ gone(); rej(new Error(e.message||'worker error')); };
-    w.postMessage({samples:samples, sr:sr, stem:!!isStem}, [samples.buffer]);
+    w.postMessage({samples:samples, sr:sr, stem:!!isStem, model:model||null}, [samples.buffer]);
   });
 }
 
@@ -1856,7 +1976,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.23.3';
+var APP_VERSION = '0.24.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1866,38 +1986,6 @@ function openAbout(){
 }
 $('aboutBtn').addEventListener('click', openAbout);
 $('setAbout').addEventListener('click', function(){ closeSettings(); openAbout(); });
-// temporary (December 2026): the bigger drum separation (HTDemucs) on Apple's Core ML, its speed and accuracy on this
-// iPhone (native HtdTest in StikkoNative.swift); the result is copied for the chat
-(function(){
-  // (NATIVE is set further down the file, so ask Capacitor here)
-  if(!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('HtdTest'))) return;
-  var HT=Capacitor.Plugins.HtdTest||Capacitor.registerPlugin('HtdTest'), btn=$('setHtd'), out=$('htdOut'), busy=false;
-  var KINDS=['all','gpu','ane'], saved=function(){ try{ return JSON.parse(localStorage.getItem('htdRes')||'null'); }catch(e){ return null; } };
-  function show(){ var S=saved(); if(!S) return;
-    out.hidden=false; out.textContent=S.results.map(function(x){ return x.units+': '+(x.error?t('htdFail'):x.crashed?'✕':(Math.round(x.song4min_s)+'s / '+Math.round(x.snr_db)+'dB')); }).join(' · ');
-    btn.textContent=S.results.length>=KINDS.length?t('htdCopy'):t('htdTest'); }
-  btn.hidden=false;
-  // the app was closed in the middle of one kind (out of memory): that one counts as crashed, the next tap goes on
-  (function(){ var S=saved(), now=localStorage.getItem('htdNow'); if(S && now){ S.results.push({units:now, crashed:true}); localStorage.setItem('htdRes', JSON.stringify(S)); localStorage.removeItem('htdNow'); } })();
-  show();
-  btn.addEventListener('click', function(){
-    var S=saved()||{results:[]};
-    if(S.results.length>=KINDS.length){ var txt='StikkoDrum Core ML test '+JSON.stringify(S);
-      (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){ btn.textContent=t('htdCopied'); localStorage.removeItem('htdRes'); })
-        .catch(function(){ out.textContent=txt; out.hidden=false; });
-      return; }
-    if(busy) return; busy=true; btn.textContent=t('htdRun'); out.hidden=false;
-    var h=HT.addListener && HT.addListener('progress', function(e){ out.textContent=e && e.text || ''; });
-    (function next(){
-      var S=saved()||{results:[]}, done=S.results.map(function(x){ return x.units; }), u=KINDS.filter(function(k){ return done.indexOf(k)<0; })[0];
-      if(!u){ busy=false; if(h&&h.then) h.then(function(x){ x.remove(); }); show(); return; }
-      localStorage.setItem('htdNow', u); localStorage.setItem('htdRes', JSON.stringify(S));
-      HT.run({units:u}).then(function(r){ var x=(r.results||[])[0]||{units:u,error:'none'}; S.os=r.os; S.device=r.device; S.download_s=S.download_s||r.download_s; S.compile_s=S.compile_s||r.compile_s; S.results.push(x); },
-        function(e){ S.results.push({units:u, error:String(e&&(e.message||e))}); })
-        .then(function(){ localStorage.removeItem('htdNow'); localStorage.setItem('htdRes', JSON.stringify(S)); show(); next(); });
-    })();
-  });
-})();
 // feedback by e-mail, with what helps us reproduce a problem (version, device, screen); nothing else is sent
 var FEEDBACK_MAIL='stikkodrum@gmail.com';
 var PLATFORM=(window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform()!=='web') ? (Capacitor.getPlatform()==='ios'?'iPhone app':'Android app') : 'web';

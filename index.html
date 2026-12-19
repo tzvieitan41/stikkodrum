@@ -438,8 +438,6 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
   <div class="mixHint" id="mixHint" hidden data-i18n="mixHint">הפעל שיר בספוטיפיי או באפליקציה אחרת, וחזור לכאן לתופף. מתג השקט: על צלצול.</div>
   <div id="info" class="setInfo"></div>
   <button type="button" id="setFeedback" class="feedbackBtn"><span aria-hidden="true">✉</span> <span data-i18n="feedback">שלח משוב</span></button>
-  <button type="button" id="setHtd" class="aboutLink" hidden data-i18n="htdTest">בדיקת ההפרדה החדשה (Core ML)</button>
-  <div id="htdOut" class="setInfo" hidden></div>
   <button type="button" id="setAbout" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>
 </div>
 
@@ -578,6 +576,7 @@ var GROUPS = [[30,130],[130,350],[350,1500],[1500,5000],[5000,11025]]; // low,lm
 self.onmessage = function(e){
   try{
     STEM = !!e.data.stem; USE_MODEL = !e.data.noModel; LIVE = !!e.data.live;
+    if(e.data.model) MODEL = e.data.model;   // another hit model (the iPhone app's, for HTDemucs drum tracks)
     var r = analyze(e.data.samples, e.data.sr);
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)

@@ -18,17 +18,18 @@ final class HtdSeparator {
     private let mixIn: MLMultiArray, magIn: MLMultiArray
 
     init(compiled: URL, units: MLComputeUnits, L: Int = 343980) throws {
-        self.L = L; T = (L + hop - 1) / hop
+        self.L = L; let T = (L + 1023) / 1024; self.T = T
         let cfg = MLModelConfiguration(); cfg.computeUnits = units
         model = try MLModel(contentsOf: compiled, configuration: cfg)
-        window = (0..<nfft).map { 0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(nfft)) }   // periodic Hann, as torch
-        guard let f = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(nfft), .FORWARD),
-              let i = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(nfft), .INVERSE) else {
+        let N = 4096
+        window = (0..<N).map { 0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(N)) }   // periodic Hann, as torch
+        guard let f = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(N), .FORWARD),
+              let i = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(N), .INVERSE) else {
             throw NSError(domain: "Htd", code: 1, userInfo: [NSLocalizedDescriptionKey: "no DFT"])
         }
         fwd = f; inv = i
         mixIn = try MLMultiArray(shape: [1, 2, NSNumber(value: L)], dataType: .float32)
-        magIn = try MLMultiArray(shape: [1, 4, NSNumber(value: F), NSNumber(value: T)], dataType: .float32)
+        magIn = try MLMultiArray(shape: [1, 4, 2048, NSNumber(value: T)], dataType: .float32)
         calibrate()
     }
     deinit { vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv) }
