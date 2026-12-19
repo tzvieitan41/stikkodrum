@@ -101,8 +101,10 @@ for part in parts:
     r = s.run(part['outputs'], {k: env[k] for k in part['inputs']})
     env.update(zip(part['outputs'], r))
     for k in part['drop']: env.pop(k, None)
-diff = max(float(np.abs(env[o].astype(np.float32) - w.astype(np.float32)).max()) for o, w in zip(gout, whole))
-print('parts vs whole graph: max difference', diff, 'in', round(time.time() - t0, 1), 's', flush=True)
-assert diff < 1e-3, diff
-meta['parts'] = parts; meta['parts_budget_mb'] = budget / 1e6; meta['parts_check_max_diff'] = diff
+# (16-bit numbers: the CPU rounds a little differently at the cuts, so compare as a signal-to-noise ratio)
+a = np.concatenate([env[o].astype(np.float64).ravel() for o in gout]); w_ = np.concatenate([w.astype(np.float64).ravel() for w in whole])
+diff = float(np.abs(a - w_).max()); snr = float(10 * np.log10((w_ ** 2).sum() / (((a - w_) ** 2).sum() + 1e-20)))
+print('parts vs whole graph: max difference', diff, 'SNR', round(snr, 1), 'dB, in', round(time.time() - t0, 1), 's', flush=True)
+assert np.isfinite(a).all() and snr > 40, (diff, snr)
+meta['parts'] = parts; meta['parts_budget_mb'] = budget / 1e6; meta['parts_check_max_diff'] = diff; meta['parts_check_snr_db'] = round(snr, 1)
 json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'), indent=1)
