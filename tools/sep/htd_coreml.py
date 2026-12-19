@@ -79,6 +79,10 @@ mlm = ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.
                  compute_precision=ct.precision.FLOAT16, minimum_deployment_target=ct.target.iOS17)
 mlm.short_description = 'HTDemucs (Meta, MIT), STFT outside; for StikkoDrum'
 mlm.save(os.path.join(out, 'htd.mlpackage'))
+if os.environ.get('FP32'):   # for checking on a Mac only: the same network in 32-bit numbers
+    ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
+               outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
+               compute_precision=ct.precision.FLOAT32, minimum_deployment_target=ct.target.iOS17).save(os.path.join(out, 'htd32.mlpackage'))
 NS = 4000
 meta = dict(model='htdemucs', L=L, T=T, F=F, sources=m.sources, time_stride=pt.size // NS, freq_stride=pf.size // NS,
             ref_time=[float('%.6g' % v) for v in pt.reshape(-1)[::pt.size // NS][:NS]],

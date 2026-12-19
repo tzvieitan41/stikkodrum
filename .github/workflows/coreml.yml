@@ -6,6 +6,7 @@ on:
     branches: [sep-exp]
     paths: ['.github/workflows/coreml.yml', 'tools/sep/htd_coreml.py', 'tools/sep/coreml_check.py']
   workflow_dispatch:
+    inputs: { mac: { default: 'macos-15' } }
 permissions:
   contents: write
 jobs:
@@ -19,12 +20,12 @@ jobs:
       - run: |
           pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet demucs==4.0.1 "numpy<2" coremltools==8.3.0
-          python tools/sep/htd_coreml.py out && find out -type f | xargs ls -la
+          FP32=1 python tools/sep/htd_coreml.py out && find out -type f | xargs ls -la
       - uses: actions/upload-artifact@v4
         with: { name: coreml, path: out, retention-days: 3 }
       - name: Publish to branch lab-coreml
         run: |
-          mkdir -p site/coreml && cp -r out/htd.mlpackage site/coreml/ && cp out/coreml-meta.json site/coreml/
+          mkdir -p site/coreml && cp -r out/htd.mlpackage site/coreml/   # (not htd32: Mac check only) && cp out/coreml-meta.json site/coreml/
           W=site/coreml/htd.mlpackage/Data/com.apple.CoreML/weights/weight.bin   # over GitHub's 100MB a file: in two halves
           split -b 60m -d -a 1 $W $W. && rm $W && ls -la site/coreml/htd.mlpackage/Data/com.apple.CoreML/weights/
           cd site && printf 'HTDemucs (Meta, MIT) as Core ML for StikkoDrum. Run %s.\n' "${{ github.run_id }}" > coreml/README.txt
@@ -33,7 +34,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lab-coreml
   check:
     needs: convert
-    runs-on: macos-15
+    runs-on: ${{ github.event.inputs.mac || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
