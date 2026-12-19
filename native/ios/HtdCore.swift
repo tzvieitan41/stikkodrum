@@ -114,7 +114,8 @@ final class HtdSeparator {
             let p = a.dataPointer.bindMemory(to: Float16.self, capacity: 1)
             return { Float(p[$0]) }
             #else
-            return { a[$0].floatValue }   // Intel Macs (the simulator) have no Float16: slow, but only there
+            let p = a.dataPointer.bindMemory(to: UInt16.self, capacity: 1)   // Intel Macs (the simulator) have no Float16
+            return { HtdSeparator.half(p[$0]) }
             #endif
         case .double:
             let p = a.dataPointer.bindMemory(to: Double.self, capacity: 1)
@@ -171,5 +172,17 @@ final class HtdSeparator {
             off = next
         }
     }
-    private func q16(_ v: Double) -> Int16 { let x: Double = (v * 32768).rounded(); return Int16(max(-32768.0, min(32767.0, x))) }
+    private func q16(_ v: Double) -> Int16 {
+        let x: Double = (v * 32768).rounded()
+        if !x.isFinite { return 0 }
+        return Int16(max(-32768.0, min(32767.0, x)))
+    }
+    static func half(_ h: UInt16) -> Float {
+        let neg = h & 0x8000 != 0, e = Int((h >> 10) & 0x1f), m = UInt32(h & 0x3ff)
+        var v: Float
+        if e == 0 { v = Float(m) / 16777216 }
+        else if e == 31 { v = m == 0 ? Float.infinity : Float.nan }
+        else { v = Float(bitPattern: UInt32(e + 112) << 23 | m << 13) }
+        return neg ? -v : v
+    }
 }

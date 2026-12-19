@@ -38,6 +38,10 @@ xcrun simctl io "$UDID" screenshot shots/5-end.png
 grep "AUTOTEST" shots/console.txt | sed 's/^.*AUTOTEST/AUTOTEST/' > shots/autotest.txt
 kill $LP 2>/dev/null
 xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "App" OR subsystem CONTAINS "WebKit"' 2>/dev/null | grep -iE "error|fail|crash|wasm|worker|jetsam" | tail -200 > shots/syslog.txt
+# if the app closed: its crash report (the simulator's are kept on the Mac)
+for f in $(ls -t ~/Library/Logs/DiagnosticReports/App-*.ips ~/Library/Logs/DiagnosticReports/App*.crash 2>/dev/null | head -2); do
+  cp "$f" shots/ && echo "crash report: $f" && head -c 6000 "$f" | grep -E '"exception"|"termination"|crashed|EXC_|Thread .* Crashed|AppDelegate|HtdSep|Htd' | head -20
+done
 cat shots/info.txt shots/autotest.txt
 grep -q "AUTOTEST done" shots/autotest.txt
 # every drum sound must be the recording, not the synthesized stand-in (0.22.2 found "http 0" for all of them)

@@ -156,10 +156,17 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         work.async {
             do {
                 let t0 = Date()
-                if self.sep == nil, let u = self.url { self.sep = try HtdSeparator(compiled: u, units: .cpuAndGPU) }
+                #if targetEnvironment(simulator)
+                let units = MLComputeUnits.cpuOnly   // GitHub's Macs have no GPU for the simulator
+                #else
+                let units = MLComputeUnits.cpuAndGPU  // the fastest on the iPhone 16e; the Neural Engine closed the app
+                #endif
+                if self.sep == nil, let u = self.url { print("HtdSep: loading"); self.sep = try HtdSeparator(compiled: u, units: units) }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
                 let load = -t0.timeIntervalSinceNow
+                print("HtdSep: loaded in", load, "s; separating", k, "samples")
                 try sep.song(a, b, k, c, d) { r in
+                    print("HtdSep: ready", r)
                     self.lock.lock(); let live = self.gen == my; if live { self.ready = r }; self.lock.unlock()
                     if live { self.notifyListeners("ready", data: ["n": r]) }
                     return live
