@@ -52,7 +52,7 @@ grep -E "MARKETING_VERSION|CURRENT_PROJECT_VERSION|TARGETED_DEVICE_FAMILY|IPHONE
 for f in $A/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/ios/AppIcon-1024.png "$f"; done
 for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.png "$f"; done
 # sound plays with the silent switch on (it is a music app), and the screen stays on while the app is open
-perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\n/' $A/AppDelegate.swift
+perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport CoreML\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
 # our own native code (the Music library picker)
@@ -61,6 +61,6 @@ npx cap sync ios
 # Capacitor starts the plugins listed here (by class name) when the app opens: add ours, after the sync wrote it
 node -e "
 const f='$A/capacitor.config.json', c=JSON.parse(require('fs').readFileSync(f,'utf8'));
-c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin'])];
+c.packageClassList=[...new Set([...(c.packageClassList||[]), 'MusicPickerPlugin', 'HtdTestPlugin'])];
 require('fs').writeFileSync(f, JSON.stringify(c, null, 2)); console.log('plugins:', c.packageClassList.join(', '));"
 echo "ios/: $(du -sh ios | cut -f1)"

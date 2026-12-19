@@ -1856,7 +1856,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.23.0';
+var APP_VERSION = '0.23.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1866,6 +1866,25 @@ function openAbout(){
 }
 $('aboutBtn').addEventListener('click', openAbout);
 $('setAbout').addEventListener('click', function(){ closeSettings(); openAbout(); });
+// temporary (December 2026): the bigger drum separation (HTDemucs) on Apple's Core ML, its speed and accuracy on this
+// iPhone (native HtdTest in StikkoNative.swift); the result is copied for the chat
+(function(){
+  if(!(window.NATIVE && Capacitor.getPlatform && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('HtdTest'))) return;
+  var HT=Capacitor.Plugins.HtdTest||Capacitor.registerPlugin('HtdTest'), btn=$('setHtd'), out=$('htdOut'), result=null, busy=false;
+  btn.hidden=false;
+  btn.addEventListener('click', function(){
+    if(result){ var txt='StikkoDrum Core ML test '+result;
+      (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){ btn.textContent=t('htdCopied'); })
+        .catch(function(){ out.textContent=txt; out.hidden=false; });
+      return; }
+    if(busy) return; busy=true; btn.textContent=t('htdRun'); out.hidden=false; out.textContent='';
+    var h=HT.addListener && HT.addListener('progress', function(e){ out.textContent=e && e.text || ''; });
+    HT.run({}).then(function(r){ result=JSON.stringify(r); }, function(e){ result=JSON.stringify({error:String(e&&(e.message||e))}); })
+      .then(function(){ busy=false; if(h&&h.then) h.then(function(x){ x.remove(); }); else if(h&&h.remove) h.remove();
+        var rs=(JSON.parse(result).results||[]).map(function(x){ return x.units+': '+(x.error?t('htdFail'):(Math.round(x.song4min_s)+'s / '+Math.round(x.snr_db)+'dB')); });
+        out.textContent=rs.join(' · ')||t('htdFail'); btn.textContent=t('htdCopy'); });
+  });
+})();
 // feedback by e-mail, with what helps us reproduce a problem (version, device, screen); nothing else is sent
 var FEEDBACK_MAIL='stikkodrum@gmail.com';
 var PLATFORM=(window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform()!=='web') ? (Capacitor.getPlatform()==='ios'?'iPhone app':'Android app') : 'web';
