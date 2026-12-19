@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StikkoDrum – בדיקת מהירות</title>
+<style>
+  body { font: 17px -apple-system, system-ui, sans-serif; margin: 16px; background: #111; color: #eee; line-height: 1.45 }
+  h2 { font-size: 21px; margin: 4px 0 8px }
+  button { font: inherit; padding: 14px 16px; border-radius: 12px; border: 0; background: #2b7cff; color: #fff; margin: 6px 0; width: 100% }
+  button:disabled { opacity: .35 }
+  #cpu, #copy { background: #333 }
+  .big { font-size: 20px; margin: 14px 0; min-height: 1.4em }
+  .note { color: #aaa; font-size: 15px }
+  #out { white-space: pre-wrap; direction: ltr; text-align: left; font: 12px ui-monospace, Menlo, monospace; background: #000; padding: 10px; border-radius: 8px; margin-top: 12px }
+</style>
+</head>
+<body>
+<h2>בדיקת מהירות: הפרדת התופים החדשה</h2>
+<p class="note">הבדיקה מורידה פעם אחת כ-120MB (עדיף ב-Wi-Fi) ומודדת כמה זמן לוקח לטלפון להפריד קטע של 7.8 שניות מהשיר. השאר את המסך דולק ואל תצא מהדף עד שמופיעה התוצאה.</p>
+<p class="note" id="prev" hidden></p>
+<button id="go">התחל בדיקה</button>
+<button id="cpu" disabled>בדוק גם בלי כרטיס המסך (לאט, עד כמה דקות)</button>
+<div class="big" id="sum"></div>
+<button id="copy" disabled>העתק את התוצאות (ושלח לי בצ'אט)</button>
+<div id="out"></div>
+<script type="module">
+const $ = id => document.getElementById(id);
+const base = new URL('./models/', location.href).href;
+const q = new URLSearchParams(location.search);
+const R = { page: 1, ua: navigator.userAgent, when: new Date().toISOString() };
+const log = s => { $('out').textContent += s + '\n'; console.log('HTD ' + s); };
+const say = s => { $('sum').textContent = s; };
+let ort, meta, mix, mag;
+const step = s => { R.steps = (R.steps || []).concat(s); try { localStorage.setItem('htdStep', s); } catch (e) {} };
+// how much GPU memory onnxruntime asks for, kept on the phone as it grows: if Safari closes the page, the next
+// load shows how far it got
+const G = { live: 0, peak: 0, largest: 0, n: 0 }; let gSaved = 0;
+const gSave = () => { if (G.peak - gSaved >= 32e6 || G.peak < gSaved) { gSaved = G.peak; try { localStorage.setItem('htdGpu', JSON.stringify(G)); } catch (e) {} } };
+const sizes = new WeakMap();
+if (self.GPUAdapter) {
+  const pd = GPUBuffer.prototype.destroy;
+  GPUBuffer.prototype.destroy = function () { const v = sizes.get(this); if (v) { G.live -= v; sizes.delete(this); } return pd.call(this); };
+  const rd = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (d) {
+    G.asked = d && d.requiredLimits ? { maxBuffer: d.requiredLimits.maxBufferSize, maxStorageBinding: d.requiredLimits.maxStorageBufferBindingSize } : null;
+    const dev = await rd.call(this, d), cb = dev.createBuffer.bind(dev);
+    dev.createBuffer = desc => {
+      const b = cb(desc), size = desc.size || 0;
+      sizes.set(b, size); G.live += size; G.n++; G.peak = Math.max(G.peak, G.live); G.largest = Math.max(G.largest, size); gSave();
+      return b;
+    };
+    dev.lost.then(i => { R.gpu_lost = String(i && (i.message || i.reason)); step('gpu device lost'); });
+    return dev;
+  };
+}
+try {   // the page was closed by Safari in the middle of the last test (out of memory): say where
+  const p = localStorage.getItem('htdStep');
+  R.prev_half = localStorage.getItem('htdHalf') !== '0';
+  if (p && p !== 'done') {
+    R.prev_stopped_at = p; const g = JSON.parse(localStorage.getItem('htdGpu') || 'null'); R.prev_gpu = g;
+    const mb = v => Math.round((v || 0) / 1e6);
+    $('prev').hidden = false;
+    $('prev').textContent = 'בפעם הקודמת הבדיקה נעצרה בשלב: ' + p + (g ? ` (זיכרון בכרטיס המסך: ${mb(g.peak)}MB, הגדול ביותר ${mb(g.largest)}MB)` : '') +
+      '. לחץ "העתק את התוצאות" ושלח לי, ואז אפשר לנסות שוב.';
+    setTimeout(() => { $('copy').disabled = false; }, 0);
+  }
+  localStorage.removeItem('htdGpu');
+} catch (e) {}
+
+async function fetchKnown(url, nBytes, label) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const out = new Uint8Array(nBytes), rd = r.body.getReader(); let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    out.set(value, got); got += value.length; say(label + ' ' + Math.min(100, Math.round(got * 100 / nBytes)) + '%');
+  }
+  if (got !== nBytes) throw new Error('model file cut short: ' + got + ' of ' + nBytes);
+  return out;
+}
+async function fetchWide(url, nBytes, label) {   // download 16-bit floats straight into 32-bit floats (no second copy)
+  const lut = new Float32Array(65536);
+  for (let i = 0; i < 65536; i++) {
+    const s = i >> 15 ? -1 : 1, e = (i >> 10) & 31, m = i & 1023;
+    lut[i] = e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * Math.pow(2, e - 15);
+  }
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const out = new Float32Array(nBytes >> 1), rd = r.body.getReader(); let k = 0, carry = -1, got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    let i = 0; got += value.length;
+    if (carry >= 0 && value.length) { out[k++] = lut[carry | (value[0] << 8)]; i = 1; carry = -1; }
+    for (; i + 1 < value.length; i += 2) out[k++] = lut[value[i] | (value[i + 1] << 8)];
+    if (i < value.length) carry = value[i];
+    say(label + ' ' + Math.min(100, Math.round(got * 100 / nBytes)) + '%');
+  }
+  if (k !== out.length) throw new Error('model file cut short: ' + k + ' of ' + out.length);
+  return new Uint8Array(out.buffer);
+}
+function inputs() {   // a fixed made-up chunk (the time does not depend on what is in it)
+  let x = 12345; const rnd = () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 4294967296 - 0.5);
+  mix = new Float32Array(2 * meta.L); for (let i = 0; i < mix.length; i++) mix[i] = 0.2 * rnd();
+  mag = new Float32Array(4 * meta.F * meta.T); for (let i = 0; i < mag.length; i++) mag[i] = rnd();
+}
+async function gpuInfo() {
+  if (!navigator.gpu) return null;
+  try {
+    const a = await navigator.gpu.requestAdapter(); if (!a) return { adapter: null };
+    const i = a.info || {};
+    return { vendor: i.vendor, arch: i.architecture, f16: a.features.has('shader-f16'),
+             maxBuffer: a.limits.maxBufferSize, maxStorageBinding: a.limits.maxStorageBufferBindingSize };
+  } catch (e) { return { error: String(e) }; }
+}
+async function prepare() {
+  if (meta) return;
+  say('טוען…'); step('load');
+  ort = await import('./models/ort/ort.webgpu.min.mjs');
+  ort.env.wasm.wasmPaths = base + 'ort/';
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  R.ort = ort.env.versions; R.threads = ort.env.wasm.numThreads;
+  meta = await (await fetch(base + 'meta.json')).json();
+  inputs();
+}
+function epOpt(ep, cache) {   // onnxruntime keeps every GPU buffer of a run until the run ends (3.4GB for a whole chunk)
+  if (ep !== 'webgpu') return ep;
+  const o = { name: 'webgpu' }; if (q.get('cache') || cache) o.storageBufferCacheMode = q.get('cache') || cache;
+  if (q.get('acc32') !== '0') o.enableMatmulFp32Accumulation = true;
+  R.gpu_opts = o; return o;
+}
+async function session(ep, half) {   // half: 16-bit weights and math on the GPU; onnxruntime fetches the files itself
+  if (half) {
+    step('download+create16'); say('מוריד את המודל ומכין את כרטיס המסך…');
+    return ort.InferenceSession.create(base + 'htd16.onnx', { executionProviders: [epOpt(ep)], enableCpuMemArena: false, enableMemPattern: false,
+      externalData: (meta.graph16_files || ['htd.f16']).map(f => ({ path: f, data: base + f })) });
+  }
+  step('download32');
+  let ext = await fetchWide(base + 'htd.f16', meta.f16_bytes, 'מוריד את המודל');
+  step('create32'); say(ep === 'webgpu' ? 'מכין את כרטיס המסך…' : 'מכין את המעבד…');
+  const s = await ort.InferenceSession.create(base + 'htd.onnx', { executionProviders: [epOpt(ep)], enableCpuMemArena: false, enableMemPattern: false,
+    externalData: [{ path: 'htd.data', data: ext }] });
+  ext = null;
+  return s;
+}
+function pack(w, p) {   // the weights of one part, one after another
+  if (p.w_ranges.length === 1) return w.subarray(p.w_ranges[0][0], p.w_ranges[0][0] + p.w_ranges[0][1]);
+  const b = new Uint8Array(p.w_bytes); let o = 0;
+  for (const [a, n] of p.w_ranges) { b.set(w.subarray(a, a + n), o); o += n; }
+  return b;
+}
+async function partSessions(ep) {   // the model in parts: the GPU holds one part's numbers at a time
+  step('download16'); let w = await fetchKnown(base + 'htd.f16', meta.f16_bytes, 'מוריד את המודל');
+  const S = [];
+  for (let i = 0; i < meta.parts.length; i++) {
+    step('create part ' + (i + 1)); say(`מכין את כרטיס המסך: חלק ${i + 1} מתוך ${meta.parts.length}…`);
+    S.push(await ort.InferenceSession.create(base + meta.parts[i].file, { executionProviders: [epOpt(ep, 'lazyRelease')], enableCpuMemArena: false,
+      ...(q.get('cpuio') ? {} : { preferredOutputLocation: 'gpu-buffer' }),   // the numbers between parts stay on the GPU (6GB of copies a chunk otherwise)
+      enableMemPattern: false, externalData: [{ path: 'htd.f16', data: pack(w, meta.parts[i]) }] }));
+  }
+  w = null;
+  return { parts: S, async run(feeds, tag) {
+    const env = Object.assign({}, feeds);
+    for (let i = 0; i < S.length; i++) {
+      const p = meta.parts[i]; if (tag) step(tag + ' part ' + (i + 1));
+      const f = {}; for (const n of p.inputs) f[n] = env[n];
+      Object.assign(env, await S[i].run(f));
+      for (const n of p.drop) { if (env[n] && env[n].dispose && !(n in feeds)) env[n].dispose(); delete env[n]; }
+    }
+    const cpu = async t => t.location === 'gpu-buffer' ? new ort.Tensor(t.type, await t.getData(true), t.dims) : t;
+    return { time: await cpu(env.time), freq: await cpu(env.freq) };
+  }, async release() { for (const s of S) await s.release(); } };
+}
+function accuracy(o) {   // compare with the same chunk separated on a server (PyTorch's model, 32-bit)
+  const ref = meta.ref, ix = meta.ref_idx; let se = 0, sr = 0, worst = 0;
+  for (const [name, stride] of [['time', ix.time_stride], ['freq', ix.freq_stride]]) {
+    const d = o[name].data, r = ref[name];
+    for (let i = 0; i < r.length; i++) { const v = Number(d[i * stride]), e = v - r[i]; se += e * e; sr += r[i] * r[i]; worst = Math.max(worst, Math.abs(e)); }
+  }
+  return { snr_db: Math.round(100 * 10 * Math.log10(sr / (se + 1e-20))) / 100, max_err: worst };
+}
+async function bench(ep, runs) {
+  const k = ep === 'webgpu' ? 'gpu' : 'cpu';
+  const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32';   // the whole 32-bit model is far too big for a phone
+  try { localStorage.setItem('htdHalf', half ? '1' : '0'); } catch (e) {}
+  R[k + '_half'] = !!half;
+  const split = half && meta.parts && !q.get('whole'); R[k + '_parts'] = split ? meta.parts.length : 0;
+  let t = performance.now();
+  const s = split ? await partSessions(ep) : await session(ep, half);
+  R[k + '_create_ms'] = Math.round(performance.now() - t); R[k + '_gpu_mb_after_create'] = Math.round(G.peak / 1e6); step(k + ' created');
+  const feeds = { mix: new ort.Tensor('float32', mix, [1, 2, meta.L]), mag: new ort.Tensor('float32', mag, [1, 4, meta.F, meta.T]) };
+  say('מפריד קטע ראשון…'); step(k + ' first run');
+  t = performance.now(); let o = split ? await s.run(feeds, k + ' first run') : await s.run(feeds); R[k + '_first_ms'] = Math.round(performance.now() - t);
+  R[k + '_gpu_mb_after_first'] = Math.round(G.peak / 1e6);
+  const ok = Array.from(o.time.data.subarray(0, 1000)).every(Number.isFinite) && Array.from(o.freq.data.subarray(0, 1000)).every(Number.isFinite);
+  R[k + '_finite'] = ok; Object.assign(R, Object.fromEntries(Object.entries(accuracy(o)).map(([a, b]) => [k + '_' + a, b])));
+  step(k + ' timing');
+  const ms = [];
+  for (let i = 0; i < runs; i++) { say(`מפריד קטע ${i + 2}…`); t = performance.now(); o = await s.run(feeds); ms.push(Math.round(performance.now() - t)); }
+  R[k + '_gpu_mb_peak'] = Math.round(G.peak / 1e6);
+  R[k + '_runs_ms'] = ms;
+  await s.release();
+  const best = ms.length ? [...ms].sort((a, b) => a - b)[Math.floor(ms.length / 2)] : R[k + '_first_ms'];
+  const chunks = Math.ceil((240 - 7.8) / (7.8 * 0.75)) + 1;   // a 4-minute song, chunks overlapping by a quarter
+  R[k + '_ms'] = best; R[k + '_song4min_s'] = Math.round(best * chunks / 100) / 10;
+  return best;
+}
+function summary() {
+  const lines = [];
+  if (R.gpu_snr_db != null) lines.push(R.gpu_snr_db > 30 ? `דיוק: תקין (${Math.round(R.gpu_snr_db)} dB)` : `דיוק: לא תקין (${R.gpu_snr_db} dB)`);
+  if (R.gpu_song4min_s != null) lines.push(`כרטיס מסך: קטע של 7.8 שניות ב-${(R.gpu_ms / 1000).toFixed(1)} שניות. שיר של 4 דקות: בערך ${R.gpu_song4min_s} שניות.`);
+  if (R.cpu_song4min_s != null) lines.push(`מעבד: שיר של 4 דקות: בערך ${R.cpu_song4min_s} שניות.`);
+  lines.push('(היום ההפרדה של שיר של 4 דקות לוקחת כ-14 עד 19 שניות)');
+  say(lines.join('\n')); $('sum').style.whiteSpace = 'pre-wrap';
+}
+function report() { R.gpu_mem = { peak_mb: Math.round(G.peak / 1e6), largest_mb: Math.round(G.largest / 1e6), buffers: G.n, asked: G.asked }; step('done'); log('HTD_RESULT ' + JSON.stringify(R)); $('copy').disabled = false; }
+async function run(eps) {
+  $('go').disabled = true; $('cpu').disabled = true;
+  try {
+    R.gpu = R.gpu || await gpuInfo(); log('gpu: ' + JSON.stringify(R.gpu));
+    await prepare(); log('model: ' + meta.params_m + 'M parameters, chunk ' + meta.L + ' samples');
+    for (const ep of eps) {
+      if (ep === 'webgpu' && !navigator.gpu) { R.gpu_error = 'no WebGPU in this browser'; log(R.gpu_error); continue; }
+      try { await bench(ep, ep === 'webgpu' ? 3 : 0); log(ep + ': ' + JSON.stringify(Object.fromEntries(Object.entries(R).filter(([k]) => k.startsWith(ep === 'webgpu' ? 'gpu_' : 'cpu_'))))); }
+      catch (e) { R[(ep === 'webgpu' ? 'gpu' : 'cpu') + '_error'] = String(e && e.message || e).slice(0, 400); log(ep + ' failed: ' + R[(ep === 'webgpu' ? 'gpu' : 'cpu') + '_error']); }
+    }
+    summary();
+    if (R.gpu_error && R.cpu_song4min_s == null) say('כרטיס המסך לא הצליח. אפשר ללחוץ "בדוק גם בלי כרטיס המסך", ולשלוח לי את התוצאות.');
+  } catch (e) { R.error = String(e && e.message || e).slice(0, 400); say('משהו נכשל: ' + R.error); log(R.error); }
+  report(); $('cpu').disabled = R.cpu_song4min_s != null; $('go').disabled = false;
+}
+$('go').onclick = () => run(['webgpu']);
+$('cpu').onclick = () => run(['wasm']);
+$('copy').onclick = async () => {
+  const text = 'StikkoDrum speed test ' + JSON.stringify(R);
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'הועתק. עכשיו הדבק לי בצ\'אט'; }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); $('copy').textContent = 'הועתק'; }
+};
+if (q.get('auto')) run(q.get('auto').split(','));
+</script>
+</body>
+</html>
