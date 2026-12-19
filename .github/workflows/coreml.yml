@@ -25,6 +25,8 @@ jobs:
       - name: Publish to branch lab-coreml
         run: |
           mkdir -p site/coreml && cp -r out/htd.mlpackage site/coreml/ && cp out/coreml-meta.json site/coreml/
+          W=site/coreml/htd.mlpackage/Data/com.apple.CoreML/weights/weight.bin   # over GitHub's 100MB a file: in two halves
+          split -b 60m -d -a 1 $W $W. && rm $W && ls -la site/coreml/htd.mlpackage/Data/com.apple.CoreML/weights/
           cd site && printf 'HTDemucs (Meta, MIT) as Core ML for StikkoDrum. Run %s.\n' "${{ github.run_id }}" > coreml/README.txt
           git init -q && git checkout -q -b lab-coreml && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs Core ML (run ${{ github.run_id }})"
