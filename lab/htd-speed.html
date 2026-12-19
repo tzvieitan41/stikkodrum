@@ -68,6 +68,16 @@ try {   // the page was closed by Safari in the middle of the last test (out of 
   localStorage.removeItem('htdGpu');
 } catch (e) {}
 
+async function fetchKnown(url, nBytes, label) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const out = new Uint8Array(nBytes), rd = r.body.getReader(); let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    out.set(value, got); got += value.length; say(label + ' ' + Math.min(100, Math.round(got * 100 / nBytes)) + '%');
+  }
+  if (got !== nBytes) throw new Error('model file cut short: ' + got + ' of ' + nBytes);
+  return out;
+}
 async function fetchWide(url, nBytes, label) {   // download 16-bit floats straight into 32-bit floats (no second copy)
   const lut = new Float32Array(65536);
   for (let i = 0; i < 65536; i++) {
@@ -111,9 +121,9 @@ async function prepare() {
   meta = await (await fetch(base + 'meta.json')).json();
   inputs();
 }
-function epOpt(ep) {   // onnxruntime keeps freed GPU buffers for reuse by default (3.4GB for one chunk): give them back
+function epOpt(ep, cache) {   // onnxruntime keeps every GPU buffer of a run until the run ends (3.4GB for a whole chunk)
   if (ep !== 'webgpu') return ep;
-  const o = { name: 'webgpu' }; if (q.get('cache')) o.storageBufferCacheMode = q.get('cache');
+  const o = { name: 'webgpu' }; if (q.get('cache') || cache) o.storageBufferCacheMode = q.get('cache') || cache;
   if (q.get('acc32') !== '0') o.enableMatmulFp32Accumulation = true;
   R.gpu_opts = o; return o;
 }
@@ -131,6 +141,26 @@ async function session(ep, half) {   // half: 16-bit weights and math on the GPU
   ext = null;
   return s;
 }
+async function partSessions(ep) {   // the model in parts: the GPU holds one part's numbers at a time
+  step('download16'); let w = await fetchKnown(base + 'htd.f16', meta.f16_bytes, 'מוריד את המודל');
+  const S = [];
+  for (let i = 0; i < meta.parts.length; i++) {
+    step('create part ' + (i + 1)); say(`מכין את כרטיס המסך: חלק ${i + 1} מתוך ${meta.parts.length}…`);
+    S.push(await ort.InferenceSession.create(base + meta.parts[i].file, { executionProviders: [epOpt(ep, 'lazyRelease')], enableCpuMemArena: false,
+      enableMemPattern: false, externalData: [{ path: 'htd.f16', data: w }] }));
+  }
+  w = null;
+  return { parts: S, async run(feeds, tag) {
+    const env = Object.assign({}, feeds);
+    for (let i = 0; i < S.length; i++) {
+      const p = meta.parts[i]; if (tag) step(tag + ' part ' + (i + 1));
+      const f = {}; for (const n of p.inputs) f[n] = env[n];
+      Object.assign(env, await S[i].run(f));
+      for (const n of p.drop) { if (env[n] && env[n].dispose && !(n in feeds)) env[n].dispose(); delete env[n]; }
+    }
+    return { time: env.time, freq: env.freq };
+  }, async release() { for (const s of S) await s.release(); } };
+}
 function accuracy(o) {   // compare with the same chunk separated on a server (PyTorch's model, 32-bit)
   const ref = meta.ref, ix = meta.ref_idx; let se = 0, sr = 0, worst = 0;
   for (const [name, stride] of [['time', ix.time_stride], ['freq', ix.freq_stride]]) {
@@ -141,21 +171,24 @@ function accuracy(o) {   // compare with the same chunk separated on a server (P
 }
 async function bench(ep, runs) {
   const k = ep === 'webgpu' ? 'gpu' : 'cpu';
-  const crashed16 = /create16|gpu created|gpu first run|gpu timing|gpu device lost/.test(R.prev_stopped_at || '') && (R.prev_half !== false);
+  const crashed16 = /create16|create part|gpu created|gpu first run|gpu timing|gpu device lost/.test(R.prev_stopped_at || '') && (R.prev_half !== false);
   const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32' && (q.get('fp') === '16' || !crashed16);
   try { localStorage.setItem('htdHalf', half ? '1' : '0'); } catch (e) {}
   R[k + '_half'] = !!half;
+  const split = half && meta.parts && !q.get('whole'); R[k + '_parts'] = split ? meta.parts.length : 0;
   let t = performance.now();
-  const s = await session(ep, half);
+  const s = split ? await partSessions(ep) : await session(ep, half);
   R[k + '_create_ms'] = Math.round(performance.now() - t); R[k + '_gpu_mb_after_create'] = Math.round(G.peak / 1e6); step(k + ' created');
   const feeds = { mix: new ort.Tensor('float32', mix, [1, 2, meta.L]), mag: new ort.Tensor('float32', mag, [1, 4, meta.F, meta.T]) };
   say('מפריד קטע ראשון…'); step(k + ' first run');
-  t = performance.now(); let o = await s.run(feeds); R[k + '_first_ms'] = Math.round(performance.now() - t);
+  t = performance.now(); let o = split ? await s.run(feeds, k + ' first run') : await s.run(feeds); R[k + '_first_ms'] = Math.round(performance.now() - t);
+  R[k + '_gpu_mb_after_first'] = Math.round(G.peak / 1e6);
   const ok = Array.from(o.time.data.subarray(0, 1000)).every(Number.isFinite) && Array.from(o.freq.data.subarray(0, 1000)).every(Number.isFinite);
   R[k + '_finite'] = ok; Object.assign(R, Object.fromEntries(Object.entries(accuracy(o)).map(([a, b]) => [k + '_' + a, b])));
   step(k + ' timing');
   const ms = [];
   for (let i = 0; i < runs; i++) { say(`מפריד קטע ${i + 2}…`); t = performance.now(); o = await s.run(feeds); ms.push(Math.round(performance.now() - t)); }
+  R[k + '_gpu_mb_peak'] = Math.round(G.peak / 1e6);
   R[k + '_runs_ms'] = ms;
   await s.release();
   const best = ms.length ? [...ms].sort((a, b) => a - b)[Math.floor(ms.length / 2)] : R[k + '_first_ms'];
