@@ -84,6 +84,15 @@ mlm = ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.
                  minimum_deployment_target=ct.target.iOS17)
 mlm.short_description = 'HTDemucs (Meta, MIT), STFT outside; for StikkoDrum'
 mlm.save(os.path.join(out, 'htd.mlpackage'))
+if os.environ.get('VARIANTS'):   # for finding which kind of op breaks in 16 bits (Mac check only)
+    CONV = {'conv', 'conv_transpose'}; LIN = {'linear', 'matmul'}
+    for tag, sel in (('A_only_conv16', lambda op: op.op_type in CONV), ('B_only_lin16', lambda op: op.op_type in LIN),
+                     ('C_conv32', lambda op: op.op_type not in CONV), ('D_lin32', lambda op: op.op_type not in LIN)):
+        ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
+                   outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
+                   compute_precision=ct.transform.FP16ComputePrecision(op_selector=sel),
+                   minimum_deployment_target=ct.target.iOS17).save(os.path.join(out, f'htd{tag}.mlpackage'))
+        print('variant', tag, flush=True)
 if os.environ.get('FP32'):   # for checking on a Mac only: the same network in 32-bit numbers
     ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
                outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
