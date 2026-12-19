@@ -13,7 +13,7 @@ let n = d.count / 8
 var inL = [Int16](repeating: 0, count: n), inR = inL, outL = inL, outR = inL
 d.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
     let f = p.bindMemory(to: Float.self)
-    func q(_ v: Float) -> Int16 { Int16(max(-32768, min(32767, (v * 32768).rounded()))) }
+    func q(_ v: Float) -> Int16 { let x: Float = (v * 32768).rounded(); return Int16(max(-32768, min(32767, x))) }
     for i in 0..<n { inL[i] = q(f[i]); inR[i] = q(f[n + i]) }
 }
 var t = Date()

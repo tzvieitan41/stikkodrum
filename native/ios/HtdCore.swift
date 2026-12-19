@@ -22,7 +22,9 @@ final class HtdSeparator {
         let cfg = MLModelConfiguration(); cfg.computeUnits = units
         model = try MLModel(contentsOf: compiled, configuration: cfg)
         let N = 4096
-        window = (0..<N).map { 0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(N)) }   // periodic Hann, as torch
+        var win = [Float](repeating: 0, count: N)   // periodic Hann, as torch
+        for k in 0..<N { let ph: Float = 2 * Float.pi * Float(k) / Float(N); win[k] = 0.5 - 0.5 * cos(ph) }
+        window = win
         guard let f = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(N), .FORWARD),
               let i = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(N), .INVERSE) else {
             throw NSError(domain: "Htd", code: 1, userInfo: [NSLocalizedDescriptionKey: "no DFT"])
@@ -41,7 +43,8 @@ final class HtdSeparator {
         ir[0] = 1
         vDSP_DFT_Execute(fwd, ir, ii, &or, &oi)
         fwdScale = 1 / or[1]                         // the impulse's DFT is 1 at every frequency
-        var x = (0..<nfft).map { Float(sin(Double($0) * 0.37) + 0.3 * cos(Double($0) * 1.9)) }
+        var x = [Float](repeating: 0, count: nfft)
+        for k in 0..<nfft { let v = Double(k); let a: Double = sin(v * 0.37), b: Double = cos(v * 1.9); x[k] = Float(a + 0.3 * b) }
         for k in 0..<h { ir[k] = x[2 * k]; ii[k] = x[2 * k + 1] }
         vDSP_DFT_Execute(fwd, ir, ii, &or, &oi)
         var br = [Float](repeating: 0, count: h), bi = br
@@ -69,7 +72,7 @@ final class HtdSeparator {
         for (c, x) in [xl, xr].enumerated() {
             for t in 0..<T {
                 let s0 = t * hop - pad
-                for n in 0..<nfft { let j = s0 + n; fr[n] = x[j >= 0 && j < L ? j : reflect(j, L)] * window[n] }
+                for n in 0..<nfft { let j = s0 + n; let jj = (j >= 0 && j < L) ? j : reflect(j, L); fr[n] = x[jj] * window[n] }
                 for k in 0..<h { ir[k] = fr[2 * k]; ii[k] = fr[2 * k + 1] }
                 vDSP_DFT_Execute(fwd, ir, ii, &or, &oi)
                 let re = pg + (2 * c) * F * T + t, im = pg + (2 * c + 1) * F * T + t
@@ -97,7 +100,8 @@ final class HtdSeparator {
                 vDSP_DFT_Execute(inv, or, oi, &ir, &ii)
                 let s0 = t * hop - pad
                 for n in max(0, -s0)..<min(nfft, L - s0) {
-                    d[s0 + n] += (n & 1 == 0 ? ir[n >> 1] : ii[n >> 1]) * window[n] * back
+                    let v: Float = (n & 1 == 0) ? ir[n >> 1] : ii[n >> 1]
+                    d[s0 + n] += v * window[n] * back
                 }
             }
         }
@@ -127,11 +131,13 @@ final class HtdSeparator {
               _ outL: UnsafeMutablePointer<Int16>, _ outR: UnsafeMutablePointer<Int16>, ready: (Int) -> Bool) throws {
         // demucs: ref = mono mix; normalize by its mean and standard deviation
         var sum = 0.0, sq = 0.0
-        for i in 0..<n { let v = (Double(inL[i]) + Double(inR[i])) / 2 / 32768; sum += v; sq += v * v }
-        let m = sum / Double(max(n, 1)), sd = (max(sq / Double(max(n, 1)) - m * m, 0) * Double(n) / Double(max(n - 1, 1))).squareRoot() + 1e-8
+        for i in 0..<n { let a: Double = Double(inL[i]), b: Double = Double(inR[i]); let v: Double = (a + b) / 65536; sum += v; sq += v * v }
+        let cnt = Double(max(n, 1)), m: Double = sum / cnt
+        let varPop: Double = max(sq / cnt - m * m, 0), unbiased: Double = varPop * cnt / Double(max(n - 1, 1))
+        let sd: Double = unbiased.squareRoot() + 1e-8
         let stride = Int(0.75 * Double(L)), half = L / 2
         var w = [Float](repeating: 0, count: L)
-        for i in 0..<L { w[i] = Float(i < half ? i + 1 : L - i) / Float(half) }
+        for i in 0..<L { let k = i < half ? i + 1 : L - i; w[i] = Float(k) / Float(half) }
         var xl = [Float](repeating: 0, count: L), xr = xl, dl = xl, dr = xl
         let ovl = L - stride
         var tailL = [Float](repeating: 0, count: ovl), tailR = tailL, tailW = tailL, tailAt = 0, tailN = 0
@@ -140,7 +146,10 @@ final class HtdSeparator {
             let len = min(L, n - off), delta = L - len, s0 = off - delta / 2   // padded with the audio around it
             for i in 0..<L {
                 let j = s0 + i
-                if j >= 0 && j < n { xl[i] = Float((Double(inL[j]) / 32768 - m) / sd); xr[i] = Float((Double(inR[j]) / 32768 - m) / sd) }
+                if j >= 0 && j < n {
+                    let a: Double = Double(inL[j]) / 32768, b: Double = Double(inR[j]) / 32768
+                    xl[i] = Float((a - m) / sd); xr[i] = Float((b - m) / sd)
+                }
                 else { xl[i] = 0; xr[i] = 0 }
             }
             try piece(xl, xr, &dl, &dr)
@@ -153,7 +162,8 @@ final class HtdSeparator {
                 if !last && p >= next {
                     nTailL[p - next] = a; nTailR[p - next] = b; nTailW[p - next] = ws
                 } else {
-                    outL[p] = q16(Double(a / ws) * sd + m); outR[p] = q16(Double(b / ws) * sd + m)
+                    let va: Double = Double(a / ws) * sd + m, vb: Double = Double(b / ws) * sd + m
+                    outL[p] = q16(va); outR[p] = q16(vb)
                 }
             }
             tailL = nTailL; tailR = nTailR; tailW = nTailW; tailAt = next; tailN = max(0, min(ovl, off + len - next))
@@ -161,5 +171,5 @@ final class HtdSeparator {
             off = next
         }
     }
-    private func q16(_ v: Double) -> Int16 { Int16(max(-32768, min(32767, (v * 32768).rounded()))) }
+    private func q16(_ v: Double) -> Int16 { let x: Double = (v * 32768).rounded(); return Int16(max(-32768.0, min(32767.0, x))) }
 }
