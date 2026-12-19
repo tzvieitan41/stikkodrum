@@ -26,7 +26,7 @@ jobs:
         with: { name: coreml, path: out, retention-days: 3 }
       - name: Publish to branch lab-coreml
         run: |
-          mkdir -p site/coreml && cp -r out/htd.mlpackage site/coreml/   # (not htd32: Mac check only) && cp out/coreml-meta.json site/coreml/
+          mkdir -p site/coreml && cp -r out/htd.mlpackage out/coreml-meta.json site/coreml/   # (not htd32: Mac check only)
           W=site/coreml/htd.mlpackage/Data/com.apple.CoreML/weights/weight.bin   # over GitHub's 100MB a file: in two halves
           split -b 60m -d -a 1 $W $W. && rm $W && ls -la site/coreml/htd.mlpackage/Data/com.apple.CoreML/weights/
           cd site && printf 'HTDemucs (Meta, MIT) as Core ML for StikkoDrum. Run %s.\n' "${{ github.run_id }}" > coreml/README.txt
