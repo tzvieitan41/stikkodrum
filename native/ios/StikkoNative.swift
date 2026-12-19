@@ -115,7 +115,13 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func available(_ call: CAPPluginCall) {
         var why = ""
-        if #unavailable(iOS 17.0) { why = "iOS" }
+        #if targetEnvironment(simulator) && arch(x86_64)
+        // GitHub's Intel Macs: about 90 s a piece on their CPU, and its drum tracks gave no hits; the simulator check
+        // goes the Open-Unmix way, and the Swift code is checked on an Apple-silicon Mac (htd-swift.yml)
+        why = "Intel simulator"
+        #endif
+        if !why.isEmpty {}
+        else if #unavailable(iOS 17.0) { why = "iOS" }
         else if url == nil || !FileManager.default.fileExists(atPath: url!.path) { why = "no model" }
         else if ProcessInfo.processInfo.physicalMemory < 5_500_000_000 { why = "memory" }
         call.resolve(["ok": why.isEmpty, "why": why])
