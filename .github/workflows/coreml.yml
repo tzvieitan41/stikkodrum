@@ -1,0 +1,44 @@
+# HTDemucs as Core ML for the iPhone app (branch sep-exp only): convert on Linux, check on a Mac, put the model
+# files on branch lab-coreml (to copy under lab/models/coreml/ of the site, where the app downloads them once).
+name: HTDemucs Core ML
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/coreml.yml', 'tools/sep/htd_coreml.py', 'tools/sep/coreml_check.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 "numpy<2" coremltools==8.3.0
+          python tools/sep/htd_coreml.py out && find out -type f | xargs ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: coreml, path: out, retention-days: 3 }
+      - name: Publish to branch lab-coreml
+        run: |
+          mkdir -p site/coreml && cp -r out/htd.mlpackage site/coreml/ && cp out/coreml-meta.json site/coreml/
+          cd site && printf 'HTDemucs (Meta, MIT) as Core ML for StikkoDrum. Run %s.\n' "${{ github.run_id }}" > coreml/README.txt
+          git init -q && git checkout -q -b lab-coreml && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs Core ML (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lab-coreml
+  check:
+    needs: convert
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: coreml, path: out }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2" coremltools==8.3.0
+          python tools/sep/coreml_check.py out
