@@ -94,16 +94,18 @@ for p in range(len(cuts) - 1):
     used_init = []
     for x in dict.fromkeys(need):
         if x in inits: t = onnx.TensorProto(); t.CopyFrom(inits[x]); used_init.append(t)
-    # its weights as one range of htd.f16, offsets from the start of the range (the page hands over just that slice)
-    ext = [t for t in used_init if t.data_location == TensorProto.EXTERNAL]
-    kv = lambda t: {e.key: e for e in t.external_data}
-    lo = min((int(kv(t)['offset'].value) for t in ext), default=0)
-    hi = max((int(kv(t)['offset'].value) + int(kv(t)['length'].value) for t in ext), default=0)
-    for t in ext: kv(t)['offset'].value = str(int(kv(t)['offset'].value) - lo)
+    # its weights packed one after another (the page copies just these ranges of htd.f16 into one buffer per part)
+    ext = sorted((t for t in used_init if t.data_location == TensorProto.EXTERNAL), key=lambda t: int({e.key: e.value for e in t.external_data}['offset']))
+    ranges = []; pos_ = 0
+    for t in ext:
+        e = {x.key: x for x in t.external_data}; off, ln = int(e['offset'].value), int(e['length'].value)
+        if ranges and ranges[-1][0] + ranges[-1][1] == off: ranges[-1][1] += ln
+        else: ranges.append([off, ln])
+        e['offset'].value = str(pos_); pos_ += ln
     g = helper.make_graph(cnodes + nodes, f'htd16_part{p}', [vi_or(x) for x in ins], [vi_or(x) for x in outs], initializer=used_init)
     mm = helper.make_model(g, opset_imports=m.opset_import, ir_version=m.ir_version)
     f = f'htd16-p{p:02d}.onnx'; onnx.save(mm, os.path.join(out, f))
-    parts.append(dict(file=f, inputs=ins, outputs=outs, w_lo=lo, w_hi=hi, run_mb=round((step_bytes[a:b].sum() + cross[a]) / 1e6), cross_in_mb=round(cross[a] / 1e6),
+    parts.append(dict(file=f, inputs=ins, outputs=outs, w_ranges=ranges, w_bytes=pos_, run_mb=round((step_bytes[a:b].sum() + cross[a]) / 1e6), cross_in_mb=round(cross[a] / 1e6),
                       nodes=b - a, bytes=os.path.getsize(os.path.join(out, f))))
     print(f'part {p}: nodes {b - a}, numbers in its run {parts[-1]["run_mb"]} MB (of which coming in {parts[-1]["cross_in_mb"]} MB), '
           f'{len(ins)} in / {len(outs)} out', flush=True)
@@ -117,7 +119,7 @@ env = dict(feeds); t0 = time.time()
 f16 = open(os.path.join(out, 'htd.f16'), 'rb').read()
 for part in parts:
     tmp = os.path.join(out, '_part'); os.makedirs(tmp, exist_ok=True)   # the part with only its slice, as the page gives it
-    open(os.path.join(tmp, 'htd.f16'), 'wb').write(f16[part['w_lo']:part['w_hi']])
+    open(os.path.join(tmp, 'htd.f16'), 'wb').write(b''.join(f16[o:o + n] for o, n in part['w_ranges']))
     open(os.path.join(tmp, 'p.onnx'), 'wb').write(open(os.path.join(out, part['file']), 'rb').read())
     s = ort.InferenceSession(os.path.join(tmp, 'p.onnx'), providers=['CPUExecutionProvider'])
     r = s.run(part['outputs'], {k: env[k] for k in part['inputs']})
