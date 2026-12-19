@@ -179,8 +179,7 @@ function accuracy(o) {   // compare with the same chunk separated on a server (P
 }
 async function bench(ep, runs) {
   const k = ep === 'webgpu' ? 'gpu' : 'cpu';
-  const crashed16 = /create16|create part|gpu created|gpu first run|gpu timing|gpu device lost/.test(R.prev_stopped_at || '') && (R.prev_half !== false);
-  const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32' && (q.get('fp') === '16' || !crashed16);
+  const half = ep === 'webgpu' && R.gpu && R.gpu.f16 && q.get('fp') !== '32';   // the whole 32-bit model is far too big for a phone
   try { localStorage.setItem('htdHalf', half ? '1' : '0'); } catch (e) {}
   R[k + '_half'] = !!half;
   const split = half && meta.parts && !q.get('whole'); R[k + '_parts'] = split ? meta.parts.length : 0;
