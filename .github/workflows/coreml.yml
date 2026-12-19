@@ -11,6 +11,7 @@ permissions:
   contents: write
 jobs:
   convert:
+    if: ${{ !contains(github.event.head_commit.message, '[bisect]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -45,3 +46,15 @@ jobs:
       - run: |
           pip install --quiet "numpy<2" coremltools==8.3.0
           python tools/sep/coreml_check.py out
+  bisect:   # commit message with [bisect]: find on a Mac which kind of op breaks in 16 bits
+    if: ${{ contains(github.event.head_commit.message, '[bisect]') }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1
+          pip install --quiet demucs==4.0.1 "numpy<2" coremltools==8.3.0
+          BISECT=1 python tools/sep/htd_coreml.py out 2>&1 | grep -v "passes/s\|ops/s"

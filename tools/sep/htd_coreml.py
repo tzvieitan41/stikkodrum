@@ -74,6 +74,40 @@ with torch.no_grad():
     torch.backends.mha.set_fastpath_enabled(False)   # plain attention ops (Core ML has no _native_multi_head_attention)
     traced = torch.jit.trace(w, (mix, mag), check_trace=False)
     torch.Tensor.std = torch_std
+if os.environ.get('BISECT'):   # on a Mac: which kind of op gives wrong numbers in 16 bits (prints, saves nothing)
+    from collections import Counter
+    args = dict(inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
+                outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
+                minimum_deployment_target=ct.target.iOS17, compute_units=ct.ComputeUnit.CPU_ONLY)
+    def snr(a, b): return round(float(10 * np.log10((b.astype(np.float64) ** 2).sum() / (((a.astype(np.float64) - b) ** 2).sum() + 1e-20))), 1)
+    def run(tag, sel):
+        try:
+            mm = ct.convert(traced, compute_precision=ct.transform.FP16ComputePrecision(op_selector=sel), **args)
+            t0 = time.time(); o = mm.predict({'mix': pmix, 'mag': pmag}); dt = time.time() - t0
+            print(f'BISECT {tag}: SNR time {snr(np.asarray(o["time"]).reshape(pt.shape), pt)} freq {snr(np.asarray(o["freq"]).reshape(pf.shape), pf)} dB, {dt:.2f} s', flush=True)
+        except Exception as ex:
+            print('BISECT', tag, 'failed:', str(ex)[:200], flush=True)
+    m32 = ct.convert(traced, compute_precision=ct.precision.FLOAT32, **args)
+    kinds = Counter()
+    def walk(block):
+        for op in block.operations:
+            kinds[op.op_type] += 1
+            for b in getattr(op, 'blocks', []): walk(b)
+    walk(m32._mil_program.functions['main'])
+    print('BISECT op kinds', dict(kinds.most_common()), flush=True)
+    run('all16', lambda op: True)
+    ELEM = {'mul', 'sub', 'add', 'square', 'pow', 'real_div'}
+    def feeds_reduce(op, depth=2):
+        for o in op.outputs:
+            for c in o.child_ops:
+                if c.op_type.startswith('reduce') or (depth > 1 and c.op_type in ELEM and feeds_reduce(c, depth - 1)): return True
+        return False
+    run('norms32', lambda op: not (op.op_type.startswith('reduce') or op.op_type in {'sqrt', 'rsqrt', 'real_div', 'inverse'}
+                                   or (op.op_type in ELEM and feeds_reduce(op))))
+    for k in kinds:
+        if k not in ('const', 'conv', 'conv_transpose', 'linear', 'matmul'):
+            run('all16_but_' + k, lambda op, k=k: op.op_type != k)
+    sys.exit(0)
 # all in 16 bits gives wrong numbers (checked on a Mac: the 32-bit model matches PyTorch, the 16-bit one does not);
 # sums, means, norms and roots stay 32-bit, everything else 16-bit
 KEEP32 = {'reduce_mean', 'reduce_sum', 'reduce_sum_square', 'reduce_l2_norm', 'sqrt', 'rsqrt', 'pow', 'real_div', 'inverse',
