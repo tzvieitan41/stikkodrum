@@ -23,7 +23,7 @@
     var ok=await until(function(){ return !__drum.loading && !__drum.htdEarly && document.getElementById('overlay').hidden; }, 600000);   // (with HTDemucs: the whole song done)
     clearInterval(iv);
     log('song', {ok:ok, seconds:(Date.now()-t1)/1000, duration:Math.round(__drum.duration||0), hits:(__drum.hits||[]).length,
-      separation:!!__drum.sepOk, htd:!!__drum.htd, why:__drum.sepWhy||'', copies:maxW, message:document.getElementById('msg').textContent});
+      separation:!!__drum.sepOk, htd:!!__drum.htd, why:__drum.sepWhy||'', stemRms:(function(){ try{ var d=__drum.stem.getChannelData(0), s=0; for(var i=0;i<d.length;i+=7) s+=d[i]*d[i]; return +Math.sqrt(s/(d.length/7)).toFixed(4); }catch(e){ return null; } })(), copies:maxW, message:document.getElementById('msg').textContent});
     document.getElementById('playBtn').click();
     await wait(4000);
     log('play', {playing:!!__drum.playing, ctx:__drum.ctx && __drum.ctx.state, position:+(heardPos(performance.now())||0).toFixed(2)});

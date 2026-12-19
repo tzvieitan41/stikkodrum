@@ -10,7 +10,10 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-15, macos-15-intel] }   # Apple silicon as the iPhone; Intel as the simulator check's Mac
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -28,4 +31,4 @@ jobs:
           cat $W/weight.bin.0 $W/weight.bin.1 > $W/weight.bin && rm $W/weight.bin.0 $W/weight.bin.1
           xcrun coremlcompiler compile models/htd/htd.mlpackage out/
           swiftc -O -o htd_cli native/ios/HtdCore.swift tools/sep/htd_cli/main.swift
-          for u in gpu cpu; do ./htd_cli out/htd.mlmodelc in.f32 out-$u.f32 $u && python3 tools/sep/htd_ref.py compare ref.f32 out-$u.f32; done
+          for u in cpu gpu; do ./htd_cli out/htd.mlmodelc in.f32 out-$u.f32 $u && python3 tools/sep/htd_ref.py compare ref.f32 out-$u.f32; done

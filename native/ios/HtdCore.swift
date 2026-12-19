@@ -16,6 +16,7 @@ final class HtdSeparator {
     private let fwd: vDSP_DFT_Setup, inv: vDSP_DFT_Setup
     private var fwdScale: Float = 1, invScale: Float = 1
     private let mixIn: MLMultiArray, magIn: MLMultiArray
+    private var told = false
 
     init(compiled: URL, units: MLComputeUnits, L: Int = 343980) throws {
         self.L = L; let T = (L + 1023) / 1024; self.T = T
@@ -85,6 +86,7 @@ final class HtdSeparator {
             throw NSError(domain: "Htd", code: 2, userInfo: [NSLocalizedDescriptionKey: "no outputs"])
         }
         // the time branch's drums (source 0), then the frequency branch's through the inverse STFT added on
+        if !told { told = true; print("HtdCore: outputs", ot.dataType.rawValue, ot.shape, ot.strides, of.dataType.rawValue, of.shape, of.strides) }
         let ts = ot.strides.map { $0.intValue }, fs = of.strides.map { $0.intValue }
         let get = reader(ot), getf = reader(of)
         for c in 0..<2 { let d = c == 0 ? dl : dr, b = c * ts[2]; for i in 0..<L { d[i] = get(b + i * ts[3]) } }
