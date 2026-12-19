@@ -71,6 +71,7 @@ pmix, pmag = page_inputs()
 with torch.no_grad():
     pt, pf = [v.numpy() for v in w(torch.from_numpy(pmix), torch.from_numpy(pmag))]
     torch.Tensor.std = safe_std
+    torch.backends.mha.set_fastpath_enabled(False)   # plain attention ops (Core ML has no _native_multi_head_attention)
     traced = torch.jit.trace(w, (mix, mag), check_trace=False)
     torch.Tensor.std = torch_std
 mlm = ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
