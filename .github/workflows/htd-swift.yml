@@ -1,0 +1,31 @@
+# The iPhone app's HTDemucs drum separation (native/ios/HtdCore.swift, its own STFT and pieces) against demucs'
+# own apply_model, on a Mac: a 30 s test song, built as a command-line tool around the same Swift file.
+name: HTDemucs Swift check
+on:
+  push:
+    branches: [main]
+    paths: ['native/ios/HtdCore.swift', 'tools/sep/htd_cli.swift', 'tools/sep/htd_ref.py', '.github/workflows/htd-swift.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Test song and demucs' drums
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy torch==2.5.1 torchaudio==2.5.1 demucs==4.0.1 soundfile
+          python3 tools/bench/egmd_songs.py data --split test --n 1 --max-dur 30 --seed 3 --perc 0.3 --fills 0.5
+          S=$(ls data/*.wav | head -1); echo "song $S"
+          python3 tools/sep/htd_ref.py make "$S" in.f32 ref.f32
+      - name: Swift
+        run: |
+          W=models/htd/htd.mlpackage/Data/com.apple.CoreML/weights
+          cat $W/weight.bin.0 $W/weight.bin.1 > $W/weight.bin && rm $W/weight.bin.0 $W/weight.bin.1
+          xcrun coremlcompiler compile models/htd/htd.mlpackage out/
+          swiftc -O -o htd_cli native/ios/HtdCore.swift tools/sep/htd_cli.swift
+          for u in gpu cpu; do ./htd_cli out/htd.mlmodelc in.f32 out-$u.f32 $u && python3 tools/sep/htd_ref.py compare ref.f32 out-$u.f32; done
