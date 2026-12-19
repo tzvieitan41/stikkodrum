@@ -1856,7 +1856,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.23.1';
+var APP_VERSION = '0.23.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -1869,7 +1869,8 @@ $('setAbout').addEventListener('click', function(){ closeSettings(); openAbout()
 // temporary (December 2026): the bigger drum separation (HTDemucs) on Apple's Core ML, its speed and accuracy on this
 // iPhone (native HtdTest in StikkoNative.swift); the result is copied for the chat
 (function(){
-  if(!(window.NATIVE && Capacitor.getPlatform && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('HtdTest'))) return;
+  // (NATIVE is set further down the file, so ask Capacitor here)
+  if(!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.getPlatform()==='ios' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('HtdTest'))) return;
   var HT=Capacitor.Plugins.HtdTest||Capacitor.registerPlugin('HtdTest'), btn=$('setHtd'), out=$('htdOut'), result=null, busy=false;
   btn.hidden=false;
   btn.addEventListener('click', function(){
