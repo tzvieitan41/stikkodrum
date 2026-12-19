@@ -1,0 +1,38 @@
+2026-12-19 09:58:08.269 App[17373:53625] DiskCookieStorage changing policy from 2 to 0, cookie file: file:///Users/runner/Library/Developer/CoreSimulator/Devices/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9/data/Containers/Data/Application/D38B0FEF-02FA-4392-AE51-F2A3A64A5538/Library/Cookies/com.stikkodrum.app.binarycookies
+⚡️  Loading app at capacitor://localhost...
+⚡️  To Native ->  MusicPicker addListener 103439729
+⚡️  To Native ->  App addListener 103439730
+⚡️  To Native ->  App addListener 103439731
+⚡️  To Native ->  App getLaunchUrl 103439732
+⚡️  To Native ->  App addListener 103439733
+⚡️  TO JS undefined
+⚡️  [log] - AUTOTEST start {"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148","url":"capacitor://localhost","cores":4,"memory":null,"wasm":true,"simd":true,"worker":true,"caches":"object","audioSession":true,"platform":"ios"}
+⚡️  WebView loaded
+⚡️  [log] - AUTOTEST song {"ok":true,"seconds":50.025,"duration":51,"hits":265,"separation":true,"why":"","copies":2,"message":""}
+⚡️  [log] - AUTOTEST play {"playing":true,"ctx":"running","position":3.89}
+⚡️  [log] - AUTOTEST drumsOnly {"ok":true,"seconds":12.618}
+⚡️  [info] - pads: 12 recorded
+⚡️  [log] - AUTOTEST pads {"why":{},"durations":{"kick":0.695,"snare":0.445,"hh":0.207,"hho":1.752,"hhp":0.272,"t1":0.738,"t2":0.734,"ft":1,"ride":0.95,"ride-edge":2.039,"c1":1.639,"c2":2.347},"snareKit":27.21,"ctxRate":48000}
+⚡️  To Native ->  Haptics impact 103439734
+⚡️  TO JS undefined
+⚡️  To Native ->  Filesystem getUri 103439735
+⚡️  [log] - AUTOTEST haptics {"ok":true}
+⚡️  TO JS {"uri":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/D38B0FEF-02FA-4392-AE51-F2A3A64A5538\/Documents\/Inbox\/shared-test.mp3"}
+⚡️  To Native ->  Filesystem readFile 103439736
+⚡️  TO JS {"data":"SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYyLjMuMTAwAAAAAAAAAAAAAAD\/+6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABJbmZvAAAADwAAB5MAD3cvAAMFCAoNDxIVFxocHyEkJyksLjAzNTk7PkBCRUdLTVBSVFdZXV9hZGZpa25xc3Z4e32Ag4WIio2PkZSXmpyfoaOmqayusLO1uLq+wMLFx8rM0NLU19nc3u
+⚡️  To Native ->  Filesystem deleteFile 103439737
+⚡️  TO JS undefined
+⚡️  To Native ->  Filesystem stat 103439738
+ERROR MESSAGE:  {"code":"OS-PLUG-FILE-0008","message":"'stat' failed because file at 'file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/D38B0FEF-02FA-4392-AE51-F2A3A64A5538\/Documents\/Inbox\/shared-test.mp3'  does not exist.","errorMessage":"'stat' failed because file at 'file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/D38B0FEF-02FA-
+⚡️  [error] - {"code":"OS-PLUG-FILE-0008","message":"'stat' failed because file at 'file:///Users/runner/Library/Developer/CoreSimulator/Devices/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9/data/Containers/Data/Application/D38B0FEF-02FA-4392-AE51-F2A3A64A5538/Documents/Inbox/shared-test.mp3'  does not exist.","errorMessage":"'stat' failed because file at 'file:///Users/runner/Library/Developer/CoreSimulator/Devices/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9/data/Containers/Data/Application/D38B0FEF-02FA-4392-AE51-F2A3A64A5538/Documents/Inbox/shared-test.mp3'  does not exist."}
+⚡️  [log] - AUTOTEST openIn {"ok":true,"seconds":2.865,"song":"shared-test.mp3","hits":265,"inboxCopyLeft":false}
+⚡️  [log] - AUTOTEST chooser {"shown":true}
+⚡️  To Native ->  MusicPicker pick 103439739
+⚡️  [log] - AUTOTEST musicShown {"available":true,"endedEarly":null}
+⚡️  To Native ->  MusicPicker close 103439740
+⚡️  TO JS undefined
+ERROR MESSAGE:  {"message":"Closed","code":"CANCELLED","errorMessage":"Closed"}
+⚡️  [error] - {"message":"Closed","code":"CANCELLED","errorMessage":"Closed"}
+⚡️  [log] - AUTOTEST music {"code":"CANCELLED","message":"Closed"}
+⚡️  [log] - AUTOTEST done {"errors":[],"seconds":96.428}
+com.stikkodrum.app: 17373
