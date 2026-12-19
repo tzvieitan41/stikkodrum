@@ -110,10 +110,7 @@ final class HtdSeparator {
             let p = a.dataPointer.bindMemory(to: Float16.self, capacity: 1)
             return { Float(p[$0]) }
             #else
-            let p = a.dataPointer.bindMemory(to: UInt16.self, capacity: 1)   // Intel Macs (the simulator): no Float16
-            return { v in var f: Float = 0, h = p[v]
-                var src = vImage_Buffer(data: &h, height: 1, width: 1, rowBytes: 2), dst = vImage_Buffer(data: &f, height: 1, width: 1, rowBytes: 4)
-                vImageConvert_Planar16FtoPlanarF(&src, &dst, 0); return f }
+            return { a[$0].floatValue }   // Intel Macs (the simulator) have no Float16: slow, but only there
             #endif
         case .double:
             let p = a.dataPointer.bindMemory(to: Double.self, capacity: 1)
