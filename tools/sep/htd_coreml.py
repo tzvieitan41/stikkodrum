@@ -108,31 +108,30 @@ if os.environ.get('BISECT'):   # on a Mac: which kind of op gives wrong numbers 
         if k not in ('const', 'conv', 'conv_transpose', 'linear', 'matmul'):
             run('all16_but_' + k, lambda op, k=k: op.op_type != k)
     sys.exit(0)
-# all in 16 bits gives wrong numbers (checked on a Mac: the 32-bit model matches PyTorch, the 16-bit one does not);
-# sums, means, norms and roots stay 32-bit, everything else 16-bit
-KEEP32 = {'reduce_mean', 'reduce_sum', 'reduce_sum_square', 'reduce_l2_norm', 'sqrt', 'rsqrt', 'pow', 'real_div', 'inverse',
-          'layer_norm', 'instance_norm', 'batch_norm', 'l2_norm', 'softmax'}
+# all in 16 bits gives wrong numbers (Mac check: -10 dB): squares of values over 256 pass 65504 inside the norms and
+# standard deviations. The ops that feed a mean (x - mean, its square) and the means, roots and divisions stay 32-bit
+# (52/32 dB, and a little faster); convolutions, matrices and the rest are 16-bit.
+ELEM = {'mul', 'sub', 'add', 'square', 'pow', 'real_div'}
+def feeds_reduce(op, depth=2):
+    for o in op.outputs:
+        for c in o.child_ops:
+            if c.op_type.startswith('reduce') or (depth > 1 and c.op_type in ELEM and feeds_reduce(c, depth - 1)): return True
+    return False
+def fp16_ok(op):
+    return not (op.op_type.startswith('reduce') or op.op_type in {'sqrt', 'rsqrt', 'real_div', 'inverse'}
+                or (op.op_type in ELEM and feeds_reduce(op)))
 mlm = ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
                  outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
-                 compute_precision=ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type not in KEEP32),
+                 compute_precision=ct.transform.FP16ComputePrecision(op_selector=fp16_ok),
                  minimum_deployment_target=ct.target.iOS17)
 mlm.short_description = 'HTDemucs (Meta, MIT), STFT outside; for StikkoDrum'
 mlm.save(os.path.join(out, 'htd.mlpackage'))
-if os.environ.get('VARIANTS'):   # for finding which kind of op breaks in 16 bits (Mac check only)
-    CONV = {'conv', 'conv_transpose'}; LIN = {'linear', 'matmul'}
-    for tag, sel in (('A_only_conv16', lambda op: op.op_type in CONV), ('B_only_lin16', lambda op: op.op_type in LIN),
-                     ('C_conv32', lambda op: op.op_type not in CONV), ('D_lin32', lambda op: op.op_type not in LIN)):
-        ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
-                   outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
-                   compute_precision=ct.transform.FP16ComputePrecision(op_selector=sel),
-                   minimum_deployment_target=ct.target.iOS17).save(os.path.join(out, f'htd{tag}.mlpackage'))
-        print('variant', tag, flush=True)
 if os.environ.get('FP32'):   # for checking on a Mac only: the same network in 32-bit numbers
     ct.convert(traced, inputs=[ct.TensorType(name='mix', shape=(1, 2, L)), ct.TensorType(name='mag', shape=(1, 4, F, T))],
                outputs=[ct.TensorType(name='time'), ct.TensorType(name='freq')], convert_to='mlprogram',
                compute_precision=ct.precision.FLOAT32, minimum_deployment_target=ct.target.iOS17).save(os.path.join(out, 'htd32.mlpackage'))
 NS = 4000
-meta = dict(model='htdemucs', L=L, T=T, F=F, sources=m.sources, time_stride=pt.size // NS, freq_stride=pf.size // NS,
+meta = dict(model='htdemucs', precision='fp16, norms fp32', L=L, T=T, F=F, sources=m.sources, time_stride=pt.size // NS, freq_stride=pf.size // NS,
             ref_time=[float('%.6g' % v) for v in pt.reshape(-1)[::pt.size // NS][:NS]],
             ref_freq=[float('%.6g' % v) for v in pf.reshape(-1)[::pf.size // NS][:NS]])
 np.save(os.path.join(out, 'page_time.npy'), pt); np.save(os.path.join(out, 'page_freq.npy'), pf)
