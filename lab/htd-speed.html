@@ -147,7 +147,7 @@ async function partSessions(ep) {   // the model in parts: the GPU holds one par
   for (let i = 0; i < meta.parts.length; i++) {
     step('create part ' + (i + 1)); say(`מכין את כרטיס המסך: חלק ${i + 1} מתוך ${meta.parts.length}…`);
     S.push(await ort.InferenceSession.create(base + meta.parts[i].file, { executionProviders: [epOpt(ep, 'lazyRelease')], enableCpuMemArena: false,
-      enableMemPattern: false, externalData: [{ path: 'htd.f16', data: w }] }));
+      enableMemPattern: false, externalData: [{ path: 'htd.f16', data: w.subarray(meta.parts[i].w_lo, meta.parts[i].w_hi) }] }));
   }
   w = null;
   return { parts: S, async run(feeds, tag) {

@@ -91,11 +91,19 @@ for p in range(len(cuts) - 1):
     ins = list(dict.fromkeys(x for x in need if x not in mine and x not in inits and x not in consts))
     outs = [o for n in nodes for o in n.output if o and (last.get(o, -1) >= b or o in gout)]
     cnodes = list({id(consts[x]): consts[x] for x in need if x in consts}.values())
-    used_init = [inits[x] for x in dict.fromkeys(need) if x in inits]
+    used_init = []
+    for x in dict.fromkeys(need):
+        if x in inits: t = onnx.TensorProto(); t.CopyFrom(inits[x]); used_init.append(t)
+    # its weights as one range of htd.f16, offsets from the start of the range (the page hands over just that slice)
+    ext = [t for t in used_init if t.data_location == TensorProto.EXTERNAL]
+    kv = lambda t: {e.key: e for e in t.external_data}
+    lo = min((int(kv(t)['offset'].value) for t in ext), default=0)
+    hi = max((int(kv(t)['offset'].value) + int(kv(t)['length'].value) for t in ext), default=0)
+    for t in ext: kv(t)['offset'].value = str(int(kv(t)['offset'].value) - lo)
     g = helper.make_graph(cnodes + nodes, f'htd16_part{p}', [vi_or(x) for x in ins], [vi_or(x) for x in outs], initializer=used_init)
     mm = helper.make_model(g, opset_imports=m.opset_import, ir_version=m.ir_version)
     f = f'htd16-p{p:02d}.onnx'; onnx.save(mm, os.path.join(out, f))
-    parts.append(dict(file=f, inputs=ins, outputs=outs, run_mb=round((step_bytes[a:b].sum() + cross[a]) / 1e6), cross_in_mb=round(cross[a] / 1e6),
+    parts.append(dict(file=f, inputs=ins, outputs=outs, w_lo=lo, w_hi=hi, run_mb=round((step_bytes[a:b].sum() + cross[a]) / 1e6), cross_in_mb=round(cross[a] / 1e6),
                       nodes=b - a, bytes=os.path.getsize(os.path.join(out, f))))
     print(f'part {p}: nodes {b - a}, numbers in its run {parts[-1]["run_mb"]} MB (of which coming in {parts[-1]["cross_in_mb"]} MB), '
           f'{len(ins)} in / {len(outs)} out', flush=True)
@@ -106,12 +114,17 @@ for p, part in enumerate(parts):
 # check: the parts one after another give what the whole graph gives (on this CPU)
 whole = ort.InferenceSession(os.path.join(out, 'htd16.onnx'), providers=['CPUExecutionProvider']).run(None, feeds)
 env = dict(feeds); t0 = time.time()
+f16 = open(os.path.join(out, 'htd.f16'), 'rb').read()
 for part in parts:
-    s = ort.InferenceSession(os.path.join(out, part['file']), providers=['CPUExecutionProvider'])
+    tmp = os.path.join(out, '_part'); os.makedirs(tmp, exist_ok=True)   # the part with only its slice, as the page gives it
+    open(os.path.join(tmp, 'htd.f16'), 'wb').write(f16[part['w_lo']:part['w_hi']])
+    open(os.path.join(tmp, 'p.onnx'), 'wb').write(open(os.path.join(out, part['file']), 'rb').read())
+    s = ort.InferenceSession(os.path.join(tmp, 'p.onnx'), providers=['CPUExecutionProvider'])
     r = s.run(part['outputs'], {k: env[k] for k in part['inputs']})
     env.update(zip(part['outputs'], r))
     for k in part['drop']: env.pop(k, None)
 # (16-bit numbers: the CPU rounds a little differently at the cuts, so compare as a signal-to-noise ratio)
+import shutil; shutil.rmtree(os.path.join(out, '_part'), ignore_errors=True)
 a = np.concatenate([env[o].astype(np.float64).ravel() for o in gout]); w_ = np.concatenate([w.astype(np.float64).ravel() for w in whole])
 diff = float(np.abs(a - w_).max()); snr = float(10 * np.log10((w_ ** 2).sum() / (((a - w_) ** 2).sum() + 1e-20)))
 print('parts vs whole graph: max difference', diff, 'SNR', round(snr, 1), 'dB, in', round(time.time() - t0, 1), 's', flush=True)
