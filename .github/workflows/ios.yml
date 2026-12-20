@@ -66,7 +66,8 @@ jobs:
           xcodebuild -project "$C/StikkoDrum-iOS/ios/App/App.xcodeproj" -scheme App -configuration Debug -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/zipdd" CODE_SIGNING_ALLOWED=NO build | tail -15
           NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app.dev (a test copy, next to the App Store app)."
-          if gh release view ios-project >/dev/null 2>&1; then
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "not main: the release stays as it is"
+          elif gh release view ios-project >/dev/null 2>&1; then
             gh release upload ios-project "$RUNNER_TEMP/StikkoDrum-iOS.zip" --clobber; gh release edit ios-project --notes "$NOTE"
           else
             gh release create ios-project "$RUNNER_TEMP/StikkoDrum-iOS.zip" --prerelease --title "StikkoDrum iPhone: Xcode project" --notes "$NOTE"

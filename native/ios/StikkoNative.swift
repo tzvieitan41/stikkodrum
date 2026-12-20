@@ -91,27 +91,41 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
 
 // HtdSep: the drum track by HTDemucs (Meta, MIT) on Core ML (native/ios/HtdCore.swift), the bigger separation that
 // only the iPhone app has. The model is compiled into the app (public/models/htd/htd.mlmodelc, scripts/build-ios.sh).
-// The song goes over in 16-bit pieces as base64, and the drums come back the same way while the rest is still
-// being separated (event "ready" {n}: samples 0..<n are final).
-//   available()           -> {ok, why}   (iOS 17, the model in the app, 6 GB of memory or more)
-//   begin({n})             a song of n samples at 44.1 kHz (stereo)
-//   put({at, l, r})        samples from at, each channel base64 of 16-bit little-endian
-//   run()                 -> {secs} when the whole song is done; events "ready" {n}
-//   get({at, k})          -> {l, r} of k samples from at (only below the last "ready")
-//   end()                  stops and frees the song (the model stays loaded)
+// The song comes in 16-bit pieces as base64. The drums go back as files (16-bit, left then right), one per piece of
+// the song as it is done, read by the page with fetch: no big text through the bridge (Xcode's log printed all of
+// it, which made the app crawl when run from Xcode, 0.24.x).
+//   available()            -> {ok, why}   (iOS 17, the model in the app, 6 GB of memory or more)
+//   begin({n})              a song of n samples at 44.1 kHz (stereo)
+//   put({at, l, r})         samples from at, each channel base64 of 16-bit little-endian
+//   run()                  -> {secs, load, model, dsp} when the whole song is done; event "ready" {n} after each piece
+//   parts({from})          -> {parts: [{from, to, url}]}: the drums files from sample `from` on
+//   end()                   stops and frees the song and its files (the model stays loaded)
+// While the app is not in front (another app, the screen locked) the separation waits: the GPU is not ours then.
 @objc(HtdSepPlugin)
 public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "HtdSepPlugin"
     public let jsName = "HtdSep"
-    public let pluginMethods: [CAPPluginMethod] = ["available", "begin", "put", "run", "get", "end"].map {
+    public let pluginMethods: [CAPPluginMethod] = ["available", "begin", "put", "run", "parts", "end"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private var sep: HtdSeparator?
     private var inL: UnsafeMutablePointer<Int16>?, inR: UnsafeMutablePointer<Int16>?
     private var outL: UnsafeMutablePointer<Int16>?, outR: UnsafeMutablePointer<Int16>?
-    private var n = 0, ready = 0, gen = 0
+    private var n = 0, gen = 0, active = true
+    private var done: [(from: Int, to: Int, url: String)] = []
     private let lock = NSLock(), work = DispatchQueue(label: "htd", qos: .userInitiated)
     private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/htd/htd.mlmodelc") }
+    private var dir: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("htd-parts") }
+
+    override public func load() {
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(true) }
+        nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(false) }
+        try? FileManager.default.removeItem(at: dir)   // what a closed app left
+    }
+    private func setActive(_ a: Bool) { lock.lock(); active = a; lock.unlock() }
+    private func isActive() -> Bool { lock.lock(); defer { lock.unlock() }; return active }
+    private func live(_ my: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == my }
 
     @objc func available(_ call: CAPPluginCall) {
         var why = ""
@@ -126,9 +140,10 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         else if ProcessInfo.processInfo.physicalMemory < 5_500_000_000 { why = "memory" }
         call.resolve(["ok": why.isEmpty, "why": why])
     }
-    private func free() {
+    private func free() {   // with the lock held
         for p in [inL, inR, outL, outR] { p?.deallocate() }
-        inL = nil; inR = nil; outL = nil; outR = nil; n = 0; ready = 0
+        inL = nil; inR = nil; outL = nil; outR = nil; n = 0; done = []
+        try? FileManager.default.removeItem(at: dir)
     }
     @objc func begin(_ call: CAPPluginCall) {
         let k = call.getInt("n") ?? 0
@@ -139,6 +154,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.n = k
                 self.inL = .allocate(capacity: k); self.inR = .allocate(capacity: k); self.outL = .allocate(capacity: k); self.outR = .allocate(capacity: k)
                 for p in [self.inL!, self.inR!, self.outL!, self.outR!] { p.initialize(repeating: 0, count: k) }
+                try? FileManager.default.createDirectory(at: self.dir, withIntermediateDirectories: true)
             }
             self.lock.unlock(); call.resolve()
         }
@@ -157,9 +173,11 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         ok ? call.resolve() : call.reject("bad piece", "BAD")
     }
     @objc func run(_ call: CAPPluginCall) {
-        lock.lock(); let my = gen, k = n, a = inL, b = inR, c = outL, d = outR; lock.unlock()
+        lock.lock(); let my = gen, k = n, a = inL, b = inR, c = outL, d = outR, folder = dir; lock.unlock()
         guard k > 0, let a = a, let b = b, let c = c, let d = d else { call.reject("no song", "NO_SONG"); return }
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = true }   // no auto-lock mid-song
         work.async {
+            defer { DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false } }
             do {
                 let t0 = Date()
                 #if targetEnvironment(simulator)
@@ -167,29 +185,44 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                 #else
                 let units = MLComputeUnits.cpuAndGPU  // the fastest on the iPhone 16e; the Neural Engine closed the app
                 #endif
-                if self.sep == nil, let u = self.url { print("HtdSep: loading"); self.sep = try HtdSeparator(compiled: u, units: units) }
+                if self.sep == nil, let u = self.url { self.sep = try HtdSeparator(compiled: u, units: units) }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
-                let load = -t0.timeIntervalSinceNow
-                print("HtdSep: loaded in", load, "s; separating", k, "samples")
-                try sep.song(a, b, k, c, d) { r in
-                    print("HtdSep: ready", r)
-                    self.lock.lock(); let live = self.gen == my; if live { self.ready = r }; self.lock.unlock()
-                    if live { self.notifyListeners("ready", data: ["n": r]) }
-                    return live
+                let load = -t0.timeIntervalSinceNow, m0 = sep.modelSecs, d0 = sep.dspSecs
+                print("HtdSep: model ready in", load, "s; separating", k, "samples")
+                var prev = 0, tries = 0
+                // wait while the app is not in front (true: go on; false: this song was stopped)
+                let waitActive: () -> Bool = {
+                    while self.live(my) && !self.isActive() { Thread.sleep(forTimeInterval: 0.3) }
+                    return self.live(my)
                 }
-                self.lock.lock(); let live = self.gen == my; self.lock.unlock()
-                live ? call.resolve(["secs": -t0.timeIntervalSinceNow, "load": load]) : call.reject("stopped", "STOPPED")
+                try sep.song(a, b, k, c, d, retry: { err in
+                    tries += 1
+                    print("HtdSep: piece failed (try \(tries)):", err)
+                    if !self.isActive() { return waitActive() }    // sent to the background mid-piece: again once back
+                    return tries <= 2 && self.live(my)
+                }) { r in
+                    tries = 0
+                    guard self.live(my) else { return false }
+                    // the drums from prev to r, as a file: left then right, 16-bit
+                    let f = folder.appendingPathComponent("\(my)-\(prev).pcm")
+                    var data = Data(bytes: c + prev, count: 2 * (r - prev)); data.append(Data(bytes: d + prev, count: 2 * (r - prev)))
+                    do { try data.write(to: f) } catch { print("HtdSep: write", error); return false }
+                    self.lock.lock(); let ok = self.gen == my; if ok { self.done.append((prev, r, f.absoluteString)) }; self.lock.unlock()
+                    if !ok { return false }
+                    prev = r
+                    self.notifyListeners("ready", data: ["n": r])
+                    return r >= k || waitActive()
+                }
+                let model = sep.modelSecs - m0, dsp = sep.dspSecs - d0, secs = -t0.timeIntervalSinceNow
+                print("HtdSep: done in", secs, "s (network", model, "s, our part", dsp, "s)")
+                self.live(my) ? call.resolve(["secs": secs, "load": load, "model": model, "dsp": dsp]) : call.reject("stopped", "STOPPED")
             } catch { call.reject(String(describing: error), "FAILED") }
         }
     }
-    @objc func get(_ call: CAPPluginCall) {
-        let at = call.getInt("at") ?? 0
-        lock.lock()
-        let k = min(call.getInt("k") ?? 0, ready - at)
-        guard at >= 0, k > 0, let l = outL, let r = outR else { lock.unlock(); call.reject("not ready", "NOT_READY"); return }
-        let dl = Data(bytes: l + at, count: 2 * k), dr = Data(bytes: r + at, count: 2 * k)
-        lock.unlock()
-        call.resolve(["l": dl.base64EncodedString(), "r": dr.base64EncodedString(), "k": k])
+    @objc func parts(_ call: CAPPluginCall) {
+        let from = call.getInt("from") ?? 0
+        lock.lock(); let list = done.filter { $0.to > from }.map { ["from": $0.from, "to": $0.to, "url": $0.url] as [String: Any] }; lock.unlock()
+        call.resolve(["parts": list])
     }
     @objc func end(_ call: CAPPluginCall) {
         lock.lock(); gen += 1; let g = gen; lock.unlock()

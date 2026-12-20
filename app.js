@@ -225,7 +225,7 @@ function loadFile(file, fromList){
   usage(file.demo ? 'demo' : 'song', true);
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
-  stopAll(); clearTimeline(); setMsg(''); setListen('mix', true);
+  stopAll(); clearTimeline(); setMsg(''); setListen('mix', true); listenReady(-1); S.htdMono=null; S.htdProg=0;
   S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
   ensureCtx();
   $('fname').textContent = file.name;
@@ -268,7 +268,7 @@ function loadFile(file, fromList){
     return sepP.then(function(stem){
       if(token!==S.fileToken) return;
       var src = stem || buf;
-      if(stem){ S.stem=stem; S.sepOk=true; $('listen').hidden=false; }
+      if(stem){ S.stem=stem; S.sepOk=true; listenReady(100); if(S.htdEarly) setMsg(t('htdLast')); }
       if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null; return file.demo; }   // the demo song comes with its drummer's own notes
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
@@ -279,7 +279,8 @@ function loadFile(file, fromList){
       // and the full song (toms and cymbals, which the separation model partly removes; already under way)
       return anaP.then(function(a){
         if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats}; }
-        return toMono(stem).then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null); }).then(function(rs){
+        var monoP = (S.htd && S.htdMono) ? Promise.resolve({data:S.htdMono, sr:SEP_SR}) : toMono(stem); S.htdMono=null;   // (HTDemucs: made while its parts came in)
+        return monoP.then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null); }).then(function(rs){
         if(token!==S.fileToken) return null;
         return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, ((long||lowMem)&&!S.htdEarly)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
@@ -446,7 +447,7 @@ function htdStop(){
   if(S.htdRun){ S.htdRun=false; try{ HTD.end(); }catch(e){} }
   if(S.htdH){ try{ S.htdH.remove(); }catch(e){} S.htdH=null; }
 }
-// the bridge carries text: 16-bit samples as base64 (little-endian, as the phone)
+// the song goes over as text: 16-bit samples as base64 (little-endian, as the phone)
 function b64i16(f, at, k){
   var a=new Int16Array(k), i, v;
   for(i=0;i<k;i++){ v=Math.round(f[at+i]*32768); a[i]=v>32767?32767:(v<-32768?-32768:v); }
@@ -454,12 +455,19 @@ function b64i16(f, at, k){
   for(i=0;i<u.length;i+=C) s+=String.fromCharCode.apply(null, u.subarray(i, i+C));
   return btoa(s);
 }
-function unb64i16(b, out, at){
-  var s=atob(b), n=s.length>>1, i, v;
-  for(i=0;i<n;i++){ v=s.charCodeAt(2*i)|(s.charCodeAt(2*i+1)<<8); out[at+i]=(v>=32768?v-65536:v)/32768; }
-  return n;
+// "drums only" and "no drums" wait for the whole drum track: shown (and greyed, with how far it is) while the song
+// can already be played, then usable
+function listenReady(pct){
+  var ready = pct>=100;
+  Array.prototype.forEach.call(document.querySelectorAll('#listen button'), function(b){
+    if(b.dataset.mode==='mix') return;
+    b.disabled=!ready; b.textContent=t(b.dataset.mode)+(ready||pct<0?'':' · '+pct+'%');
+  });
+  if(pct>=0) $('listen').hidden=false;
 }
-// onPart(stem, n): the drum track's first n samples are done (the rest of stem is still silent)
+// The drum track, as the phone separates it: begin, the song in pieces, run; each piece of the song that is done
+// comes back as a file (parts), read with fetch. onPart(stem, n, mono): its first n samples are done (mono: the
+// same as one channel, for the hit analysis), the rest still silent. S.htdProg: how far, 0..1.
 function separateHtd(buf, token, onPart){
   var key=songKey(buf,'htd1-'), dbP=stemDB();
   overlay(true,t('separating'),0.05);
@@ -468,20 +476,31 @@ function separateHtd(buf, token, onPart){
     return to44k(buf, true).then(function(mix){
       if(token!==S.fileToken) return null;
       var n=mix.left.length, stem=S.ctx.createBuffer(2,n,SEP_SR), oL=stem.getChannelData(0), oR=stem.getChannelData(1);
-      var STEP=1<<18, got=0, ready=0, pulling=null;
-      htdStop(); S.htdRun=true;
+      var mono=new Float32Array(n), STEP=1<<18, got=0, pulling=null, C=window.Capacitor;
+      htdStop(); S.htdRun=true; S.htdProg=0;
       var live=function(){ return token===S.fileToken && S.htdRun; };
+      function read(p){
+        return fetch(C.convertFileSrc ? C.convertFileSrc(p.url) : p.url).then(function(x){ return x.arrayBuffer(); }).then(function(ab){
+          var k=p.to-p.from;
+          if(ab.byteLength!==4*k) throw new Error('drums file '+ab.byteLength+' bytes, not '+(4*k));
+          var a=new Int16Array(ab, 0, k), b=new Int16Array(ab, 2*k, k), i, j;
+          for(i=0;i<k;i++){ j=p.from+i; oL[j]=a[i]/32768; oR[j]=b[i]/32768; mono[j]=(oL[j]+oR[j])/2; }
+        });
+      }
+      // every piece that is done and not read yet, in order (a missed "ready" changes nothing)
       function pull(){
         if(pulling) return pulling;
-        pulling=(function more(){
-          if(!live() || got>=ready) return Promise.resolve();
-          return HTD.get({at:got, k:Math.min(STEP, ready-got)}).then(function(r){
-            unb64i16(r.l, oL, got); unb64i16(r.r, oR, got); got+=r.k;
-            if(!S.htdEarly) overlay(true, t('separating'), 0.05+0.75*got/n);
-            if(onPart) onPart(stem, got);
-            return more();
-          });
-        })().then(function(){ pulling=null; }, function(e){ pulling=null; throw e; });
+        pulling=HTD.parts({from:got}).then(function(r){
+          var list=(r && r.parts || []).sort(function(x,y){ return x.from-y.from; });
+          return list.reduce(function(p, part){ return p.then(function(){
+            if(!live() || part.from!==got) return;
+            return read(part).then(function(){
+              got=part.to; S.htdProg=got/n;
+              if(!S.htdEarly) overlay(true, t('separating'), 0.05+0.75*got/n);
+              if(onPart) onPart(stem, got, mono);
+            });
+          }); }, Promise.resolve());
+        }).then(function(){ pulling=null; }, function(e){ pulling=null; throw e; });
         return pulling;
       }
       function put(at){
@@ -491,35 +510,50 @@ function separateHtd(buf, token, onPart){
         return HTD.put({at:at, l:b64i16(mix.left,at,k), r:b64i16(mix.right,at,k)}).then(function(){ return put(at+k); });
       }
       return HTD.begin({n:n}).then(function(){ return put(0); })
-        .then(function(){ return HTD.addListener('ready', function(e){ ready=Math.max(ready, e.n|0); pull().catch(function(){}); }); })
+        .then(function(){
+          mix=null;   // the phone has the song now: let its copy go
+          return HTD.addListener('ready', function(){ pull().catch(function(e){ console.warn('drums part', e); }); });
+        })
         .then(function(h){ S.htdH=h; return HTD.run(); })
         .then(function(r){
-          ready=n; console.log('HTDemucs', Math.round(n/SEP_SR)+' s of song in '+(r && r.secs ? r.secs.toFixed(1) : '?')+' s');
-          return (function fin(){ return pull().then(function(){ if(live() && got<n) return fin(); }); })();
+          S.htdStats=r && {secs:+(r.secs||0).toFixed(1), model:+(r.model||0).toFixed(1), dsp:+(r.dsp||0).toFixed(2), song:Math.round(n/SEP_SR)};
+          console.log('HTDemucs: '+Math.round(n/SEP_SR)+' s of song in '+(r && r.secs ? r.secs.toFixed(1) : '?')+' s (network '+(r && r.model ? r.model.toFixed(1) : '?')+' s, the rest '+(r && r.dsp ? r.dsp.toFixed(2) : '?')+' s)');
+          return (function fin(tries){ return pull().then(function(){ if(live() && got<n && tries<20) return new Promise(function(ok){ setTimeout(ok, 100); }).then(function(){ return fin(tries+1); }); }); })(0);
         })
         .then(function(){
           var ok=live() && got>=n; htdStop();
           if(!ok) return null;
+          S.htdMono=mono;
           stemPut(o.db,key,{left:oL,right:oR,sampleRate:SEP_SR});
           return stem;
         });
     });
-  }).catch(function(e){ htdStop(); console.warn('HTDemucs failed', e); S.sepWhy='htd: '+(e&&e.message||e); return null; });
+  }).catch(function(e){
+    if(token!==S.fileToken) return null;   // stopped for another song: nothing went wrong
+    htdStop(); console.warn('HTDemucs failed', e && (e.message||e.code) || e); S.sepWhy='htd: '+(e&&(e.message||e.code)||e); return null;
+  });
 }
-// Play before the whole song is separated: once its first 20 s are, the hits found there are shown and the
-// song can be played; every 45 s more, the hits again. The whole song's analysis replaces them at the end.
+// Play before the whole song is separated: once its first 20 s are, the hits found there are shown and the song
+// can be played. The hits are found again, over all that is done, when the playing (or a jump ahead) comes within
+// 30 s of where they end, and every 90 s of song otherwise. The whole song's analysis replaces them at the end.
 function earlyPlay(token, mixP, anaP){
   var E={busy:false, at:0, mix:null, cached:null};
   mixP.then(function(rm){ E.mix=rm; }, function(){});
   anaP.then(function(a){ E.cached=a; }, function(){});
-  E.part=function(stem, got){
-    if(E.busy || token!==S.fileToken || got>=stem.length) return;
-    if(got < (E.at ? E.at+45*SEP_SR : 20*SEP_SR)) return;
+  E.part=function(stem, got, mono){
+    if(token!==S.fileToken) return;
+    if(S.htdEarly && got<stem.length){
+      var pct=Math.floor(100*got/stem.length);
+      setMsg(t('htdMore').replace('{n}', pct)); listenReady(pct);
+    }
+    if(E.busy || got>=stem.length) return;
+    var pos = S.playing ? heardPos(performance.now()) : (S.offset||0), sr=SEP_SR;
+    var due = !E.at ? got>=20*sr : (got>=E.at+10*sr && (pos+30)*sr>E.at) || got>=E.at+90*sr;
+    if(!due) return;
     E.busy=true;
-    var sec=got/SEP_SR, L=stem.getChannelData(0), R=stem.getChannelData(1), m=new Float32Array(got), i;
-    for(i=0;i<got;i++) m[i]=(L[i]+R[i])/2;
+    var sec=got/sr;
     var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats})
-      : runWorker(m, SEP_SR, token, true, null, 1, S.htdModel).then(function(rs){
+      : runWorker(mono.slice(0, got), sr, token, true, null, 1, S.htdModel).then(function(rs){
           var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3; }); };
           var hits = rm ? crowdGate(timeFix(mergeHits(rs.hits, cut(rm.hits), rs.onsets||[], rs.model==='real')), rm.crowd) : rs.hits;
           return {hits:cut(hits), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
@@ -530,7 +564,8 @@ function earlyPlay(token, mixP, anaP){
       buildTimeline(); updateInfo();
       if(!S.htdEarly){ S.htdEarly=true; S.loading=false; overlay(false); enableControls(true); }
       $('editBtn').disabled=true; $('practice').hidden=true;   // until the whole song's hits are in
-      E.at=got; setMsg(t('htdMore').replace('{n}', Math.round(100*got/stem.length)));
+      E.at=got;
+      var pct=Math.floor(100*S.htdProg); setMsg(pct>=100 ? t('htdLast') : t('htdMore').replace('{n}', pct)); listenReady(pct);
     }).catch(function(e){ console.warn('early hits', e); }).then(function(){ E.busy=false; });
   };
   return E;
@@ -1979,7 +2014,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.24.2';
+var APP_VERSION = '0.25.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

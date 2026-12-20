@@ -18,12 +18,13 @@
     await wait(1500);
     var blob=await (await fetch('demo/demo.mp3')).blob();
     var f=new File([blob], 'autotest.mp3', {type:'audio/mpeg'});   // a plain file: the full pipeline, not the demo's notes
-    var t1=Date.now(), maxW=0, iv=setInterval(function(){ var n=(__drum.sepWorkers||[]).length; if(n>maxW) maxW=n; }, 200);
+    var t1=Date.now(), maxW=0, earlyAt=null, earlyListen=null, iv=setInterval(function(){ var n=(__drum.sepWorkers||[]).length; if(n>maxW) maxW=n;
+      if(__drum.htdEarly && earlyAt===null){ earlyAt=(Date.now()-t1)/1000; earlyListen=!document.getElementById('listen').hidden; } }, 200);
     loadFile(f);
     var ok=await until(function(){ return !__drum.loading && !__drum.htdEarly && document.getElementById('overlay').hidden; }, 600000);   // (with HTDemucs: the whole song done)
     clearInterval(iv);
     log('song', {ok:ok, seconds:(Date.now()-t1)/1000, duration:Math.round(__drum.duration||0), hits:(__drum.hits||[]).length,
-      separation:!!__drum.sepOk, htd:!!__drum.htd, why:__drum.sepWhy||'', stemRms:(function(){ try{ var d=__drum.stem.getChannelData(0), s=0; for(var i=0;i<d.length;i+=7) s+=d[i]*d[i]; return +Math.sqrt(s/(d.length/7)).toFixed(4); }catch(e){ return null; } })(), copies:maxW, message:document.getElementById('msg').textContent});
+      separation:!!__drum.sepOk, htd:!!__drum.htd, htdStats:__drum.htdStats||null, earlyAt:earlyAt, earlyListen:earlyListen, why:__drum.sepWhy||'', stemRms:(function(){ try{ var d=__drum.stem.getChannelData(0), s=0; for(var i=0;i<d.length;i+=7) s+=d[i]*d[i]; return +Math.sqrt(s/(d.length/7)).toFixed(4); }catch(e){ return null; } })(), copies:maxW, message:document.getElementById('msg').textContent});
     document.getElementById('playBtn').click();
     await wait(4000);
     log('play', {playing:!!__drum.playing, ctx:__drum.ctx && __drum.ctx.state, position:+(heardPos(performance.now())||0).toFixed(2)});
