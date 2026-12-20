@@ -6,12 +6,16 @@ on:
     branches: [sep-exp]
     paths: ['.github/workflows/sep-eval.yml', 'tools/bench/models/htd/**']
   workflow_dispatch:
+    inputs:
+      only: { description: 'only these sets (e.g. songs-prod); empty: all', default: '' }
 permissions:
   contents: read
 jobs:
   score:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    env:   # with the input "only": the other sets' jobs do nothing
+      RUN: ${{ (github.event.inputs.only || '') == '' || contains(format(',{0},', github.event.inputs.only), format(',{0},', matrix.set)) }}
     strategy:
       fail-fast: false
       matrix:
@@ -21,20 +25,27 @@ jobs:
           - { set: songs-live,  args: '--seed 7 --perc 0.3 --live 1' }
           - { set: songs-fills, args: '--seed 9 --perc 0.3 --fills 1' }
           - { set: songs-room,  args: '--seed 11 --perc 0.2 --fills 0.5 --room 1' }
+          - { set: songs-prod,  args: '--seed 13 --perc 0.3 --produced 0.4 --dance 0.6' }   # produced pop drums (produced.py)
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - if: env.RUN == 'true'
+        uses: actions/checkout@v5
+      - if: env.RUN == 'true'
+        uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - run: |
+      - if: env.RUN == 'true'
+        run: |
           pip install --quiet remotezip "numpy<2" scipy
           python3 tools/bench/egmd_songs.py data --split test --n 60 --max-dur 30 ${{ matrix.args }}
           pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet demucs==4.0.1 soundfile
           python tools/sep/exp_separate.py htdemucs data stems
-      - uses: actions/setup-node@v5
+      - if: env.RUN == 'true'
+        uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
-      - name: Score
+      - if: env.RUN == 'true'
+        run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - if: env.RUN == 'true'
+        name: Score
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
           M=current; for f in tools/bench/models/htd/*.json; do M="$M,$f"; done

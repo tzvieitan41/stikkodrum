@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [101, 102, 103, 104, 201, 202, 203, 204, 205, 206, 207, 208, 301, 302, 303, 304, 305, 306, 307, 308,
-               401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512]
+        # 6xx: produced pop drums (tools/bench/produced.py), December 20 2026. The sets 1xx-5xx are on branch train-htd.
+        seed: [601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -27,7 +27,7 @@ jobs:
         run: |
           pip install --quiet remotezip "numpy<2" scipy
           S=${{ matrix.seed }}
-          case $((S / 100)) in 1) A="";; 2) A="--perc 0.6";; 3) A="--perc 0.5 --live 0.4";; 4) A="--perc 0.4 --live 0.3 --fills 0.6";; *) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; esac
+          case $((S / 100)) in 1) A="";; 2) A="--perc 0.6";; 3) A="--perc 0.5 --live 0.4";; 4) A="--perc 0.4 --live 0.3 --fills 0.6";; 5) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; *) A="--produced 0.35 --dance 0.45 --perc 0.4 --live 0.1 --fills 0.3 --room 0.15";; esac
           python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $S --max-dur 30 $A
       - name: Separate with HTDemucs
         run: |
@@ -53,10 +53,10 @@ jobs:
         with: { path: parts, pattern: 'rows-*', merge-multiple: true }
       - run: |
           mkdir -p out && ls parts | sort
-          for k in 1 2 3 4 5; do ls parts/rows-${k}??.csv.gz >/dev/null 2>&1 && cat $(ls parts/rows-${k}??.csv.gz | sort) > out/htd$k.csv.gz; done
+          for k in 1 2 3 4 5 6; do ls parts/rows-${k}??.csv.gz >/dev/null 2>&1 && cat $(ls parts/rows-${k}??.csv.gz | sort) > out/htd$k.csv.gz; done
           ls -la out
-          cd out && printf 'Training rows from the E-GMD train split with generated accompaniment, the drum track separated by HTDemucs (not the app'"'"'s Open-Unmix). htdK = the seeds K01.. of songs.yml (1: plain, 2: percussion 60%%, 3: + concerts 40%%, 4: + fills 60%%, 5: + room-heard 40%%). Row id prefix pSEED-.\n' > README.txt
-          git init -q && git checkout -q -b train-htd
+          cd out && printf 'Training rows from the E-GMD train split with generated accompaniment, the drum track separated by HTDemucs (not the app'"'"'s Open-Unmix). htdK = the seeds K01.. (6: produced pop drums 80%%: drummers on drum-machine kits 35%%, programmed dance beats 45%%; percussion 40%%, concerts 10%%, fills 30%%, room-heard 15%%). Row id prefix pSEED-.\n' > README.txt
+          git init -q && git checkout -q -b train-htd6
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs training rows (run ${{ github.run_id }})"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-htd
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-htd6

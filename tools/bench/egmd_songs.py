@@ -3,6 +3,7 @@ generated here (bass, chords, plucked guitar, a singing-like voice), mixed at ra
 whole path (drum separation, then hit detection) can be measured the way users meet it.
 
 Usage: python3 egmd_songs.py OUT_DIR --split test --n 60 --seed 3 [--max-dur 30] [--perc 0.5] [--live 0.4] [--fills 0.6] [--room 0.4]
+       [--produced 0.4] [--dance 0.4]   (drums made here, as in produced pop: produced.py)
 Writes NAME.wav (44.1 kHz stereo, 16-bit) and NAME.json (labels as in egmd_fetch.py, plus the mix settings).
 Nothing here comes from a copyrighted recording; the accompaniment is synthesised from scratch.
 """
@@ -14,6 +15,7 @@ from scipy.signal import lfilter, butter, resample_poly, fftconvolve
 sys.path.insert(0, os.path.dirname(__file__))
 from egmd_fetch import open_archive, read_midi_notes, NOTE_CLASS, audio_onsets, best_shift
 from crowd import live as concert
+from produced import dance, from_midi, master
 
 SR = 44100
 
@@ -223,6 +225,8 @@ def main():
     ap.add_argument('--live', type=float, default=0, help='share of songs made into a concert recording: applause before/after, the hall, clapping along (crowd.py)')
     ap.add_argument('--fills', type=float, default=0, help='share of songs with 1-3 drum fills (toms, crashes) spliced into the groove, as in real songs')
     ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
+    ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
+    ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
     ap.add_argument('--save-drums', action='store_true', help='also write NAME.drums.wav: the drums alone, as in the mix (a perfect separation)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -262,9 +266,17 @@ def main():
         shift = best_shift(labels, audio_onsets(mono22))
         if shift:
             labels = [[round(t + shift, 4), c, v] for t, c, v in labels if t + shift >= 0]
+        prod = None
+        qrnd = np.random.RandomState(a.seed * 1000 + i + 300000)   # own random stream: the other songs stay as they were
+        if a.produced > 0 or a.dance > 0:
+            u = qrnd.random_sample()
+            if u < a.dance:
+                d, labels, prod = dance(len(d), qrnd); prod['mode'] = 'dance'
+            elif u < a.dance + a.produced:
+                d, labels, prod = from_midi(notes, len(d), qrnd); prod['mode'] = 'produced'
         fills = None
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
-        if a.fills > 0 and all_fills and frnd.random() < a.fills:
+        if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:
             fills = []
             for _ in range(frnd.choice([1, 1, 2, 3])):
                 fr = frnd.choice(fills_by_kit.get(r['kit_name']) or all_fills)
@@ -286,19 +298,22 @@ def main():
                 d = np.concatenate([head, fd, tail]).astype(np.float32)
                 fills.append({'source': fr['audio_filename'], 'at': round(t0, 3), 'duration': round(dur, 3)})
             labels.sort(key=lambda l: l[0])
-        acc, parts = accompaniment(len(d), float(r['bpm'] or 120), nrnd)
+        bpm = float((prod or {}).get('bpm') or r['bpm'] or 120)
+        acc, parts = accompaniment(len(d), bpm, nrnd)
         rms = lambda s: float(np.sqrt((s ** 2).mean()) + 1e-9)
         ratio = float(rnd.uniform(0.6, 2.0))           # accompaniment loudness relative to the drums
         mix = d + acc * (rms(d) / rms(acc) * ratio)
         perc = None
         prnd = np.random.RandomState(a.seed * 1000 + i)        # own random stream: songs without percussion stay as they were
         if a.perc > 0 and prnd.random_sample() < a.perc:
-            ps, perc = percussion(len(d), float(r['bpm'] or 120), prnd, labels)
+            ps, perc = percussion(len(d), bpm, prnd, labels)
             mix = mix + ps * (rms(d) / rms(ps) * float(prnd.uniform(0.25, 0.7)))
+        if prod is not None and qrnd.random_sample() < 0.6:
+            mix = master(mix, qrnd); prod['master'] = True
         live = None; pre_s = 0.0
         lrnd = np.random.RandomState(a.seed * 1000 + i + 500000)   # own random stream again
         if a.live > 0 and lrnd.random_sample() < a.live:
-            mix, pre, live = concert(mix, float(r['bpm'] or 120), lrnd, rms(d)); pre_s = pre
+            mix, pre, live = concert(mix, bpm, lrnd, rms(d)); pre_s = pre
             labels = [[round(t + pre, 4), c, v] for t, c, v in labels]
             live['musicStart'] = round(pre, 3); live['musicEnd'] = round(pre + len(d) / SR, 3)
         heard = None
@@ -313,10 +328,10 @@ def main():
             dr[o:o + k] = dd[:k] * gain
             wavfile.write(os.path.join(a.out, name + '.drums.wav'), SR, (np.clip(dr, -1, 1) * 32767).astype(np.int16))
         json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
-                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'room': heard, 'duration': len(mix) / SR},
+                   'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'room': heard, 'produced': prod, 'duration': len(mix) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         if i % 10 == 0:
-            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live} fills {len(fills or [])} room {heard}', flush=True)
+            print(f'{i + 1}/{len(chosen)} {r["kit_name"]} {r["style"]} acc x{ratio:.2f} {parts} perc {perc} live {live} fills {len(fills or [])} room {heard} produced {prod}', flush=True)
     print('done', flush=True)
 
 
