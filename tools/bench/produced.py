@@ -47,8 +47,11 @@ class Kit:
         r = rnd.uniform
         k = self.kind
         self.p = dict(
-            kick_f0=r(55, 85) if k == '808' else r(90, 250), kick_f1=r(38, 60), kick_sweep=r(0.015, 0.06) if k == '808' else r(0.006, 0.03),
-            kick_decay=r(0.35, 1.1) if k == '808' else r(0.1, 0.35), kick_click=r(0, 0.5), kick_drive=r(1, 4),
+            # kicks: a sine falling from 90-260 Hz to 38-65 Hz, with or without a click and saturation (a clean
+            # sine kick is the one most like a tom: the network needs many of them)
+            kick_f0=r(90, 180) if k == '808' else r(90, 260), kick_f1=r(38, 65), kick_sweep=r(0.012, 0.06) if k == '808' else r(0.006, 0.04),
+            kick_decay=r(0.3, 1.1) if k == '808' else r(0.08, 0.5), kick_click=r(0, 0.5) if rnd.random_sample() < 0.6 else 0.0,
+            kick_drive=r(1, 4) if rnd.random_sample() < 0.6 else 0.0,
             sn_f=r(150, 260), sn_tone=r(0.2, 0.8), sn_tone_decay=r(0.03, 0.11), sn_noise_lo=r(1200, 4000), sn_noise_hi=r(7000, 14000),
             sn_decay=r(0.07, 0.25), sn_clap=r(0, 0.7) if rnd.random_sample() < 0.5 else 0.0,
             hat_metal=r(0.2, 1.0) if k in ('808', '909') else r(0, 0.6), hat_f0=r(280, 450), hat_lo=r(5000, 9000), hat_hi=r(11000, 18000),
@@ -80,7 +83,8 @@ class Kit:
             if p['kick_click'] > 0:
                 m = int(0.004 * SR); c = _hp(self.rnd.uniform(-1, 1, m), 1500) * np.linspace(1, 0, m)
                 x[:m] += p['kick_click'] * c
-            x = np.tanh(p['kick_drive'] * x) / np.tanh(p['kick_drive'])
+            if p['kick_drive'] > 0:
+                x = np.tanh(p['kick_drive'] * x) / np.tanh(p['kick_drive'])
             return _norm(x)
         return self._take('kick', make)
 
@@ -249,7 +253,7 @@ def groove(dur, rnd):
                         add(t, ['t1', 't1', 't2', 't2', 'ft', 'ft', 'ft', 'ft'][q - 8], 0.85)
                     else:
                         add(t, 'snare', 0.5 + 0.05 * (q - 8))
-                if q in (8, 12): add(t, 'kick', 0.8)
+                if kind == 'snare' and q in (8, 12): add(t, 'kick', 0.8)   # under a tom fill: no kick (they hid each other)
                 continue
             # kick
             kick = {'disco': q % 4 == 0, 'fourfloor16': q % 4 == 0, 'dembow': q % 4 == 0,
