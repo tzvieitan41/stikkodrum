@@ -146,7 +146,7 @@ final class HtdSeparator {
         if a.dataType == .float32 { return UnsafePointer(a.dataPointer.bindMemory(to: Float.self, capacity: count)) }
         if convN[slot] < count { conv[slot]?.deallocate(); conv[slot] = .allocate(capacity: count); convN[slot] = count }
         let dst = conv[slot]!
-        if a.dataType == .float16 {
+        if a.dataType.rawValue == 65552 {   // .float16 (named only from iOS 16; the app's project starts at 15)
             var s = vImage_Buffer(data: a.dataPointer, height: 1, width: vImagePixelCount(count), rowBytes: count * 2)
             var d = vImage_Buffer(data: dst, height: 1, width: vImagePixelCount(count), rowBytes: count * 4)
             _ = vImageConvert_Planar16FtoPlanarF(&s, &d, 0)
