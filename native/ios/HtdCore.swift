@@ -155,7 +155,9 @@ final class HtdSeparator {
                 }
                 else { xl[i] = 0; xr[i] = 0 }
             }
-            try piece(xl, xr, &dl, &dr)
+            // each piece's outputs (some 60 MB) are autoreleased: without a pool per piece they all stay until the
+            // song ends, and a 6-minute song closed the app at its 11th piece (0.24.1, the iPhone's memory limit)
+            try autoreleasepool { try piece(xl, xr, &dl, &dr) }
             let next = off + stride, last = next >= n
             var nTailL = [Float](repeating: 0, count: ovl), nTailR = nTailL, nTailW = nTailL
             for i in 0..<len {
