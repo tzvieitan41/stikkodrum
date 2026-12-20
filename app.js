@@ -247,14 +247,16 @@ function loadFile(file, fromList){
     var trimmed = buf.duration > MAX_SONG_SEC;
     if(trimmed) buf = trimBuffer(buf, MAX_SONG_SEC);
     S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false;
-    S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?'htd1-':null); S.songName=file.name;
+    S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?'htd1-':null);
+    S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
+    S.songName=file.name;
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
     if(trimmed) setMsg(t('trimmed'));
     // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
     // (a long song waits, so its memory does not add to the separation's)
     var long = buf.duration > LONG_SONG_SEC; S.sepMax = long ? 2 : 0;
     var lowMem = navigator.deviceMemory!==undefined && navigator.deviceMemory<4;
-    var anaP = file.demo ? Promise.resolve(null) : anaGet(S.songKey);
+    var anaP = file.demo ? Promise.resolve(null) : anaGet(S.anaKey);
     var mixP = anaP.then(function(a){ if(a || file.demo || long || lowMem || token!==S.fileToken) return null;
       return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, null); }); });
     mixP.catch(function(){});
@@ -286,7 +288,7 @@ function loadFile(file, fromList){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
           if(rm) S.crowd=rm.crowd||null;
           var out = rm && {hits:crowdGate(timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), rm.crowd), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
-          if(out && token===S.fileToken && !S.anaNoPut) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
+          if(out && token===S.fileToken && !S.anaNoPut) anaPut(S.anaKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
           return out;
         });
       });
@@ -439,8 +441,8 @@ var HTD=null;
   HTD=C.Plugins.HtdSep||C.registerPlugin('HtdSep');
   S.htdReady=HTD.available().then(function(r){
     if(!r || !r.ok){ console.warn('HTDemucs not used:', r && r.why); return false; }
-    return fetch('models/htd/hits.json').then(function(x){ if(!localOk(x)) throw new Error('hits.json '+x.status); return x.json(); })
-      .then(function(m){ S.htdModel=m; S.htdOk=true; return true; });
+    return fetch('models/htd/hits.json').then(function(x){ if(!localOk(x)) throw new Error('hits.json '+x.status); return x.text(); })
+      .then(function(txt){ S.htdModel=JSON.parse(txt); S.htdModelVer='m'+txt.length; S.htdOk=true; return true; });   // (a new model: songs are analysed again)
   }).catch(function(e){ console.warn('HTDemucs not used:', e); return false; });
 })();
 function htdStop(){
@@ -2064,7 +2066,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.25.1';
+var APP_VERSION = '0.26.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
