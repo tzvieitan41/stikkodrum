@@ -731,19 +731,58 @@ function remaskDrums(){
 // WSOLA time-stretch, in a background worker: the song is cut into overlapping 46 ms pieces that are laid
 // further apart; each piece is shifted a little (up to 9 ms) to line up with the one before it, so the
 // sound keeps its pitch and stays smooth. Both channels use the same shifts.
+// The song goes to the worker, and the slowed song comes back, in blocks of about 20 s: a whole song and its
+// slowed copy at once, twice over, closed the iPhone app at 50% (0.25.0, a 7-minute song: about 1.5 GB).
 var STRETCH_SRC = function(){
+  var J=null;
   self.onmessage=function(e){
-    var L=e.data.L, R=e.data.R, rate=e.data.rate, sr=e.data.sr;
-    var N=sr>30000?1024:512, Hs=N/2, Ha=Hs*rate, tol=Math.round(N*0.19), n=L.length;
-    var outLen=Math.ceil(n/rate)+N, oL=new Float32Array(outLen), oR=new Float32Array(outLen), win=new Float32Array(N), i, k;
-    for(i=0;i<N;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
-    var M=new Float32Array(n); for(i=0;i<n;i++) M[i]=L[i]+R[i];
-    var frames=Math.floor((outLen-N)/Hs), prev=0, D=4, Lc=Hs;
-    function corr(a,b,step){ var s=0; for(var j=0;j<Lc;j+=step) s+=M[a+j]*M[b+j]; return s; }
-    for(k=0;k<frames;k++){
-      var target=Math.round(k*Ha), pos=target;
+    var d=e.data;
+    if(d.type==='start'){
+      var sr=d.sr, N=sr>30000?1024:512, win=new Float32Array(N);
+      for(var i=0;i<N;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
+      J={rate:d.rate, n:d.n, N:N, Hs:N/2, Ha:N/2*d.rate, tol:Math.round(N*0.19), win:win, D:4,
+         outLen:Math.ceil(d.n/d.rate)+N, len:0, k:0, prev:0,
+         base:0, have:0, cap:3*d.block+4*N, L:null, R:null, M:null,     // the part of the song in hand: base..have
+         oBase:0, oCap:d.block+2*N, oL:null, oR:null, block:d.block, asked:false};
+      J.frames=Math.floor((J.outLen-N)/J.Hs); J.len=Math.min(J.outLen, Math.round(d.n/d.rate));
+      J.L=new Float32Array(J.cap); J.R=new Float32Array(J.cap); J.M=new Float32Array(J.cap);
+      J.oL=new Float32Array(J.oCap); J.oR=new Float32Array(J.oCap);
+      return;
+    }
+    if(d.type==='in'){
+      // keep only what the coming pieces can still use: from a little before the current place
+      var keep=Math.max(J.base, Math.min(J.prev, Math.round(J.k*J.Ha)) - 2*J.tol - J.N);
+      if(keep>J.base){ var off=keep-J.base, cnt=J.have-keep; J.L.copyWithin(0,off,off+cnt); J.R.copyWithin(0,off,off+cnt); J.M.copyWithin(0,off,off+cnt); J.base=keep; }
+      var at=J.have-J.base, k2=d.L.length;
+      if(at+k2>J.cap){ var g=at+k2+J.block, nL=new Float32Array(g), nR=new Float32Array(g), nM=new Float32Array(g);
+        nL.set(J.L.subarray(0,at)); nR.set(J.R.subarray(0,at)); nM.set(J.M.subarray(0,at)); J.L=nL; J.R=nR; J.M=nM; J.cap=g; }
+      J.L.set(d.L,at); J.R.set(d.R,at);
+      for(var q=0;q<k2;q++) J.M[at+q]=d.L[q]+d.R[q];
+      J.have+=k2; J.asked=false;
+      run();
+    }
+  };
+  function emit(upto, last){   // the slowed song before upto is final: send it
+    var cnt=Math.min(upto, J.len)-J.oBase;
+    if(cnt<=0 && !last) return;
+    if(cnt>0){
+      var a=J.oL.slice(0,cnt), b=J.oR.slice(0,cnt);
+      self.postMessage({type:'out', at:J.oBase, L:a, R:b}, [a.buffer, b.buffer]);
+      var rest=J.oCap-cnt; J.oL.copyWithin(0,cnt); J.oR.copyWithin(0,cnt); J.oL.fill(0,rest); J.oR.fill(0,rest); J.oBase+=cnt;
+    }
+    if(last) self.postMessage({type:'done', len:J.len});
+  }
+  function run(){
+    var n=J.n, N=J.N, Hs=J.Hs, tol=J.tol, D=J.D, Lc=Hs, L=J.L, R=J.R, M=J.M, B=J.base, win=J.win, all=J.have>=n;
+    function corr(a,b,step){ var s=0; a-=B; b-=B; for(var j=0;j<Lc;j+=step) s+=M[a+j]*M[b+j]; return s; }
+    for(;J.k<J.frames;J.k++){
+      var k=J.k, target=Math.round(k*J.Ha), pos=target;
+      if(!all && target+tol+N+Hs+Lc>=J.have){   // the next piece needs more of the song
+        if(!J.asked){ J.asked=true; self.postMessage({type:'need'}); }
+        emit(k*Hs, false); self.postMessage({type:'progress', p:k/J.frames}); return;
+      }
       if(k>0){
-        var nat=prev+Hs, lo=Math.max(0,target-tol), hi=Math.min(n-N-1,target+tol), best=-Infinity, bp=target;
+        var nat=J.prev+Hs, lo=Math.max(0,target-tol), hi=Math.min(n-N-1,target+tol), best=-Infinity, bp=target;
         if(nat+Lc<n && hi>lo){
           for(var d=lo; d<=hi; d+=D){ var c=corr(nat,d,4); if(c>best){best=c;bp=d;} }
           var lo2=Math.max(lo,bp-D+1), hi2=Math.min(hi,bp+D-1); best=-Infinity;
@@ -751,14 +790,13 @@ var STRETCH_SRC = function(){
         }
       }
       if(pos+N>n) break;
-      var o=k*Hs;
-      for(i=0;i<N;i++){ var w=win[i]; oL[o+i]+=L[pos+i]*w; oR[o+i]+=R[pos+i]*w; }
-      prev=pos;
-      if(k%400===0) self.postMessage({type:'progress', p:k/frames});
+      var o=k*Hs-J.oBase, p0=pos-B;
+      if(o+N>J.oCap) emit(k*Hs, false), o=k*Hs-J.oBase;
+      for(var i=0;i<N;i++){ var w=win[i]; J.oL[o+i]+=L[p0+i]*w; J.oR[o+i]+=R[p0+i]*w; }
+      J.prev=pos;
     }
-    var len=Math.min(outLen, Math.round(n/rate));
-    self.postMessage({type:'done', L:oL.subarray(0,len).slice(), R:oR.subarray(0,len).slice()});
-  };
+    emit(J.len, true);
+  }
 };
 var SPEEDS=[1,0.9,0.75,0.6,0.5], LAND_MQ=window.matchMedia('(orientation: landscape) and (max-height: 540px)');
 if(LAND_MQ.addEventListener) LAND_MQ.addEventListener('change', function(){ paintLoop(); });
@@ -768,21 +806,33 @@ function stretchedOrPlain(){ var base=playBuffer(), r=S.rate||1; return r===1 ? 
 function prepareStretch(){
   var base=playBuffer(), rate=S.rate||1;
   if(rate===1 || stretchFind(base,rate)) return Promise.resolve(true);
-  var L=new Float32Array(base.getChannelData(0)), R=new Float32Array(base.numberOfChannels>1?base.getChannelData(1):base.getChannelData(0));
-  var label=t('slowing').replace('{n}', Math.round(rate*100)+'%');
+  S.str=[];   // the other speeds' copies first: memory for this one
+  if(S.strWorker){ try{ S.strWorker.terminate(); }catch(e){} S.strWorker=null; }
+  var label=t('slowing').replace('{n}', Math.round(rate*100)+'%'), n=base.length, sr=base.sampleRate, BLOCK=1<<20, sent=0;
+  var c0=base.getChannelData(0), c1=base.numberOfChannels>1?base.getChannelData(1):c0;
   overlay(true,label,0.02);
   return new Promise(function(res){
-    var url=URL.createObjectURL(new Blob(['('+STRETCH_SRC.toString()+')()'],{type:'text/javascript'})), w;
-    try{ w=new Worker(url); }catch(e){ overlay(false); return res(false); }
+    var url=URL.createObjectURL(new Blob(['('+STRETCH_SRC.toString()+')()'],{type:'text/javascript'})), w, out=null, ended=false;
+    var fail=function(){ if(ended) return; ended=true; try{w.terminate();}catch(_){} URL.revokeObjectURL(url); S.strWorker=null; overlay(false); res(false); };
+    try{ w=new Worker(url); }catch(e){ URL.revokeObjectURL(url); overlay(false); return res(false); }
     S.strWorker=w;
+    try{ out=S.ctx.createBuffer(2, Math.max(1,Math.round(n/rate)), sr); }catch(e){ return fail(); }
+    var o0=out.getChannelData(0), o1=out.getChannelData(1);
+    function send(){   // the next block of the song (copied: the song itself stays playable)
+      if(sent>=n) return;
+      var k=Math.min(BLOCK, n-sent), a=c0.slice(sent, sent+k), b=c1.slice(sent, sent+k);
+      w.postMessage({type:'in', L:a, R:b}, [a.buffer, b.buffer]); sent+=k;
+    }
     w.onmessage=function(e){ var m=e.data;
-      if(m.type==='progress') overlay(true,label,0.02+0.96*m.p);
-      else if(m.type==='done'){ w.terminate(); URL.revokeObjectURL(url); S.strWorker=null;
-        var b=S.ctx.createBuffer(2,m.L.length,base.sampleRate); b.getChannelData(0).set(m.L); b.getChannelData(1).set(m.R);
-        S.str=S.str.filter(function(x){ return x.rate===rate; }).slice(-1);     // keep memory low: this speed only
-        S.str.push({base:base, rate:rate, buf:b}); overlay(false); res(true); } };
-    w.onerror=function(){ try{w.terminate();}catch(_){} S.strWorker=null; overlay(false); res(false); };
-    w.postMessage({L:L, R:R, rate:rate, sr:base.sampleRate}, [L.buffer, R.buffer]);
+      if(S.strWorker!==w) return fail();
+      if(m.type==='need') send();
+      else if(m.type==='progress') overlay(true,label,0.02+0.96*m.p);
+      else if(m.type==='out'){ var k=Math.min(m.L.length, o0.length-m.at); if(k>0){ o0.set(m.L.subarray(0,k), m.at); o1.set(m.R.subarray(0,k), m.at); } }
+      else if(m.type==='done'){ ended=true; w.terminate(); URL.revokeObjectURL(url); S.strWorker=null;
+        S.str.push({base:base, rate:rate, buf:out}); overlay(false); res(true); } };
+    w.onerror=fail;
+    w.postMessage({type:'start', rate:rate, sr:sr, n:n, block:BLOCK});
+    send(); send();
   });
 }
 // changing speed or loop while playing: carry on from the same spot of the song
@@ -2014,7 +2064,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.25.0';
+var APP_VERSION = '0.25.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
