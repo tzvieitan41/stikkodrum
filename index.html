@@ -921,13 +921,14 @@ function ctxVec(ev, i, cap){
 // that way on a fifth of the songs). The same as tools/bench/train_rel.py.
 function relVecs(ev){
   var Z=[], k; for(k=0;k<94;k++) Z.push(0);
-  var p1=ev.map(function(e){ return mlp(e.x.concat(Z)); });
+  // the first pass: MODEL.first if the model has one (the plain network its templates were made with in training)
+  var p1=ev.map(function(e){ return MODEL.first ? mlp(e.x, MODEL.first) : mlp(e.x.concat(Z)); });
   var tom=function(p){ return Math.max(p[4],p[5],p[6]); };
   function med(sel){ var rows=[]; ev.forEach(function(e,i){ if(sel(p1[i])) rows.push(e.x); }); if(rows.length<4) return null;
     var m=[]; for(var j=0;j<46;j++){ var v=rows.map(function(x){ return x[j]; }).sort(function(a,b){ return a-b; }), n=v.length;
       m.push(n%2 ? v[n>>1] : (v[n/2-1]+v[n/2])/2); }
     return m; }
-  var TS=med(function(p){ return p[1]>0.7 && tom(p)<0.15 && p[0]<0.55; }), TK=med(function(p){ return p[0]>0.7 && p[1]<0.3 && tom(p)<0.15; });
+  var TS=med(function(p){ return p[1]>0.7 && tom(p)<0.15 && p[0]<0.55; }), TK=med(function(p){ return p[0]>0.7 && p[1]<0.3 && tom(p)<(MODEL.tkTom||0.15); });   // MODEL.tkTom: a clean sine kick reads a little as a tom
   self.__rel={s:TS, k:TK};
   ev.forEach(function(e){ var x=e.x.slice();
     for(k=0;k<46;k++) x.push(TS ? e.x[k]-TS[k] : 0);
@@ -938,7 +939,8 @@ function relVecs(ev){
 // tom when a sure tom is within w seconds of it (MODEL.tomRun = {w, a}).
 function tomRun(ev, PRS, th, R){
   var rt=PRS.map(function(p){ return Math.max(p[4]/th[4], p[5]/th[5], p[6]/th[6]); }), sure=[], j=0;
-  ev.forEach(function(e,i){ if(rt[i]>=1) sure.push(e.t*HOP/SR); });
+  // R.k: a sure tom that is also a sure kick is no anchor (a clean sine kick on every beat read as a tom)
+  ev.forEach(function(e,i){ if(rt[i]>=1 && !(R.k && PRS[i][0]>th[0])) sure.push(e.t*HOP/SR); });
   if(!sure.length) return;
   ev.forEach(function(e,i){ if(rt[i]>=1 || rt[i]<R.a) return; var t=e.t*HOP/SR;
     while(j<sure.length-1 && sure[j+1]<=t) j++;
