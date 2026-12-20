@@ -21,7 +21,7 @@ let sep = try HtdSeparator(compiled: URL(fileURLWithPath: a[1]), units: units)
 print("load", String(format: "%.2f", -t.timeIntervalSinceNow), "s"); t = Date()
 try sep.song(inL, inR, n, &outL, &outR) { r in print("ready", r, "of", n, String(format: "%.2f s", -t.timeIntervalSinceNow)); return true }
 let secs = -t.timeIntervalSinceNow
-print("song", String(format: "%.1f", Double(n) / 44100), "s separated in", String(format: "%.2f", secs), "s")
+print("song", String(format: "%.1f", Double(n) / 44100), "s separated in", String(format: "%.2f", secs), "s: network", String(format: "%.2f", sep.modelSecs), "s, our STFT and copying", String(format: "%.3f", sep.dspSecs), "s")
 var o = [Float](repeating: 0, count: 2 * n)
 for i in 0..<n { o[i] = Float(outL[i]) / 32768; o[n + i] = Float(outR[i]) / 32768 }
 try o.withUnsafeBufferPointer { try Data(buffer: $0).write(to: URL(fileURLWithPath: a[3])) }

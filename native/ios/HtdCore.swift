@@ -35,7 +35,11 @@ final class HtdSeparator {
         magIn = try MLMultiArray(shape: [1, 4, 2048, NSNumber(value: T)], dataType: .float32)
         calibrate()
     }
-    deinit { vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv) }
+    deinit {
+        vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv)
+        for p in [fr, ir, ii, or, oi, wb] { p.deallocate() }
+        for p in conv { p?.deallocate() }
+    }
 
     // vDSP's real DFTs are scaled their own way: measure it once (an impulse forward; a round trip back)
     private func calibrate() {
@@ -60,78 +64,103 @@ final class HtdSeparator {
         return j
     }
 
+    // seconds spent in the network and in our own STFT, inverse STFT and copying (for the log)
+    private(set) var modelSecs = 0.0, dspSecs = 0.0
+    // scratch memory, made once: a frame, its split halves, its spectrum, the window times the inverse's scale,
+    // and the outputs as 32-bit floats when Core ML gives 16-bit ones (as on the iPhone)
+    private lazy var fr = UnsafeMutablePointer<Float>.allocate(capacity: nfft)
+    private lazy var ir = UnsafeMutablePointer<Float>.allocate(capacity: nfft / 2)
+    private lazy var ii = UnsafeMutablePointer<Float>.allocate(capacity: nfft / 2)
+    private lazy var or = UnsafeMutablePointer<Float>.allocate(capacity: nfft / 2)
+    private lazy var oi = UnsafeMutablePointer<Float>.allocate(capacity: nfft / 2)
+    private lazy var wb: UnsafeMutablePointer<Float> = {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: self.nfft)
+        var back = self.invScale / self.fwdScale * Float(self.nfft).squareRoot() / 1.5   // see the inverse STFT below
+        vDSP_vsmul(self.window, 1, &back, p, 1, vDSP_Length(self.nfft)); return p
+    }()
+    private var conv: [UnsafeMutablePointer<Float>?] = [nil, nil], convN = [0, 0]
+
     // the drums of one piece of exactly L samples (normalized), into dL / dR
     func piece(_ xl: UnsafePointer<Float>, _ xr: UnsafePointer<Float>, _ dl: UnsafeMutablePointer<Float>, _ dr: UnsafeMutablePointer<Float>) throws {
-        let h = nfft / 2, pad = hop / 2 * 3
+        let h = nfft / 2, pad = hop / 2 * 3, fr = self.fr, ir = self.ir, ii = self.ii, or = self.or, oi = self.oi
+        var t0 = Date()
         let pm = mixIn.dataPointer.bindMemory(to: Float.self, capacity: 2 * L)
         pm.update(from: xl, count: L); (pm + L).update(from: xr, count: L)
         // STFT as HTDemucs._spec: reflect-pad by 1536 (and to a whole number of hops), torch.stft(center, reflect,
         // normalized), frames 2..T+1, bins 0..2047. Frame t then starts at sample t*hop - pad of the piece.
         let pg = magIn.dataPointer.bindMemory(to: Float.self, capacity: 4 * F * T)
-        var ir = [Float](repeating: 0, count: h), ii = ir, or = ir, oi = ir, fr = [Float](repeating: 0, count: nfft)
-        let norm = fwdScale / Float(nfft).squareRoot()
+        var norm = fwdScale / Float(nfft).squareRoot()
+        var split = DSPSplitComplex(realp: ir, imagp: ii)
         for (c, x) in [xl, xr].enumerated() {
             for t in 0..<T {
                 let s0 = t * hop - pad
-                for n in 0..<nfft { let j = s0 + n; let jj = (j >= 0 && j < L) ? j : reflect(j, L); fr[n] = x[jj] * window[n] }
-                for k in 0..<h { ir[k] = fr[2 * k]; ii[k] = fr[2 * k + 1] }
-                vDSP_DFT_Execute(fwd, ir, ii, &or, &oi)
+                if s0 >= 0 && s0 + nfft <= L { vDSP_vmul(x + s0, 1, window, 1, fr, 1, vDSP_Length(nfft)) }
+                else { for n in 0..<nfft { let j = s0 + n; let jj = (j >= 0 && j < L) ? j : reflect(j, L); fr[n] = x[jj] * window[n] } }
+                fr.withMemoryRebound(to: DSPComplex.self, capacity: h) { vDSP_ctoz($0, 2, &split, 1, vDSP_Length(h)) }
+                vDSP_DFT_Execute(fwd, ir, ii, or, oi)
+                vDSP_vsmul(or, 1, &norm, or, 1, vDSP_Length(h)); vDSP_vsmul(oi, 1, &norm, oi, 1, vDSP_Length(h))
                 let re = pg + (2 * c) * F * T + t, im = pg + (2 * c + 1) * F * T + t
-                re[0] = or[0] * norm; im[0] = 0                      // DC (oi[0] holds the Nyquist bin, dropped)
-                for k in 1..<F { re[k * T] = or[k] * norm; im[k * T] = oi[k] * norm }
+                re[0] = or[0]; im[0] = 0                                // DC (oi[0] holds the Nyquist bin, dropped)
+                cblas_scopy(Int32(F - 1), or + 1, 1, re + T, Int32(T))
+                cblas_scopy(Int32(F - 1), oi + 1, 1, im + T, Int32(T))
             }
         }
+        dspSecs += -t0.timeIntervalSinceNow; t0 = Date()
         let out = try model.prediction(from: try MLDictionaryFeatureProvider(dictionary: ["mix": mixIn, "mag": magIn]))
         guard let ot = out.featureValue(for: "time")?.multiArrayValue, let of = out.featureValue(for: "freq")?.multiArrayValue else {
             throw NSError(domain: "Htd", code: 2, userInfo: [NSLocalizedDescriptionKey: "no outputs"])
         }
-        // the time branch's drums (source 0), then the frequency branch's through the inverse STFT added on
+        modelSecs += -t0.timeIntervalSinceNow; t0 = Date()
         if !told { told = true; print("HtdCore: outputs", ot.dataType.rawValue, ot.shape, ot.strides, of.dataType.rawValue, of.shape, of.strides) }
+        // the time branch's drums (source 0), then the frequency branch's through the inverse STFT added on.
+        // (Core ML pads its rows: always go by the strides)
         let ts = ot.strides.map { $0.intValue }, fs = of.strides.map { $0.intValue }
-        let get = reader(ot), getf = reader(of)
-        for c in 0..<2 { let d = c == 0 ? dl : dr, b = c * ts[2]; for i in 0..<L { d[i] = get(b + i * ts[3]) } }
+        let tp = floats(ot, ts[1], 0)
+        for c in 0..<2 {
+            let d = c == 0 ? dl : dr, b = tp + c * ts[2]
+            if ts[3] == 1 { d.update(from: b, count: L) } else { for i in 0..<L { d[i] = b[i * ts[3]] } }
+        }
+        let fp = floats(of, fs[1], 1)
         // HTDemucs._ispec: torch.istft(normalized, center) of 2 empty frames + T + 2 empty. Where the piece is, 4 frames
         // overlap and their squared windows add up to 1.5; frame t lands at piece sample t*hop - pad, as in the STFT.
-        // irfft(z * sqrt(nfft)) = invScale/fwdScale * sqrt(nfft) * vDSP's inverse
-        let back = invScale / fwdScale * Float(nfft).squareRoot() / 1.5
+        // irfft(z * sqrt(nfft)) = invScale/fwdScale * sqrt(nfft) * vDSP's inverse (in wb, with the window and 1/1.5)
+        let wb = self.wb
         for c in 0..<2 {
-            let d = c == 0 ? dl : dr, bre = (2 * c) * fs[2], bim = (2 * c + 1) * fs[2]
+            let d = c == 0 ? dl : dr, bre = fp + (2 * c) * fs[2], bim = fp + (2 * c + 1) * fs[2]
             for t in 0..<T {
-                or[0] = getf(bre + t * fs[4]); oi[0] = 0                // DC; the Nyquist bin is the padded zero
-                for k in 1..<F { or[k] = getf(bre + k * fs[3] + t * fs[4]); oi[k] = getf(bim + k * fs[3] + t * fs[4]) }
-                vDSP_DFT_Execute(inv, or, oi, &ir, &ii)
-                let s0 = t * hop - pad
-                for n in max(0, -s0)..<min(nfft, L - s0) {
-                    let v: Float = (n & 1 == 0) ? ir[n >> 1] : ii[n >> 1]
-                    d[s0 + n] += v * window[n] * back
-                }
+                or[0] = bre[t * fs[4]]; oi[0] = 0                        // DC; the Nyquist bin is the padded zero
+                cblas_scopy(Int32(F - 1), bre + fs[3] + t * fs[4], Int32(fs[3]), or + 1, 1)
+                cblas_scopy(Int32(F - 1), bim + fs[3] + t * fs[4], Int32(fs[3]), oi + 1, 1)
+                vDSP_DFT_Execute(inv, or, oi, ir, ii)
+                fr.withMemoryRebound(to: DSPComplex.self, capacity: h) { vDSP_ztoc(&split, 1, $0, 2, vDSP_Length(h)) }
+                vDSP_vmul(fr, 1, wb, 1, fr, 1, vDSP_Length(nfft))
+                let s0 = t * hop - pad, n0 = max(0, -s0), n1 = min(nfft, L - s0)
+                if n1 > n0 { vDSP_vadd(fr + n0, 1, d + s0 + n0, 1, d + s0 + n0, 1, vDSP_Length(n1 - n0)) }
             }
         }
+        dspSecs += -t0.timeIntervalSinceNow
     }
 
-    private func reader(_ a: MLMultiArray) -> (Int) -> Float {
-        switch a.dataType {
-        case .float16:
-            #if arch(arm64)
-            let p = a.dataPointer.bindMemory(to: Float16.self, capacity: 1)
-            return { Float(p[$0]) }
-            #else
-            let p = a.dataPointer.bindMemory(to: UInt16.self, capacity: 1)   // Intel Macs (the simulator) have no Float16
-            return { HtdSeparator.half(p[$0]) }
-            #endif
-        case .double:
-            let p = a.dataPointer.bindMemory(to: Double.self, capacity: 1)
-            return { Float(p[$0]) }
-        default:
-            let p = a.dataPointer.bindMemory(to: Float.self, capacity: 1)
-            return { p[$0] }
+    // the first `count` numbers of an output as 32-bit floats (Core ML gives 16-bit ones on the iPhone)
+    private func floats(_ a: MLMultiArray, _ count: Int, _ slot: Int) -> UnsafePointer<Float> {
+        if a.dataType == .float32 { return UnsafePointer(a.dataPointer.bindMemory(to: Float.self, capacity: count)) }
+        if convN[slot] < count { conv[slot]?.deallocate(); conv[slot] = .allocate(capacity: count); convN[slot] = count }
+        let dst = conv[slot]!
+        if a.dataType == .float16 {
+            var s = vImage_Buffer(data: a.dataPointer, height: 1, width: vImagePixelCount(count), rowBytes: count * 2)
+            var d = vImage_Buffer(data: dst, height: 1, width: vImagePixelCount(count), rowBytes: count * 4)
+            _ = vImageConvert_Planar16FtoPlanarF(&s, &d, 0)
+        } else {
+            vDSP_vdpsp(a.dataPointer.bindMemory(to: Double.self, capacity: count), 1, dst, 1, vDSP_Length(count))
         }
+        return UnsafePointer(dst)
     }
 
     // A whole song: 16-bit stereo in, 16-bit drums out (same length). ready(n) after each piece: samples 0..<n are
     // final; return false to stop.
     func song(_ inL: UnsafePointer<Int16>, _ inR: UnsafePointer<Int16>, _ n: Int,
-              _ outL: UnsafeMutablePointer<Int16>, _ outR: UnsafeMutablePointer<Int16>, ready: (Int) -> Bool) throws {
+              _ outL: UnsafeMutablePointer<Int16>, _ outR: UnsafeMutablePointer<Int16>,
+              retry: (Error) -> Bool = { _ in false }, ready: (Int) -> Bool) throws {
         // demucs: ref = mono mix; normalize by its mean and standard deviation
         var sum = 0.0, sq = 0.0
         for i in 0..<n { let a: Double = Double(inL[i]), b: Double = Double(inR[i]); let v: Double = (a + b) / 65536; sum += v; sq += v * v }
@@ -157,7 +186,11 @@ final class HtdSeparator {
             }
             // each piece's outputs (some 60 MB) are autoreleased: without a pool per piece they all stay until the
             // song ends, and a 6-minute song closed the app at its 11th piece (0.24.1, the iPhone's memory limit)
-            try autoreleasepool { try piece(xl, xr, &dl, &dr) }
+            // a piece that fails (the app in the background may not use the GPU) is tried again when retry says so
+            while true {
+                do { try autoreleasepool { try piece(xl, xr, &dl, &dr) }; break }
+                catch { if !retry(error) { throw error } }
+            }
             let next = off + stride, last = next >= n
             var nTailL = [Float](repeating: 0, count: ovl), nTailR = nTailL, nTailW = nTailL
             for i in 0..<len {
@@ -180,13 +213,5 @@ final class HtdSeparator {
         let x: Double = (v * 32768).rounded()
         if !x.isFinite { return 0 }
         return Int16(max(-32768.0, min(32767.0, x)))
-    }
-    static func half(_ h: UInt16) -> Float {
-        let neg = h & 0x8000 != 0, e = Int((h >> 10) & 0x1f), m = UInt32(h & 0x3ff)
-        var v: Float
-        if e == 0 { v = Float(m) / 16777216 }
-        else if e == 31 { v = m == 0 ? Float.infinity : Float.nan }
-        else { v = Float(bitPattern: UInt32(e + 112) << 23 | m << 13) }
-        return neg ? -v : v
     }
 }

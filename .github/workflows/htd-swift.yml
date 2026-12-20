@@ -28,4 +28,6 @@ jobs:
           cat $W/weight.bin.0 $W/weight.bin.1 > $W/weight.bin && rm $W/weight.bin.0 $W/weight.bin.1
           xcrun coremlcompiler compile models/htd/htd.mlpackage out/
           swiftc -O -o htd_cli native/ios/HtdCore.swift tools/sep/htd_cli/main.swift
+          swiftc -Onone -o htd_cli_debug native/ios/HtdCore.swift tools/sep/htd_cli/main.swift
+          ./htd_cli_debug out/htd.mlmodelc in.f32 out-dbg.f32 gpu | tail -1   # as Xcode's Run (Debug) would build it
           for u in cpu gpu; do ./htd_cli out/htd.mlmodelc in.f32 out-$u.f32 $u && python3 tools/sep/htd_ref.py compare ref.f32 out-$u.f32; done
