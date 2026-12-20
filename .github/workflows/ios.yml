@@ -64,7 +64,9 @@ jobs:
           # the zip must build alone, for a real iPhone, away from this checkout
           C="$RUNNER_TEMP/zipcheck"; rm -rf "$C"; mkdir -p "$C"; ditto -x -k "$RUNNER_TEMP/StikkoDrum-iOS.zip" "$C"
           xcodebuild -project "$C/StikkoDrum-iOS/ios/App/App.xcodeproj" -scheme App -configuration Debug -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/zipdd" CODE_SIGNING_ALLOWED=NO build | tail -15
+            -derivedDataPath "$RUNNER_TEMP/zipdd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/zb.log" 2>&1 \
+            || { grep -n "error:" "$RUNNER_TEMP/zb.log" | head -40; tail -20 "$RUNNER_TEMP/zb.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/zb.log"
           NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app.dev (a test copy, next to the App Store app)."
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "not main: the release stays as it is"
           elif gh release view ios-project >/dev/null 2>&1; then
