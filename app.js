@@ -805,6 +805,9 @@ function gateDrums(L,R,sr){
 }
 function cleanDrumBuffer(){
   if(S.clean) return Promise.resolve(S.clean);
+  // HTDemucs' drum track is clean as it is: the clean-up below (made for Open-Unmix's, which lets the song through)
+  // gates it to the detected hits, which cut the hi-hat and every ring between them (0.24.0: "not smooth")
+  if(S.htd && S.stem){ S.clean=S.stem; return Promise.resolve(S.clean); }
   if(S.cleaning) return S.cleaning;
   overlay(true,t('cleaning'),0.05);
   var ready = S.remask ? Promise.resolve(S.remask) : remaskDrums().then(function(out){ S.remask=out; return out; });
@@ -1976,7 +1979,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.24.0';
+var APP_VERSION = '0.24.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
