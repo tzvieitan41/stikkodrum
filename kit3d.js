@@ -507,10 +507,34 @@ function zones(c, id, m, lh, glow){
 }
 
 // ---------- the lane of coming hits ----------
-var ROW_OF=[4,3,1,1,2,2,2,0,0,0], TOM_OFF={4:-0.28,5:0,6:0.28};
+// The lane's rows: one per instrument the song uses, like a drum tab (a song with hi-hat, snare and kick gets three
+// tall rows). When they don't fit, the toms share a row, and then the crash and the ride. Without a song: the full set.
+var LANE_ALL=[{k:'crash',ds:[8,9],c:'c1'},{k:'ride',ds:[7],c:'ride'},{k:'hh',ds:[2,3],c:'hh'},{k:'t1',ds:[4],c:'t1'},{k:'t2',ds:[5],c:'t2'},{k:'ft',ds:[6],c:'ft'},{k:'snare',ds:[1],c:'snare'},{k:'kick',ds:[0],c:'kick'}];
+var LANE_FULL=[{k:'cym',ds:[7,8,9],c:'ride'},{k:'hh',ds:[2,3],c:'hh'},{k:'toms',ds:[4,5,6],c:'t1'},{k:'snare',ds:[1],c:'snare'},{k:'kick',ds:[0],c:'kick'}];
+var ROWS=LANE_FULL, ROW_OF=[4,3,1,1,2,2,2,0,0,0], TOM_OFF={4:-0.28,5:0,6:0.28}, USED=null, rowsKey='';
+function laneRows(maxRows){
+  var key=(USED?USED.join(''):'-')+'|'+maxRows; if(key===rowsKey) return; rowsKey=key;
+  var rows=LANE_FULL;
+  if(USED){
+    rows=LANE_ALL.filter(function(r){ return r.ds.some(function(d){ return USED[d]; }); });
+    var merge=function(keys, into){ var at=-1, n=0; rows=rows.filter(function(r,i){ if(keys.indexOf(r.k)<0) return true; n++; if(at<0) at=i; return false; });
+      if(n) rows.splice(at, 0, into); };
+    var toms=rows.filter(function(r){ return r.k==='t1'||r.k==='t2'||r.k==='ft'; }).length;
+    if(rows.length>maxRows && toms>=2) merge(['t1','t2','ft'], LANE_FULL[2]);
+    if(rows.length>maxRows) merge(['crash','ride'], LANE_FULL[0]);
+    if(rows.length>maxRows) merge(['t1','t2','ft'], LANE_FULL[2]);
+  }
+  ROWS=rows; ROW_OF=[]; for(var d=0;d<10;d++){ ROW_OF[d]=0; rows.forEach(function(r,i){ if(r.ds.indexOf(d)>=0) ROW_OF[d]=i; }); }
+  var shared=rows.some(function(r){ return r.k==='toms'; }); TOM_OFF = shared ? {4:-0.28,5:0,6:0.28} : {};
+}
+function prepUsed(){
+  var hits=S.hits||[]; USED=null;
+  if(S.mode==='buffer' && hits.length){ USED=[0,0,0,0,0,0,0,0,0,0]; hits.forEach(function(h){ USED[h.d]=1; }); }
+  rowsKey='';
+}
 var NOTE_COL=[ACC.kick,ACC.snare,ACC.hh,ACC.hh,ACC.t1,ACC.t2,ACC.ft,ACC.ride,ACC.c1,ACC.c2];
 var DOWN=0, PERIOD=0.5;
-function prep(){ prepBars(); if(window.NOTA) NOTA.prep(S.beats, S.hits, DOWN, PERIOD); }
+function prep(){ prepBars(); prepUsed(); if(window.NOTA) NOTA.prep(S.beats, S.hits, DOWN, PERIOD); }
 function prepBars(){
   // the beat period, and which beat starts the bar: kicks on 1 (and 3), snare on 2 and 4, crashes on 1
   var B=S.beats||[], hits=S.hits||[];
@@ -552,12 +576,14 @@ function renderLane(v){
   var sh=(S.showHands && SH>0 && SH<LH*0.4) ? SH : 0, LT=LH-sh;
   if(api.notes && window.NOTA && NOTA.render(c, LW, LH, v, NOTE_COL, (ED && ED.sel && !$('editSheet').hidden) ? ED.sel : null, sh)) return;
   var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0d1017'); bg.addColorStop(1,'#090b10'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
-  var head=Math.min(14,LT*0.17), rowH=(LT-head-3)/5, nowX=Math.round(LW*0.2), P=PERIOD||0.5;
+  var head=Math.min(14,LT*0.17), nowX=Math.round(LW*0.2), P=PERIOD||0.5;
+  laneRows(Math.max(5, Math.floor((LT-head-3)/12)));
+  var NR=ROWS.length, rowH=(LT-head-3)/NR;
   var pps=(LW-nowX)/(5.5*P), t0=v-nowX/pps, t1=v+(LW-nowX)/pps;
   function X(t){ return nowX+(t-v)*pps; }
   function Y(row){ return head+rowH*(row+0.5); }
   // rows
-  for(var rI=0;rI<5;rI++){ c.fillStyle=rI%2?'rgba(255,255,255,.018)':'rgba(255,255,255,0)'; c.fillRect(0,head+rowH*rI,LW,rowH);
+  for(var rI=0;rI<NR;rI++){ c.fillStyle=rI%2?'rgba(255,255,255,.018)':'rgba(255,255,255,0)'; c.fillRect(0,head+rowH*rI,LW,rowH);
     c.strokeStyle='rgba(255,255,255,.05)'; c.lineWidth=1; c.beginPath(); c.moveTo(0,Math.round(Y(rI))+0.5); c.lineTo(LW,Math.round(Y(rI))+0.5); c.stroke(); }
   // beats and bars
   var B=S.beats||[];
@@ -569,7 +595,7 @@ function renderLane(v){
       c.fillStyle= pos===0?'rgba(255,205,120,.95)':'rgba(220,225,235,.42)';
       c.fillText(String(pos+1), x, head*0.55); } }
   // notes
-  var hits=S.hits||[], r=Math.max(3,Math.min(6.2,rowH*0.36));
+  var hits=S.hits||[], r=Math.max(3,Math.min(NR<5?7.5:6.2,rowH*0.36));
   for(var i=Math.max(0,firstAfter(hits,t0-0.05,'t')); i<hits.length && hits[i].t<=t1+0.05; i++){ var h=hits[i], x2=X(h.t), dt=h.t-v;
     var row=ROW_OF[h.d], y=Y(row)+(TOM_OFF[h.d]||0)*rowH, al = dt<0 ? Math.max(0.18, 1+dt/(1.6*P)) : 1;
     var near=Math.abs(dt)<0.07;
@@ -584,9 +610,8 @@ function renderLane(v){
   if(ED && ED.sel && !$('editSheet').hidden){ var xs=X(ED.sel.t); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,head,14,LH-head); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,head,2,LH-head); }
   // the past fades out behind the row names
   var fg=c.createLinearGradient(0,0,nowX,0); fg.addColorStop(0,'rgba(9,11,16,.82)'); fg.addColorStop(1,'rgba(9,11,16,0)'); c.fillStyle=fg; c.fillRect(0,head,nowX,LH-head);
-  var names=t('laneRows'); c.font='600 '+Math.max(8,Math.min(10.5,rowH*0.62)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='middle';
-  var rowCol=[ACC.ride,ACC.hh,ACC.t1,ACC.snare,ACC.kick];
-  for(var q=0;q<5;q++){ c.fillStyle=hexA(rowCol[q],0.85); c.fillText(names[q], 5, Y(q)+0.5); }
+  var names=t('laneNames'); c.font='600 '+Math.max(8,Math.min(10.5,rowH*0.62)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='middle';
+  for(var q=0;q<NR;q++){ c.fillStyle=hexA(ACC[ROWS[q].c],0.85); c.fillText(names[ROWS[q].k], 5, Y(q)+0.5); }
   // now line
   c.fillStyle='rgba(255,255,255,.07)'; c.fillRect(nowX-6,head,12,LH-head);
   c.fillStyle='rgba(255,255,255,.9)'; c.fillRect(nowX-0.75,head-2,1.5,LH-head+2);

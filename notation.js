@@ -45,7 +45,8 @@ var NOTA=(function(){
       if(same){ if(h.d===3) same.d=3; if(v>same.v){ same.v=v; same.t=h.t; same.a=h.a; same.hand=h.hand||same.hand; } }   // one note per staff position
       else notes.push({d:h.d, v:v, t:h.t, a:h.a, hand:h.hand||null});
     }
-    M={fb:fb, beats:beats, down:down||0, period:period, nb:nb};
+    var used=[0,0,0,0,0,0,0,0,0,0]; hits.forEach(function(h){ used[h.d]++; });
+    M={fb:fb, beats:beats, down:down||0, period:period, nb:nb, used:used};
   }
 
   // ---- drawing ----
@@ -155,6 +156,22 @@ var NOTA=(function(){
     cx.globalAlpha=1;
   }
 
+  // the key at the start of the staff: the names of the instruments the song is built on, each on its own place on
+  // the staff. Rare ones (under 4% of the hits) are left out, and where two would overlap the more used one wins.
+  var KEY_OF=['kick','snare','hh','hh','t1','t2','ft','ride','crash','crash'];
+  function key(){
+    if(!M.used || typeof t!=='function') return;
+    var names=t('laneNames'), fs=Math.max(7.5, Math.min(9.5, g*1.1)), tot=0, by={}, L=[], d;
+    for(d=0;d<10;d++) tot+=M.used[d];
+    for(d=0;d<10;d++){ var k=KEY_OF[d]; if(!by[k]) by[k]={d:d, n:0, txt:names[k]}; by[k].n+=M.used[d]; }
+    Object.keys(by).forEach(function(k){ var o=by[k]; if(o.n>=Math.max(2, tot*0.04)){ o.y=Y(STEP[o.d]); L.push(o); } });
+    L.sort(function(a,b){ return b.n-a.n; });
+    var keep=[]; L.forEach(function(o){ if(keep.every(function(q){ return Math.abs(q.y-o.y)>=fs*1.05; })) keep.push(o); });
+    c.font='700 '+fs.toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='middle';
+    c.lineJoin='round'; c.lineWidth=3; c.strokeStyle='rgba(10,12,18,.9)';
+    keep.forEach(function(o){ c.strokeText(o.txt, 4, o.y+0.5); c.fillStyle=hexA(cols[o.d]||'#dddddd', 0.95); c.fillText(o.txt, 4, o.y+0.5); });
+  }
+
   function render(ctx, w, h, v, colors, sel, sh){
     c=ctx; LW=w; LH=h; now=v; cols=colors; ink='rgba(226,230,238,.86)';
     var SH=sh||0, HS=LH-SH; LHS=HS;                                            // the staff above, the hand letters below it
@@ -188,6 +205,7 @@ var NOTA=(function(){
     if(sel){ var xs=X(M.fb(sel.t)); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,0,14,LH); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,0,2,LH); }
     // the past fades out
     var fg=c.createLinearGradient(0,0,nowX,0); fg.addColorStop(0,'rgba(10,12,18,.86)'); fg.addColorStop(1,'rgba(10,12,18,0)'); c.fillStyle=fg; c.fillRect(0,0,nowX,LH);
+    key();
     // now line
     c.fillStyle='rgba(255,255,255,.07)'; c.fillRect(nowX-6,0,12,LH);
     c.fillStyle='rgba(255,255,255,.9)'; c.fillRect(nowX-0.75,2,1.5,LH-4);
