@@ -42,14 +42,14 @@ var NOTA=(function(){
       if(kk<0||kk>=nb) continue;
       var h=hits[i], b=beats[kk], side=h.d===0?b.dn:b.up, notes=side[slot]||(side[slot]=[]), v=h.v||0.8, same=null;
       for(var j=0;j<notes.length;j++) if(STEP[notes[j].d]===STEP[h.d]) same=notes[j];
-      if(same){ if(h.d===3) same.d=3; if(v>same.v){ same.v=v; same.t=h.t; same.a=h.a; } }   // one note per staff position
-      else notes.push({d:h.d, v:v, t:h.t, a:h.a});
+      if(same){ if(h.d===3) same.d=3; if(v>same.v){ same.v=v; same.t=h.t; same.a=h.a; same.hand=h.hand||same.hand; } }   // one note per staff position
+      else notes.push({d:h.d, v:v, t:h.t, a:h.a, hand:h.hand||null});
     }
     M={fb:fb, beats:beats, down:down||0, period:period, nb:nb};
   }
 
   // ---- drawing ----
-  var c, g, yB, LW, LH, now, nowX, Wb, fbNow, cols, ink;
+  var c, g, yB, LW, LH, LHS, now, nowX, Wb, fbNow, cols, ink;
   function Y(s){ return yB - s*g/2; }
   function X(pos){ return nowX + (pos-fbNow)*Wb; }
   function hexA(h, a){ var n=parseInt(h.slice(1),16); return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
@@ -104,7 +104,7 @@ var NOTA=(function(){
     var far=up?99:-99;
     for(i=0;i<n;i++){ var st=side[P[i]].map(function(o){ return STEP[o.d]; });
       var e=up?Math.max.apply(null,st):Math.min.apply(null,st); far=up?Math.min(far,Y(e)-3.4*g):Math.max(far,Y(e)+3.4*g); }
-    if(up) far=Math.max(Math.min(far, Y(8)+g*0.2), g*2.4); else far=Math.min(Math.max(far, Y(0)-g*0.2), LH-2);
+    if(up) far=Math.max(Math.min(far, Y(8)+g*0.2), g*2.4); else far=Math.min(Math.max(far, Y(0)-g*0.2), LHS-2);
     for(i=0;i<n;i++){
       var pos=k+P[i]/G, x=X(pos), notes=side[P[i]].slice().sort(function(a,b2){ return STEP[a.d]-STEP[b2.d]; });
       var sx=up?x+g*0.58:x-g*0.58, near=false, al=1, lastSt=-99, shifted=false, yLow=-1e9, yHigh=1e9;
@@ -139,11 +139,28 @@ var NOTA=(function(){
       var xm=(X(k)+X(k+2/3))/2+g*0.58; c.fillText('3', xm, far-g*1.15); }
   }
 
-  function render(ctx, w, h, v, colors, sel){
+  // ---- which hand: R/L letters in a strip under the notes, right hand in the upper row and left in the lower ----
+  function handStrip(cx, w, y0, h){
+    cx.fillStyle='rgba(5,7,11,.9)'; cx.fillRect(0,y0,w,h);
+    cx.fillStyle='rgba(255,255,255,.09)'; cx.fillRect(0,y0,w,1);
+    cx.fillStyle='rgba(255,255,255,.035)'; cx.fillRect(0,y0+1,w,h/2-1);
+  }
+  function handLetter(cx, hand, x, y0, h, al, near){
+    var row=h/2, y=y0+row*(hand==='R'?0.5:1.5)+0.5, col=HAND_COL[hand], fs=Math.min(10.5, row*1.02)*(near?1.3:1);
+    cx.globalAlpha=al;
+    if(near){ var gr=cx.createRadialGradient(x,y,0,x,y,row*1.3); gr.addColorStop(0,hexA(col,0.55)); gr.addColorStop(1,hexA(col,0));
+      cx.fillStyle=gr; cx.beginPath(); cx.arc(x,y,row*1.3,0,2*Math.PI); cx.fill(); }
+    cx.fillStyle=near?'#fff':col; cx.font='800 '+fs.toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif';
+    cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(hand, x, y);
+    cx.globalAlpha=1;
+  }
+
+  function render(ctx, w, h, v, colors, sel, sh){
     c=ctx; LW=w; LH=h; now=v; cols=colors; ink='rgba(226,230,238,.86)';
+    var SH=sh||0, HS=LH-SH; LHS=HS;                                            // the staff above, the hand letters below it
     var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0f121a'); bg.addColorStop(1,'#0a0c12'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
     if(!M) return false;
-    g=Math.max(4.5, Math.min(8.2, (LH-6)/12.4));
+    g=Math.max(4.5, Math.min(8.2, (HS-6)/12.4));
     yB=3+5.3*g+4*g;
     nowX=Math.round(LW*0.2); Wb=Math.max(52, Math.min(120, (LW-nowX)/4.6));
     fbNow=M.fb(v);
@@ -160,6 +177,13 @@ var NOTA=(function(){
       c.strokeStyle='rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(xb,0); c.lineTo(xb,Y(8)); c.stroke(); }
     // notes, beat by beat
     for(k=k0;k<=k1;k++){ var b=M.beats[k]; if(!b) continue; group(k,b,true); group(k,b,false); }
+    // R/L under each hand note
+    if(SH>0){ handStrip(c, LW, HS, SH);
+      for(k=k0;k<=k1;k++){ var bb=M.beats[k]; if(!bb) continue;
+        for(var sl=0;sl<bb.g;sl++){ var ns=bb.up[sl]; if(!ns || !ns.length) continue;
+          var x=X(k+sl/bb.g); if(x<-10||x>LW+10) continue;
+          ['R','L'].forEach(function(hd){ var o=null; for(var q=0;q<ns.length;q++) if(ns[q].hand===hd && (!o || ns[q].v>o.v)) o=ns[q];
+            if(!o) return; var dt=o.t-now; handLetter(c, hd, x, HS, SH, dt<0 ? Math.max(0.25, 1+dt/(2.5*M.period)) : 1, Math.abs(dt)<0.07); }); } } }
     // the corrected hit, while correcting
     if(sel){ var xs=X(M.fb(sel.t)); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,0,14,LH); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,0,2,LH); }
     // the past fades out
@@ -169,5 +193,5 @@ var NOTA=(function(){
     c.fillStyle='rgba(255,255,255,.9)'; c.fillRect(nowX-0.75,2,1.5,LH-4);
     return true;
   }
-  return {prep:prep, render:render, model:function(){ return M; }, STEP:STEP};
+  return {prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
 })();

@@ -17,6 +17,7 @@ var X_OF  = {1:184,2:99,3:99,4:211,5:280,6:347,7:351,8:136,9:434};
 var PREF  = {1:'L',2:'R',3:'R',4:'L',5:'R',6:'R',7:'R',8:'R',9:'R'};
 var PRIO  = {1:0,8:1,9:1,4:2,5:2,6:2,7:3,2:4,3:4};
 var HANDS = { L:{sh:[202,296], rest:[192,180]}, R:{sh:[292,296], rest:[124.5,149]} };
+var HAND_COL = { R:'#ffb02e', L:'#6cc8ff' };   // the hand letters (R/L) on the sticks and under the notes: amber right, blue left
 var STICK = 96;
 // each hand strikes its own spot on a drum (left stick on the near-left of the snare, right stick on the
 // far-right), so it is easy to see which hand played; cymbals and the hi-hat use the shared point
@@ -111,7 +112,9 @@ function handSVG(k){
     '<path class="grip" fill="#8a5a2e" opacity=".55"/>'+
     '<path class="lit" fill="#f7e0b4" opacity=".85"/>'+
     '<ellipse class="bead" fill="url(#gBead)" stroke="#7a5228" stroke-width=".5"/>'+
-    '<circle class="spark" r="1" fill="url(#gSpark)" opacity="0" style="mix-blend-mode:screen"/></g>';
+    '<circle class="spark" r="1" fill="url(#gSpark)" opacity="0" style="mix-blend-mode:screen"/>'+
+    '<g class="tag"><circle r="6.4" fill="'+HAND_COL[k]+'" stroke="rgba(0,0,0,.55)" stroke-width=".8"/>'+
+    '<text text-anchor="middle" dy=".36em" font-size="8.6" font-weight="700" fill="#14161b" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif">'+k+'</text></g></g>';
 }
 
 // ---------------- state ----------------
@@ -976,8 +979,11 @@ function assignHands(hits){
   var L=[],R=[], last={L:-9,R:-9}, runHand=null, runT=-9, i=0;
   var isDrum=function(d){ return d===1 || (d>=4 && d<=6); };          // snare and toms: the hands' "run" instruments
   var cymT=hits.filter(function(h){ return h.d===2||h.d===3||h.d===7; }).map(function(h){ return h.t; });
-  function cymNear(t){ for(var k=0;k<cymT.length;k++){ var d=cymT[k]-t; if(d>0.18) break; if(Math.abs(d)<=0.18 && Math.abs(d)>0.03) return true; } return false; }
-  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a}); last[hand]=h.t; if(isDrum(h.d)){ runHand=hand; runT=h.t; } }
+  function cymNear(t, w){ w=w||0.18; for(var k=0;k<cymT.length;k++){ var d=cymT[k]-t; if(d>w) break; if(Math.abs(d)<=w && Math.abs(d)>0.03) return true; } return false; }
+  var lastCym=-9;
+  function runAhead(k, t){ for(;k<hits.length && hits[k].t-t<0.3;k++){ var d=hits[k].d; if(d===0) continue; return isDrum(d); } return false; }   // a fill starts here
+  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runHand=hand; runT=h.t; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
+  hits.forEach(function(h){ h.hand=null; });                        // which hand played each hit, for the R/L letters
   while(i<hits.length){
     var j=i, g=[], t=hits[i].t;
     while(j<hits.length && hits[j].t-t<0.03){ if(hits[j].d!==0) g.push(hits[j]); j++; }
@@ -985,8 +991,10 @@ function assignHands(hits){
     if(g.length===1){
       var h=g[0], hand=PREF[h.d];
       if(isDrum(h.d)){
-        if(t-runT<0.3 && runHand) hand = runHand==='L'?'R':'L';      // fills and rolls: alternate right-left
-        else hand = cymNear(t) ? 'L' : 'R';                            // groove: right keeps the hi-hat/ride, left plays the snare
+        if(t-runT<0.3 && runHand && lastCym<runT) hand = runHand==='L'?'R':'L';   // fills and rolls (no hi-hat or ride in between): alternate right-left
+        else if(runAhead(j, t)) hand='R';                              // a fill leads with the right hand
+        else if(h.d===1 && cymNear(t, 0.6)) hand='L';                  // groove: right keeps the hi-hat/ride, left plays the snare (backbeat and ghost notes)
+        else hand = cymNear(t) ? 'L' : 'R';
       } else {
         var other=hand==='L'?'R':'L';
         if(t-last[hand]<0.085 && t-last[other]>t-last[hand]) hand=other;
@@ -1304,7 +1312,7 @@ function stickPoly(b, tp, n, wb, wn, from, to, lo, hi){
 }
 function drawHand(k, pose){
   var g=$('hand'+k), sh=HANDS[k].sh, tip=pose.pos, h=pose.h, dx=tip[0]-sh[0], dy=tip[1]-sh[1], dist=Math.hypot(dx,dy)||1, ux=dx/dist, uy=dy/dist;
-  if(!g.parts) g.parts={sh:g.querySelector('.shadow'), shaft:g.querySelector('.shaft'), grip:g.querySelector('.grip'), lit:g.querySelector('.lit'), bead:g.querySelector('.bead'), spark:g.querySelector('.spark')};
+  if(!g.parts) g.parts={sh:g.querySelector('.shadow'), shaft:g.querySelector('.shaft'), grip:g.querySelector('.grip'), lit:g.querySelector('.lit'), bead:g.querySelector('.bead'), spark:g.querySelector('.spark'), tag:g.querySelector('.tag')};
   var q=g.parts;
   // seen from above, a raised stick looks shorter, comes toward the camera (thicker) and its tip moves up the
   // screen away from its shadow; on the drum the tip sits exactly on the hit point
@@ -1319,6 +1327,7 @@ function drawHand(k, pose){
   q.bead.setAttribute('cx', ptip[0]); q.bead.setAttribute('cy', ptip[1]);
   q.bead.setAttribute('rx', 3.0*zoom); q.bead.setAttribute('ry', 2.6*zoom);
   q.bead.setAttribute('transform', 'rotate('+(Math.atan2(uy,ux)*180/Math.PI)+' '+ptip[0]+' '+ptip[1]+')');
+  if(q.tag) q.tag.setAttribute('transform', 'translate('+(butt[0]+ux*len*0.1).toFixed(1)+' '+(butt[1]+uy*len*0.1).toFixed(1)+')');   // R/L on the grip
   // shadow: lands on the drum below the stick, drifts further and fades as the stick rises
   var so=[2+4*h, 4+11*h];
   q.sh.setAttribute('d', stickPoly([butt[0]+so[0]*0.6,butt[1]+so[1]*0.6], [tip[0]+so[0],tip[1]+so[1]], n, 6, 3.4, 0, 1));
@@ -2066,7 +2075,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.26.0';
+var APP_VERSION = '0.27.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2112,6 +2121,11 @@ $('mixOthers').addEventListener('change', function(){
   rebuildAudio();
   if(!navigator.audioSession && S.mixOthers) setMsg(t('noSession'));
 });
+// which hand plays each note: R/L letters under the lane or the notation (on unless turned off)
+S.showHands=true; try{ S.showHands=localStorage.getItem('showHands')!=='0'; }catch(e){}
+function setShowHands(on){ S.showHands=!!on; $('stage').classList.toggle('hands', S.showHands); $('handsOn').checked=S.showHands; if(window.K3) K3.recheck(); }
+setShowHands(S.showHands);
+$('handsOn').addEventListener('change', function(){ setShowHands(this.checked); try{ localStorage.setItem('showHands', S.showHands?'1':'0'); }catch(e){} });
 // ---------------- full screen drumming: the kit alone, as big as the screen ----------------
 // Everything but the kit (and a way out) goes away. Android browsers also go truly full screen and turn sideways;
 // iPhone browsers cannot, so in portrait a line asks to turn the phone.

@@ -109,7 +109,7 @@ function tube(c, a, b, w, dark){ // a chrome tube between two projected points
 function tube3(c, A, B, cm){ var pa=proj(A), pb=proj(B); tube(c, pa, pb, Math.max(1.2, cm*pxPerCm(add(mul(add(A,B),0.5),[0,0,0])))); }
 
 // ---------- canvases ----------
-var cv, ctx, lane, lctx, W=0, H=0, LW=0, LH=0, DPR=1, BG=null, SPR={}, ready=false;
+var cv, ctx, lane, lctx, W=0, H=0, LW=0, LH=0, SH=0, DPR=1, BG=null, SPR={}, ready=false;
 function makeCanvas(w,h){ var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*DPR)); c.height=Math.max(1,Math.round(h*DPR)); var x=c.getContext('2d'); x.setTransform(DPR,0,0,DPR,0,0); return {c:c, x:x}; }
 
 function fit(){
@@ -318,8 +318,8 @@ function kickPedal(c, press, glow){
   var br=3*pxPerCm(ball); var bg=c.createRadialGradient(pbp[0]-br*0.3,pbp[1]-br*0.3,br*0.1,pbp[0],pbp[1],br);
   bg.addColorStop(0,'#f2efe8'); bg.addColorStop(1,'#9b968b'); c.fillStyle=bg; c.beginPath(); c.arc(pbp[0],pbp[1],br,0,2*Math.PI); c.fill();
 }
-function badge(c, p, txt, r, dark){
-  c.beginPath(); c.arc(p[0],p[1],r,0,2*Math.PI); c.fillStyle=dark?'rgba(20,22,27,.88)':'rgba(255,255,255,.92)'; c.fill(); c.strokeStyle=dark?'rgba(255,255,255,.55)':'rgba(0,0,0,.45)'; c.lineWidth=1; c.stroke();
+function badge(c, p, txt, r, dark, fill){
+  c.beginPath(); c.arc(p[0],p[1],r,0,2*Math.PI); c.fillStyle=fill||(dark?'rgba(20,22,27,.88)':'rgba(255,255,255,.92)'); c.fill(); c.strokeStyle=dark?'rgba(255,255,255,.55)':'rgba(0,0,0,.45)'; c.lineWidth=1; c.stroke();
   c.fillStyle=dark?'#f1f2f5':'#14161b'; c.font='700 '+(r*(txt.length>1?0.9:1.15)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(txt,p[0],p[1]+0.5);
 }
 
@@ -374,6 +374,7 @@ function layout(){
 }
 function layoutLane(){
   if(!lane) return; var r=lane.getBoundingClientRect(); LW=r.width; LH=r.height; if(LW<10||LH<10) return;
+  SH=0; try{ SH=parseFloat(getComputedStyle(lane).getPropertyValue('--stickH'))||0; }catch(e){}   // the strip of R/L letters
   lane.width=Math.round(LW*DPR); lane.height=Math.round(LH*DPR); lctx.setTransform(DPR,0,0,DPR,0,0);
 }
 
@@ -445,7 +446,7 @@ function render(v){
   shoe(c, KICK_PEDAL, kp, 'RF'); shoe(c, HH_PEDAL, 1-hatOpen, 'LF');
   var pl=handPose('L',v,POSE3), pr2=handPose('R',v,POSE3);
   var gL=stick(c,'L',pl), gR=stick(c,'R',pr2);
-  badge(c,gL.grip,'L',7.5); badge(c,gR.grip,'R',7.5);
+  badge(c,gL.grip,'L',7.5,false,HAND_COL.L); badge(c,gR.grip,'R',7.5,false,HAND_COL.R);
   renderLane(v);
 }
 
@@ -545,9 +546,10 @@ function renderLane(v){
   if(!lane) return; if(LW<10){ layoutLane(); if(LW<10) return; }
   var c=lctx; c.setTransform(DPR,0,0,DPR,0,0);
   // drum notation instead of the lane, when chosen (and the song has beats to write it on)
-  if(api.notes && window.NOTA && NOTA.render(c, LW, LH, v, NOTE_COL, (ED && ED.sel && !$('editSheet').hidden) ? ED.sel : null)) return;
+  var sh=(S.showHands && SH>0 && SH<LH*0.4) ? SH : 0, LT=LH-sh;
+  if(api.notes && window.NOTA && NOTA.render(c, LW, LH, v, NOTE_COL, (ED && ED.sel && !$('editSheet').hidden) ? ED.sel : null, sh)) return;
   var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0d1017'); bg.addColorStop(1,'#090b10'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
-  var head=Math.min(14,LH*0.17), rowH=(LH-head-3)/5, nowX=Math.round(LW*0.2), P=PERIOD||0.5;
+  var head=Math.min(14,LT*0.17), rowH=(LT-head-3)/5, nowX=Math.round(LW*0.2), P=PERIOD||0.5;
   var pps=(LW-nowX)/(5.5*P), t0=v-nowX/pps, t1=v+(LW-nowX)/pps;
   function X(t){ return nowX+(t-v)*pps; }
   function Y(row){ return head+rowH*(row+0.5); }
@@ -571,6 +573,10 @@ function renderLane(v){
     if(near){ var gr=c.createRadialGradient(x2,y,0,x2,y,r*3); gr.addColorStop(0,hexA(NOTE_COL[h.d],0.55)); gr.addColorStop(1,hexA(NOTE_COL[h.d],0)); c.fillStyle=gr; c.beginPath(); c.arc(x2,y,r*3,0,2*Math.PI); c.fill(); }
     glyph(c, h.d, x2, y, r*(0.75+0.35*Math.min(1,h.v||0.8))*(near?1.18:1), al, h.v||0.8);
   }
+  // which hand: R/L under the rows
+  if(sh && window.NOTA){ NOTA.handStrip(c, LW, LT, sh);
+    for(var i2=Math.max(0,firstAfter(hits,t0-0.05,'t')); i2<hits.length && hits[i2].t<=t1+0.05; i2++){ var hh=hits[i2]; if(!hh.hand) continue;
+      var dt2=hh.t-v; NOTA.handLetter(c, hh.hand, X(hh.t), LT, sh, dt2<0 ? Math.max(0.18, 1+dt2/(1.6*P)) : 1, Math.abs(dt2)<0.07); } }
   // while correcting, the selected hit is marked
   if(ED && ED.sel && !$('editSheet').hidden){ var xs=X(ED.sel.t); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,head,14,LH-head); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,head,2,LH-head); }
   // the past fades out behind the row names
