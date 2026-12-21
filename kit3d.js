@@ -297,11 +297,13 @@ function glowRing(c, pts, col, g){
 function hexA(hex, a){ var n=parseInt(hex.slice(1),16); return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a.toFixed(3)+')'; }
 
 // ---------- pedals and feet ----------
-function shoe(c, P, press, label){
-  var heel=P.heel, toe=add(P.toe,[0,0,-4*press]), dir=unit(sub(toe,heel)), side=[1,0,0], up=unit(cross(side,dir));
+function shoe(c, P, press, label, glow){
+  var heel=P.heel, toe=add(P.toe,[0,0,-6.5*press]), dir=unit(sub(toe,heel)), side=[1,0,0], up=unit(cross(side,dir));
   // footboard
   var fb=[add(heel,[-4,0,0]),add(heel,[4,0,0]),add(toe,[4,0,0]),add(toe,[-4,0,0])].map(proj);
   poly(c,fb,true); c.fillStyle=lin(c,fb[0][0],0,fb[1][0],0,CHROME); c.fill(); c.strokeStyle='#30343a'; c.lineWidth=0.8; c.stroke();
+  if(glow>0.02){ var gp=[add(heel,[-7,-3,0]),add(heel,[7,-3,0]),add(toe,[7,4,0]),add(toe,[-7,4,0])].map(proj);   // the pedal lights up as the foot closes the hi-hat
+    c.save(); c.shadowColor=ACC.hh; c.shadowBlur=14*glow; poly(c,gp,true); c.strokeStyle=hexA(ACC.hh,0.9*glow); c.lineWidth=2.2; c.stroke(); c.fillStyle=hexA(ACC.hh,0.16*glow); c.fill(); c.restore(); }
   // shoe: a dark sole and upper resting on the board
   var mid=add(mul(add(heel,toe),0.5),mul(up,3.5)), m=discT(mid,side,dir,1);
   c.save(); c.transform(m[0]*5.2,m[1]*5.2,m[2]*15,m[3]*15,m[4],m[5]); c.beginPath(); c.arc(0,0,1,0,2*Math.PI);
@@ -422,6 +424,7 @@ function render(v){
   var c=ctx; c.setTransform(DPR,0,0,DPR,0,0); c.drawImage(BG,0,0,W,H);
   var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), kp=kickPress(v);
   var lhs={}; IDS.forEach(function(id){ lhs[id]=lastHit(id,v); });
+  var footAge=hatFootAge(v); if(footAge<lhs.hh.age) lhs.hh={age:footAge, v:0.45, a:null};   // the foot closed the hi-hat: a soft "chick"
   ORDER3.forEach(function(id){
     if(id==='kpedal'){ kickPedal(c,kp); return; }
     var o=KIT[id], lh=lhs[id];
@@ -443,7 +446,7 @@ function render(v){
     if(swn) cymbal(c, o.c, swn, o.r, glow, ACC[id]); else cymCached(c, id, o.c, o.n, o.r, glow, ACC[id]);
   });
   // feet on the pedals: right on the kick, left on the hi-hat (down = closed)
-  shoe(c, KICK_PEDAL, kp, 'RF'); shoe(c, HH_PEDAL, 1-hatOpen, 'LF');
+  shoe(c, KICK_PEDAL, kp, 'RF'); shoe(c, HH_PEDAL, 1-hatOpen, 'LF', footAge<0.35 ? 1-footAge/0.35 : 0);
   var pl=handPose('L',v,POSE3), pr2=handPose('R',v,POSE3);
   var gL=stick(c,'L',pl), gR=stick(c,'R',pr2);
   badge(c,gL.grip,'L',7.5,false,HAND_COL.L); badge(c,gR.grip,'R',7.5,false,HAND_COL.R);

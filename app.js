@@ -97,7 +97,7 @@ function zoneSVG(id, g){
   h.push('</g>'); return h.join('');
 }
 function shoeSVG(id){
-  return '<g id="'+id+'"><g class="shoe">'+
+  return '<g id="'+id+'"><ellipse class="glow" cx="0" cy="-1" rx="12" ry="23" fill="rgba(244,197,66,.18)" stroke="#f4c542" stroke-width="2.4" opacity="0"/><g class="shoe">'+
     '<ellipse cx="2" cy="3" rx="9" ry="19" fill="rgba(0,0,0,.45)"/>'+
     '<path d="M-7 -13 C-7 -21 7 -21 7 -13 L8 10 C8 19 -8 19 -8 10 Z" fill="url(#gShoe)" stroke="#3c414c" stroke-width=".9"/>'+
     '<path d="M-3.5 -9 h7 M-3.5 -5 h7 M-3.5 -1 h7" stroke="#6b7180" stroke-width=".8" stroke-linecap="round"/>'+
@@ -965,14 +965,14 @@ function runWorker(samples, sr, token, isStem, p0, pw, model){
 // ---------------- timeline (hands, feet, drums) ----------------
 function clearTimeline(){
   S.hits=[]; S.bpm=0; S.byEl={}; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
-  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.beats=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
+  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.beats=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
   updateInfo();
 }
 function buildTimeline(){
   var hits=S.hits; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
   S.kicks=[]; S.hats=[];
   hits.forEach(function(h){ S.byEl[EL_OF[h.d]].push(h); if(h.d===0) S.kicks.push(h); if(h.d===2||h.d===3) S.hats.push(h); });
-  S.hands=assignHands(hits); resetPointers();
+  S.hands=assignHands(hits); S.hatEv=hatEvents(S.hats, S.beats||[]); S.hatFoot=footCloses(S.hatEv); resetPointers();
   if(window.K3) K3.prep();
 }
 function assignHands(hits){
@@ -1346,14 +1346,37 @@ function kickPress(v){
   if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,1-da/0.13); }
   return ease(p);
 }
+// The hi-hat over time: an open hit opens it, and a closed hit closes it. So does the left foot (the "chick"): after
+// an open hit the foot closes the hi-hat on the next beat, or halfway to the next open hit (disco: open on the
+// "and", closed by the foot on the beat). Without it the hi-hat stayed open and the foot never moved.
+function hatEvents(hats, beats){
+  var ev=[], P=S.bpm>0 ? 60/S.bpm : 0.5, j=0;
+  if(beats.length>2){ var d=[]; for(var k=1;k<beats.length;k++) d.push(beats[k]-beats[k-1]); d.sort(function(a,b){return a-b;}); P=d[d.length>>1]; }
+  for(var i=0;i<hats.length;i++){ var h=hats[i], n=hats[i+1], tc=null;
+    ev.push({t:h.t, open:h.d===3});
+    if(h.d!==3) continue;
+    if(n && n.d===3){ if(n.t-h.t>=0.24) tc=(h.t+n.t)/2; }              // between two open hits
+    else {
+      while(j<beats.length && beats[j]<=h.t+0.15) j++;
+      tc=Math.min(j<beats.length ? beats[j] : h.t+P, h.t+1.2);          // the next beat
+      if(n && n.t<=tc+0.03) tc=null;                                   // a closed hit gets there first
+    }
+    if(tc!==null) ev.push({t:tc, open:false, foot:true});
+  }
+  return ev;
+}
 function hatClosed(v){
-  var arr=S.hats, i=adv('hat',arr,v), last=i>0?arr[i-1]:null, next=i<arr.length?arr[i]:null;
-  var open = last && last.d===3, p=open?0:1;
-  if(next){ var dt=next.t-v;
-    if(open && next.d===2 && dt<0.06) p=1-dt/0.06;
-    else if(!open && next.d===3 && dt<0.06) p=dt/0.06; }
+  var arr=S.hatEv||[], i=adv('hat',arr,v), last=i>0?arr[i-1]:null, next=i<arr.length?arr[i]:null;
+  var open = last && last.open, p=open?0:1;
+  if(next){ var dt=next.t-v, w=next.foot?0.1:0.06;                     // the foot presses a little slower, so it shows
+    if(open && !next.open && dt<w) p=1-dt/w;
+    else if(!open && next.open && dt<0.06) p=dt/0.06; }
   return p;
 }
+// every time the hi-hat goes from open to closed, the foot pressed the pedal (also right before a closed hit)
+function footCloses(ev){ var out=[], open=false; ev.forEach(function(e){ if(open && !e.open) out.push({t:e.t}); open=e.open; }); return out; }
+// how long ago the foot closed the hi-hat (99: not lately)
+function hatFootAge(v){ var arr=S.hatFoot||[], i=adv('hatFoot',arr,v); return i>0 ? v-arr[i-1].t : 99; }
 // a tapped hi-hat: open after a tap on its edge until the sound has rung out, closed by the foot or a closed hit
 var HAT_TAP={open:false, t:0};
 function hatTapOpen(){ if(!HAT_TAP.open) return 0; var a=performance.now()/1000-HAT_TAP.t; return a<1.6 ? Math.min(1,a/0.03) : Math.max(0,1-(a-1.6)/0.15); }
@@ -1375,6 +1398,7 @@ function render(v){
     var g=GEOM[id], arr=S.byEl[id]||[], i=adv('e'+id,arr,v), last=i>0?arr[i-1]:null, age=last?v-last.t:99;
     var tapAge=g.tapT?performance.now()/1000-g.tapT:99;
     if(tapAge<age || !(age>=0)){ age=tapAge; last=tapAge<99?{v:g.tapV, a:g.tapA}:null; }
+    if(id==='hh'){ var fa=hatFootAge(v); if(fa<age){ age=fa; last={v:0.45}; } }   // closed by the foot: a soft "chick"
     var dur=g.cym?0.75:0.4, a=age/dur, tr='', s=last?last.v:0;
     var SC=g.sc||1, special=last && (last.a==='rim'||last.a==='side'||(id==='ride'&&last.a==='edge'));
     if(last && a<1 && age>=0){
@@ -1393,7 +1417,8 @@ function render(v){
   // feet: right on the kick pedal, left on the hi-hat pedal (down = closed)
   var kp=kickPress(v), closed=1-hatOpen;
   $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y-3.5*kp)+') scale(1 '+(1-0.09*kp)+')');
-  $('footL').setAttribute('transform','translate('+HPEDAL.x+' '+HPEDAL.y+') rotate('+HPEDAL.rot+') translate(0 '+(-3*closed)+') scale(1 '+(1-0.07*closed)+')');
+  $('footL').setAttribute('transform','translate('+HPEDAL.x+' '+HPEDAL.y+') rotate('+HPEDAL.rot+') translate(0 '+(-5*closed)+') scale(1 '+(1-0.1*closed)+')');
+  var fl=$('footL').querySelector('.glow'), fa2=hatFootAge(v); if(fl) fl.setAttribute('opacity', fa2<0.35 ? (0.9*(1-fa2/0.35)).toFixed(2) : 0);
   drawHand('L', handPose('L',v)); drawHand('R', handPose('R',v));
 }
 // the zone of the last stroke lights up (and its label), fading over 0.8 s
@@ -2075,7 +2100,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.27.0';
+var APP_VERSION = '0.27.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
