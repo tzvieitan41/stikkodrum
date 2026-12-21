@@ -9,7 +9,7 @@ name: Separation experiment
 on:
   push:
     branches: [sep-exp]
-    paths: ['.github/workflows/sep-exp.yml', 'tools/sep/exp_*', 'tools/bench/songs_eval.js', 'tools/bench/egmd_songs.py']
+    paths: ['.github/workflows/sep-exp.yml', 'tools/sep/exp_*']
   workflow_dispatch:
 permissions:
   contents: read
