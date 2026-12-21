@@ -1,0 +1,50 @@
+# The hi-hat pedal ("chick", E-GMD note 44) for the training songs: egmd_songs.py makes the same songs as for the
+# HTDemucs rows (sep-rows.yml, all sets 1xx-6xx), but writes only their labels, now with the pedal's times
+# ("pedal" in NAME.json). No audio, no separation: the rows on train-htd / train-htd6 get a 10th label from these.
+# Published to branch pedal-labels (pK.tar.gz per set).
+name: Hi-hat pedal labels
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/pedal-labels.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [101, 102, 103, 104, 201, 202, 203, 204, 205, 206, 207, 208, 301, 302, 303, 304, 305, 306, 307, 308,
+               401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512,
+               601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Labels of the songs (as sep-rows.yml made them for this seed)
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy
+          S=${{ matrix.seed }}
+          case $((S / 100)) in 1) A="";; 2) A="--perc 0.6";; 3) A="--perc 0.5 --live 0.4";; 4) A="--perc 0.4 --live 0.3 --fills 0.6";; 5) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; *) A="--produced 0.35 --dance 0.45 --perc 0.4 --live 0.1 --fills 0.3 --room 0.15";; esac
+          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $S --max-dur 30 $A --labels-only
+          mkdir -p out && tar czf out/p$S.tar.gz -C songs . && ls -la out
+          python3 -c "import json,glob; f=sorted(glob.glob('songs/*.json')); n=sum(len(json.load(open(x))['pedal']) for x in f); print(len(f),'songs',n,'pedal hits')"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'pedal-${{ matrix.seed }}', path: 'out/p${{ matrix.seed }}.tar.gz', retention-days: 7 }
+  publish:
+    needs: labels
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: 'pedal-*', merge-multiple: true }
+      - run: |
+          ls out | sort | tr '\n' ' '
+          cd out && printf 'Labels of the HTDemucs training songs (sep-rows.yml, seeds 101-624) with the hi-hat pedal: pSEED.tar.gz holds song-train-NNN.json, "pedal": [[time_s, velocity], ...].\n' > README.md
+          git init -q && git checkout -q -b pedal-labels
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Hi-hat pedal labels (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pedal-labels

@@ -227,6 +227,7 @@ def main():
     ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
     ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
     ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
+    ap.add_argument('--labels-only', action='store_true', help='write only NAME.json (no audio): the songs and their labels stay exactly the same')
     ap.add_argument('--save-drums', action='store_true', help='also write NAME.drums.wav: the drums alone, as in the mix (a perfect separation)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -262,18 +263,22 @@ def main():
         except Exception as e:
             print('skip', r['audio_filename'], repr(e)[:150], flush=True); continue
         labels = [[round(t, 4), NOTE_CLASS[n], round(v / 127, 3)] for t, n, v in notes if n in NOTE_CLASS]
+        # the hi-hat pedal's "chick" (note 44), kept apart: it moves with the labels but changes nothing else
+        pedal = [[round(t, 4), round(v / 127, 3)] for t, n, v in notes if n == 44]
         mono22 = resample_poly(d.mean(1), 1, 2).astype(np.float32)
         shift = best_shift(labels, audio_onsets(mono22))
         if shift:
             labels = [[round(t + shift, 4), c, v] for t, c, v in labels if t + shift >= 0]
+            pedal = [[round(t + shift, 4), v] for t, v in pedal if t + shift >= 0]
         prod = None
         qrnd = np.random.RandomState(a.seed * 1000 + i + 300000)   # own random stream: the other songs stay as they were
         if a.produced > 0 or a.dance > 0:
             u = qrnd.random_sample()
             if u < a.dance:
-                d, labels, prod = dance(len(d), qrnd); prod['mode'] = 'dance'
+                d, labels, prod = dance(len(d), qrnd); prod['mode'] = 'dance'; pedal = []
             elif u < a.dance + a.produced:
                 d, labels, prod = from_midi(notes, len(d), qrnd); prod['mode'] = 'produced'
+                pedal = [[round(t, 4), round(v / 127, 3)] for t, n, v in notes if n == 44 and t < len(d) / SR]
         fills = None
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
         if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:
@@ -285,9 +290,11 @@ def main():
                 except Exception as e:
                     print('skip fill', fr['audio_filename'], repr(e)[:120], flush=True); continue
                 fl = [[round(t, 4), NOTE_CLASS[n], round(v / 127, 3)] for t, n, v in fnotes if n in NOTE_CLASS]
+                fp = [[round(t, 4), round(v / 127, 3)] for t, n, v in fnotes if n == 44]
                 fs = best_shift(fl, audio_onsets(resample_poly(fd.mean(1), 1, 2).astype(np.float32)))
                 if fs:
                     fl = [[round(t + fs, 4), c, v] for t, c, v in fl if t + fs >= 0]
+                    fp = [[round(t + fs, 4), v] for t, v in fp if t + fs >= 0]
                 # splice it in at a point between 30% and 95% of the groove, with 8 ms fades either side
                 cut = int(frnd.uniform(0.3, 0.95) * len(d)); fade = int(0.008 * SR); ramp = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
                 head, tail, fd = d[:cut].copy(), d[cut:].copy(), fd.copy()
@@ -295,9 +302,11 @@ def main():
                 t0, dur = cut / SR, len(fd) / SR
                 labels = [l for l in labels if l[0] < t0] + [[round(t + t0, 4), c, v] for t, c, v in fl if t < dur] + \
                          [[round(t + dur, 4), c, v] for t, c, v in labels if t >= t0]
+                pedal = [p for p in pedal if p[0] < t0] + [[round(t + t0, 4), v] for t, v in fp if t < dur] + \
+                        [[round(t + dur, 4), v] for t, v in pedal if t >= t0]
                 d = np.concatenate([head, fd, tail]).astype(np.float32)
                 fills.append({'source': fr['audio_filename'], 'at': round(t0, 3), 'duration': round(dur, 3)})
-            labels.sort(key=lambda l: l[0])
+            labels.sort(key=lambda l: l[0]); pedal.sort(key=lambda l: l[0])
         bpm = float((prod or {}).get('bpm') or r['bpm'] or 120)
         acc, parts = accompaniment(len(d), bpm, nrnd)
         rms = lambda s: float(np.sqrt((s ** 2).mean()) + 1e-9)
@@ -315,19 +324,21 @@ def main():
         if a.live > 0 and lrnd.random_sample() < a.live:
             mix, pre, live = concert(mix, bpm, lrnd, rms(d)); pre_s = pre
             labels = [[round(t + pre, 4), c, v] for t, c, v in labels]
+            pedal = [[round(t + pre, 4), v] for t, v in pedal]
             live['musicStart'] = round(pre, 3); live['musicEnd'] = round(pre + len(d) / SR, 3)
         heard = None
         rrnd = np.random.RandomState(a.seed * 1000 + i + 700000)   # own random stream again
         if a.room > 0 and rrnd.random_sample() < a.room:
             mix, heard = room(mix, rrnd)
         gain = 0.89 / max(1e-6, np.abs(mix).max()); mix *= gain
-        wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
-        if a.save_drums:   # no random numbers used here: the songs stay exactly as without the flag
+        if not a.labels_only:
+            wavfile.write(os.path.join(a.out, name + '.wav'), SR, (mix * 32767).astype(np.int16))
+        if a.save_drums and not a.labels_only:   # no random numbers used here: the songs stay exactly as without the flag
             dr = np.zeros(mix.shape, np.float32); o = int(round(pre_s * SR)); k = max(0, min(len(d), len(mix) - o))
             dd = d if d.ndim == mix.ndim else (d.mean(1) if mix.ndim == 1 else np.repeat(d[:, :1], mix.shape[1], 1))
             dr[o:o + k] = dd[:k] * gain
             wavfile.write(os.path.join(a.out, name + '.drums.wav'), SR, (np.clip(dr, -1, 1) * 32767).astype(np.int16))
-        json.dump({'labels': labels, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
+        json.dump({'labels': labels, 'pedal': pedal, 'kit': r['kit_name'], 'style': r['style'], 'bpm': r['bpm'], 'source': r['audio_filename'],
                    'shift': shift, 'accRatio': round(ratio, 2), 'parts': parts, 'percussion': perc, 'live': live, 'fills': fills, 'room': heard, 'produced': prod, 'duration': len(mix) / SR},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         if i % 10 == 0:

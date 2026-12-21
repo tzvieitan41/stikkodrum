@@ -1,0 +1,58 @@
+# StemGMD (CC BY 4.0): read the list of files out of the split archive on Zenodo, fetch one performance (its MIDI
+# and its mix on one kit) to check the layout and the notes (is the hi-hat pedal, note 44, there?). The list goes to
+# branch stemgmd-index (index.tsv.gz), for building training songs from a slice of it.
+name: StemGMD probe
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/stemgmd-probe.yml', 'tools/bench/stemgmd.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install --quiet "numpy<2" scipy
+      - name: Index
+        run: python3 tools/bench/stemgmd.py index index.tsv.gz && ls -la index.tsv.gz
+      - name: One performance
+        run: |
+          python3 - <<'EOF'
+          import gzip, collections
+          rows = [l.rstrip('\n').split('\t') for l in gzip.open('index.tsv.gz', 'rt')]
+          mids = [r[0] for r in rows if r[0].endswith('.mid')]
+          mixes = [r[0] for r in rows if r[0].endswith('mix.wav')]
+          print(len(rows), 'files,', len(mids), 'MIDI,', len(mixes), 'mixes')
+          print('kits:', collections.Counter(p.split('/')[-2] for p in mixes).most_common(12))
+          print('sizes of mixes (MB): median', sorted(int(r[4]) for r in rows if r[0].endswith('mix.wav'))[len(mixes)//2] / 1e6)
+          ends = collections.Counter(r[0].rsplit('/', 1)[-1] for r in rows); print(ends.most_common(15))
+          for p in mixes[:3] + mids[:3]: print(p)
+          m = mixes[len(mixes) // 3]; base = m.rsplit('/', 2)[0]
+          mid = [p for p in mids if p.startswith(base)][:1] or [mids[len(mids) // 3]]
+          open('pick.txt', 'w').write(m + ' ' + mid[0])
+          EOF
+          python3 tools/bench/stemgmd.py get index.tsv.gz one $(cat pick.txt)
+          python3 - <<'EOF'
+          import glob, collections, sys
+          sys.path.insert(0, 'tools/bench')
+          from egmd_fetch import read_midi_notes
+          from scipy.io import wavfile
+          for f in glob.glob('one/*'):
+              if f.endswith('.mid'):
+                  notes = read_midi_notes(open(f, 'rb').read())
+                  print(f, len(notes), 'notes', sorted(collections.Counter(n for t, n, v in notes).items()))
+              else:
+                  sr, x = wavfile.read(f); print(f, sr, x.shape, x.dtype, round(len(x) / sr, 2), 's')
+          EOF
+      - name: Publish the index
+        run: |
+          mkdir pub && cp index.tsv.gz pub/ && cd pub
+          git init -q && git checkout -q -b stemgmd-index
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "StemGMD file index (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" stemgmd-index
