@@ -1,0 +1,79 @@
+# Training rows from StemGMD (Politecnico di Milano, CC BY 4.0): GMD's train-split performances played on 10 acoustic
+# kits from Logic Pro X (real recorded drums, 44.1 kHz), with the generated accompaniment and the same extras as the
+# other sets (percussion, concert, fills, a room), separated by HTDemucs; rows -> branch train-htd7 (htd7.csv.gz).
+# The drums are read straight out of StemGMD's split archive on Zenodo (tools/bench/stemgmd.py, index on branch
+# stemgmd-index). Two stages: the songs (a slow download from Zenodo) are kept as artifacts, then separated.
+name: StemGMD training rows (two stages)
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/stemgmd-rows2.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  songs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs (drums from StemGMD)
+        run: |
+          pip install --quiet "numpy<2" scipy
+          git fetch -q origin stemgmd-index && git show FETCH_HEAD:index.tsv.gz > /tmp/stemgmd-index.tsv.gz
+          python3 tools/bench/egmd_songs.py songs --stemgmd /tmp/stemgmd-index.tsv.gz --split train --n 60 --seed ${{ matrix.seed }} --max-dur 30 \
+            --perc 0.4 --live 0.15 --fills 0.4 --room 0.15
+      - uses: actions/upload-artifact@v4
+        with: { name: 'songs-${{ matrix.seed }}', path: 'songs', retention-days: 3 }
+  rows:
+    needs: songs
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@v4
+        with: { name: 'songs-${{ matrix.seed }}', path: songs }
+      - name: Separate with HTDemucs
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "numpy<2" demucs==4.0.1 soundfile
+          python tools/sep/exp_separate.py htdemucs songs stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Rows (attacks found on the HTDemucs drum track)
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/raw.csv --stem stems
+          sed "s/^/p${{ matrix.seed }}-/" out/raw.csv | gzip -9 > out/rows-${{ matrix.seed }}.csv.gz && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'rows-${{ matrix.seed }}', path: 'out/rows-${{ matrix.seed }}.csv.gz', retention-days: 7 }
+  publish:
+    needs: rows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'rows-*', merge-multiple: true }
+      - run: |
+          mkdir -p out && ls parts | sort
+          cat $(ls parts/rows-7??.csv.gz | sort) > out/htd7.csv.gz
+          ls -la out
+          cd out && printf 'Training rows from StemGMD (CC BY 4.0: GMD train-split performances on 10 acoustic kits) with generated accompaniment, the drum track separated by HTDemucs. htd7 = seeds 701-712.\n' > README.md
+          git init -q && git checkout -q -b train-htd7
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs training rows (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-htd7
