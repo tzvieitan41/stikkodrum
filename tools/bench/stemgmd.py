@@ -22,8 +22,10 @@ def pieces():
         meta = json.load(urllib.request.urlopen(f'https://zenodo.org/api/records/{rec}', timeout=60))
         for f in meta['files']:
             files.append((f['key'], f['links']['self'], int(f['size'])))
+    print('files:', [(f[0], f[2]) for f in files], flush=True)
     zs = sorted([f for f in files if f[0].lower().endswith(tuple(f'.z{i:02d}' for i in range(1, 100)))], key=lambda f: f[0])
-    last = [f for f in files if f[0].lower().endswith('.zip')]
+    stem = zs[0][0].rsplit('.', 1)[0]
+    last = [f for f in files if f[0] == stem + '.zip']   # the last piece of the split archive (other zips: single hits)
     return zs + last
 
 
