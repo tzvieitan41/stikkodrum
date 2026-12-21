@@ -7,7 +7,7 @@ name: StemGMD training rows
 on:
   push:
     branches: [sep-exp]
-    paths: ['.github/workflows/stemgmd-rows.yml']
+    paths: [".github/workflows/stemgmd-rows.yml", "tools/bench/egmd_songs.py"]
   workflow_dispatch:
 permissions:
   contents: write

@@ -248,7 +248,8 @@ def main():
         info = list(csv.DictReader(io.StringIO(get('StemGMD/info.csv').decode('utf-8'))))
         rows = []
         for r in info:
-            kits = by.get((r['audio_filename'].rsplit('/', 1)[0], r['audio_filename'].rsplit('/', 1)[1]), {})
+            if '/' not in (r.get('audio_filename') or ''): continue   # a performance without audio (MIDI only)
+            kits = by.get(tuple(r['audio_filename'].rsplit('/', 1)), {})
             for k, paths in sorted(kits.items()):
                 rows.append(dict(r, kit_name=k, stems=paths))
         print(len(info), 'performances,', len(rows), 'with their kits', flush=True)
