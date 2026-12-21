@@ -20,3 +20,12 @@ Song benchmark F1 (five test sets of songs.yml, 60 songs each, E-GMD test drumme
 - Applause alone in the concert set (587 s): today 54 hits, HTDemucs + mix-h7b 179, HTDemucs + mix-d1r 45.
 - Speed on a 4-core GitHub runner (PyTorch, CPU): HTDemucs 1.8-2.5x real time; Mini-BS-RoFormer-18M 0.16-0.25x.
 - Unlike with Open-Unmix (mix-v7r), the song-relative model no longer loses the ride on held-out drummers.
+
+## Hi-hat pedal (December 21 2026)
+- Labels: pedal-labels.yml rebuilt the labels of all training songs (seeds 101-624) with E-GMD's pedal note 44
+  (egmd_songs.py --labels-only; the 9 labels came out identical to the rows'). prep10.py adds the pedal to the rows.
+- trainped.py: a small network of its own (song-relative 140 numbers, the first pass's 9 drums, and those of the 4
+  attacks on each side). On held-out songs of the training drummers: F1 55 (plain songs: precision 72, recall 82).
+- But on the test songs (other drummers, sep-eval.yml with mix-d3ra-ped): F1 8-12 (precision 17-31, recall 5-8).
+  It learned the training drummers' patterns, not the sound. Not put in the app (the app's changes for a pedal hit,
+  d 10: a cross under the staff and in the hi-hat row, the foot pressing, are kept aside).
