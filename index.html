@@ -832,6 +832,7 @@ function classify(frames, spec, Sp, env){
   // a song-relative model (MODEL.rel) also hears how each attack differs from this song's own snare and kick
   if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.rel) relVecs(ev);
   var PRS = (STEM && USE_MODEL && typeof MODEL!=='undefined') ? ev.map(function(e){ return mlp(e.xc||e.xr||e.x); }) : null;
+  var PED = (PRS && MODEL.pedal && ev.length && ev[0].p1 && ev[0].xr) ? pedalProbs(ev, MODEL.pedal) : null;
   // some drums can come from a second, plain network (MODEL.base, its own thresholds): each drum from the one that
   // reads it best on held-out drummers. MODEL.th then holds, per drum, the threshold of the network it comes from.
   if(PRS && MODEL.base) ev.forEach(function(e,i){ var pb=mlp(e.x, MODEL.base); MODEL.base.use.forEach(function(c){ PRS[i][c]=pb[c]; }); });
@@ -854,7 +855,7 @@ function classify(frames, spec, Sp, env){
     if(STEM && kick && snare && low < 1.3*lmid && low < 0.6) kick=false;
     var cymbal = hi>0.1 && (hi>0.3 || hi>0.15*Math.max(low,lmid,mid)) && (!snare || hi>1.6*Math.max(mh,mid)) && !(tom && hi<0.5);
     // on the separated drum track a small neural network decides instead of the hand-written rules above
-    var pr = PRS ? PRS[ei] : null, cymCls=-1, tomCls=-1, cyms=null;
+    var pr = PRS ? PRS[ei] : null, cymCls=-1, tomCls=-1, cyms=null, ped = PED && PED[ei] > MODEL.pedal.th;
     if(pr && MODEL.th){
       // network trained on real drumming: it decides every drum, each with its own threshold; a hi-hat and a
       // ride or crash can sound together
@@ -873,6 +874,8 @@ function classify(frames, spec, Sp, env){
       var pt=Math.max(pr[4],pr[5],pr[6]); tom = pt>0.5; if(tom) tomCls = pr[4]===pt?4:(pr[5]===pt?5:6);
       var pc=Math.max(pr[2],pr[3],pr[7],pr[8]); cymbal = pc>0.5 && !(snare && !(pr[1]>0.5) && pc<0.8); if(cymbal) cymCls = pr[2]===pc?2:(pr[3]===pc?3:(pr[7]===pc?7:8));
     }
+    // the left foot closing the hi-hat ("chick"), when no stick plays the hi-hat here: d 10
+    if(ped && !(cyms && (cyms.indexOf(2)>=0 || cyms.indexOf(3)>=0))) hits.push({t:tS, d:10, v:vel(Math.min(1,hi)), lp:false});
     if(!kick && !snare && !tom && !cymbal) return;
     var lowOnly = kick && !snare && !cymbal && !tom, n0=hits.length;
     if(kick) hits.push({t:tS, d:0, v:vel(low), lp:lowOnly});
@@ -924,6 +927,7 @@ function relVecs(ev){
   // the first pass: MODEL.first if the model has one (the plain network its templates were made with in training)
   var F=MODEL.first==='base' ? MODEL.base : MODEL.first;   // ('base': the same plain network as MODEL.base)
   var p1=ev.map(function(e){ return F ? mlp(e.x, F) : mlp(e.x.concat(Z)); });
+  ev.forEach(function(e,i){ e.p1=p1[i]; });
   var tom=function(p){ return Math.max(p[4],p[5],p[6]); };
   function med(sel){ var rows=[]; ev.forEach(function(e,i){ if(sel(p1[i])) rows.push(e.x); }); if(rows.length<4) return null;
     var m=[]; for(var j=0;j<46;j++){ var v=rows.map(function(x){ return x[j]; }).sort(function(a,b){ return a-b; }), n=v.length;
@@ -938,6 +942,18 @@ function relVecs(ev){
 }
 // Drum fills: toms come in runs. An attack the network gives at least a times a tom's threshold is drawn as that
 // tom when a sure tom is within w seconds of it (MODEL.tomRun = {w, a}).
+// The hi-hat pedal: a small network of its own (MODEL.pedal) reads the attack's song-relative numbers and the first
+// pass's drums, and those of the attacks around it (MODEL.pedal.span on each side: their drums, how far away they
+// are, and the 46 numbers of the two next to it), since the foot keeps a pattern. The same as tools/sep/trainped.py.
+function pedalProbs(ev, N){
+  var n=ev.length, span=N.span||4, Z9=[0,0,0,0,0,0,0,0,0], Z46=[], k; for(k=0;k<46;k++) Z46.push(0);
+  return ev.map(function(e,i){
+    var x=e.xr.concat(e.p1), t=e.t*HOP/SR;
+    for(var a=1;a<=span;a++) [a,-a].forEach(function(sh){ var j=i-sh, o=j>=0&&j<n ? ev[j] : null;
+      x=x.concat(o ? o.p1 : Z9); x.push(o ? Math.min(1, Math.abs(t-o.t*HOP/SR)) : 1);
+      if(a===1) x=x.concat(o ? o.x : Z46); });
+    return mlp(x, N)[0]; });
+}
 function tomRun(ev, PRS, th, R){
   var rt=PRS.map(function(p){ return Math.max(p[4]/th[4], p[5]/th[5], p[6]/th[6]); }), sure=[], j=0;
   // R.k: a sure tom that is also a sure kick is no anchor (a clean sine kick on every beat read as a tom)

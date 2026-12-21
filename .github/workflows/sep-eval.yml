@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only: { description: 'only these sets (e.g. songs-prod); empty: all', default: '' }
+      models: { description: 'only these models (file names in tools/bench/models/htd, comma-separated); empty: all', default: '' }
 permissions:
   contents: read
 jobs:
@@ -49,4 +50,5 @@ jobs:
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
           M=current; for f in tools/bench/models/htd/*.json; do M="$M,$f"; done
+          if [ -n "${{ github.event.inputs.models }}" ]; then M=""; for n in $(echo "${{ github.event.inputs.models }}" | tr ',' ' '); do M="$M${M:+,}tools/bench/models/htd/$n"; done; fi
           mkdir -p res && node tools/bench/songs_eval.js data res/${{ matrix.set }} --stem stems --models "$M"

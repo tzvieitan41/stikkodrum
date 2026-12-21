@@ -26,7 +26,7 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith(
       const s = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), mj = fs.readFileSync(m, 'utf8').trim();
       html = s.replace(/(\/\/ <model>[^\n]*\n)var MODEL=[\s\S]*?;\n(\/\/ <\/model>)/, (_, a, c) => a + 'var MODEL=' + mj + ';\n' + c);
     }
-    const acc = S.newAcc(); let secs = 0, sepFail = 0; const t0 = Date.now(); const aud = { hits: 0, secs: 0, songs: 0 };
+    const acc = S.newAcc(), ped = { tp: 0, fp: 0, fn: 0 }; let secs = 0, sepFail = 0; const t0 = Date.now(); const aud = { hits: 0, secs: 0, songs: 0 };
     for (const [i, f] of files.entries()) {
       const meta = JSON.parse(fs.readFileSync(path.join(dir, f.replace('.wav', '.json'))));
       const ctx = await b.newContext(stemDir ? { serviceWorkers: 'block' } : {}); const p = await ctx.newPage();   // the offline worker would fetch the drum track past the route
@@ -55,6 +55,10 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith(
       const r = await p.evaluate(() => ({ hits: __drum.hits.map(h => ({ t: h.t, d: h.d })), ev: (__drum.stemEvents || []), sep: __drum.sepOk, why: window.S && S.sepWhy || '', dur: __drum.duration, crowd: __drum.crowd || [] }));
       await ctx.close();
       secs += r.dur || 0; if (!r.sep) { if (sepFail < 5) console.error('no drum track', f, r.why); sepFail++; }
+      // the hi-hat pedal (d 10) is scored on its own, against the songs' pedal times (30 ms, as the rows)
+      const pHits = r.hits.filter(h => h.d === 10), pTrue = (meta.pedal || []).map(p => p[0]), used = new Set();
+      pHits.forEach(h => { const k = pTrue.findIndex((t, i) => !used.has(i) && Math.abs(t - h.t) < 0.03); if (k >= 0) { used.add(k); ped.tp++; } else ped.fp++; });
+      ped.fn += pTrue.length - used.size; r.hits = r.hits.filter(h => h.d !== 10);
       S.score(acc, meta.labels, r.hits); if (hitsFile && mi === 0) allHits[f] = r.hits;
       // concert recordings: hits drawn where there is only audience (before the music, and after it)
       const lv = meta.live, spans = lv ? [[0, lv.musicStart - 0.05]].concat(lv.outro > 0 ? [[lv.musicEnd + 0.3, r.dur || meta.duration]] : []) : [];
@@ -67,7 +71,8 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith(
         rowsOut.write([f + '|' + (meta.kit || '').replace(/[,\n]/g, ' '), e.t.toFixed(4), ...e.x, ...y].join(',') + '\n'); });
       if (i % 10 === 0) console.log(m, `${i + 1}/${files.length}`, ((Date.now() - t0) / 1000).toFixed(0) + 's');
     }
-    results[m] = { summary: S.summary(acc), minutes: +(secs / 60).toFixed(1), sepFailed: sepFail, seconds: Math.round((Date.now() - t0) / 1000), audience: aud.songs ? { songs: aud.songs, seconds: Math.round(aud.secs), hits: aud.hits, perMinute: +(aud.hits / Math.max(1, aud.secs) * 60).toFixed(1) } : null };
+    const pf = ped.tp ? 2 * ped.tp / (2 * ped.tp + ped.fp + ped.fn) : 0;
+    results[m] = { pedal: { ...ped, precision: +(ped.tp / Math.max(1, ped.tp + ped.fp)).toFixed(3), recall: +(ped.tp / Math.max(1, ped.tp + ped.fn)).toFixed(3), f1: +pf.toFixed(3) }, summary: S.summary(acc), minutes: +(secs / 60).toFixed(1), sepFailed: sepFail, seconds: Math.round((Date.now() - t0) / 1000), audience: aud.songs ? { songs: aud.songs, seconds: Math.round(aud.secs), hits: aud.hits, perMinute: +(aud.hits / Math.max(1, aud.secs) * 60).toFixed(1) } : null };
   }
   if (hitsFile) fs.writeFileSync(hitsFile, JSON.stringify(allHits));
   if (rowsOut) rowsOut.end(); if (crowdOut) crowdOut.end();
@@ -75,6 +80,7 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith(
   const first = results[models[0]];
   let md = `# Accuracy on song-like material (whole app, with drum separation)\n\n${files.length} songs, ${first.minutes} minutes: real drumming from E-GMD (CC BY 4.0) with a generated accompaniment (bass, chords, guitar, voice), tolerance ±${S.TOL * 1000} ms.\n\n`;
   md += S.headTable(models.map(m => [path.basename(m), results[m].summary])) + '\n';
+  md += 'Hi-hat pedal (left foot): ' + models.map(m => { const q = results[m].pedal; return `${path.basename(m)} F1 ${(100 * q.f1).toFixed(1)} (precision ${(100 * q.precision).toFixed(0)}, recall ${(100 * q.recall).toFixed(0)}, ${q.tp + q.fn} pedal hits)`; }).join(' · ') + '\n\n';
   if (first.audience) md += `Concert recordings: ${first.audience.songs} songs with ${first.audience.seconds} s of audience alone (applause, cheering) before or after the music. Hits drawn there (should be none): ${models.map(m => `${path.basename(m)} ${results[m].audience.hits} (${results[m].audience.perMinute} a minute)`).join(', ')}.\n\n`;
   models.forEach(m => { md += `## ${path.basename(m)}${results[m].sepFailed ? ` (separation failed on ${results[m].sepFailed})` : ''}\n\n` + S.perDrumTable(results[m].summary) + '\n'; });
   fs.writeFileSync(out + '.md', md); fs.writeFileSync(out + '.json', JSON.stringify(results, null, 1));
