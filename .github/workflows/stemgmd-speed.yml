@@ -1,0 +1,29 @@
+# How fast single files come out of StemGMD on Zenodo (stemgmd.py), and whether Zenodo asks to slow down.
+name: StemGMD speed
+on:
+  push:
+    branches: [sep-exp]
+    paths: ['.github/workflows/stemgmd-speed.yml']
+  workflow_dispatch:
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          git fetch -q origin stemgmd-index && git show FETCH_HEAD:index.tsv.gz > /tmp/i.tsv.gz
+          python3 - <<'EOF2'
+          import gzip, time, sys, random
+          sys.path.insert(0, 'tools/bench'); import stemgmd
+          rows = [l.rstrip('\n').split('\t') for l in gzip.open('/tmp/i.tsv.gz', 'rt')]
+          wavs = [r for r in rows if r[0].endswith('.wav') and '/kick/' in r[0]]
+          random.seed(1); pick = random.sample(wavs, 25)
+          P = stemgmd.pieces(); t00 = time.time(); tot = 0
+          for r in pick:
+              t0 = time.time(); b = stemgmd.fetch(P, int(r[1]), int(r[2]), int(r[3]), int(r[5])); tot += int(r[3])
+              print(f'{time.time() - t0:6.1f}s {int(r[3]) / 1e6:5.2f} MB  {r[0][-60:]}', flush=True)
+          print(f'all: {time.time() - t00:.0f}s for {tot / 1e6:.0f} MB', flush=True)
+          EOF2
