@@ -227,14 +227,44 @@ def main():
     ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
     ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
     ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
+    ap.add_argument('--stemgmd', default='', help="drums from StemGMD (CC BY 4.0, 10 acoustic kits from Logic Pro X) instead of E-GMD: the file index stemgmd.py made")
     ap.add_argument('--labels-only', action='store_true', help='write only NAME.json (no audio): the songs and their labels stay exactly the same')
     ap.add_argument('--save-drums', action='store_true', help='also write NAME.drums.wav: the drums alone, as in the mix (a perfect separation)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    z = open_archive(); names = z.namelist()
-    csv_name = next(n for n in names if n.endswith('.csv'))
-    prefix = csv_name.rsplit('/', 1)[0] + '/' if '/' in csv_name else ''
-    rows = list(csv.DictReader(io.StringIO(z.read(csv_name).decode('utf-8'))))
+    note_class = NOTE_CLASS
+    if a.stemgmd:
+        # StemGMD: the same GMD performances on 10 acoustic kits, every drum on its own track (the mix = their sum).
+        # Its pedal hi-hat notes were rendered as closed hi-hat strokes, so here note 44 is a closed hi-hat.
+        import stemgmd
+        idx, by = {}, {}
+        for line in __import__('gzip').open(a.stemgmd, 'rt'):
+            n, dk, o, c, u, m = line.rstrip('\n').split('\t'); idx[n] = (int(dk), int(o), int(c), int(m))
+            p = n.split('/')
+            if len(p) == 7 and p[1] == 'audio' and n.endswith('.wav'):   # StemGMD/audio/drummer/session/kit/stem/name.wav
+                by.setdefault((p[2] + '/' + p[3], p[6]), {}).setdefault(p[4], []).append(n)
+        P = stemgmd.pieces()
+        get = lambda path: stemgmd.fetch(P, *idx[path])
+        info = list(csv.DictReader(io.StringIO(get('StemGMD/info.csv').decode('utf-8'))))
+        rows = []
+        for r in info:
+            kits = by.get((r['audio_filename'].rsplit('/', 1)[0], r['audio_filename'].rsplit('/', 1)[1]), {})
+            for k, paths in sorted(kits.items()):
+                rows.append(dict(r, kit_name=k, stems=paths))
+        print(len(info), 'performances,', len(rows), 'with their kits', flush=True)
+        note_class = dict(NOTE_CLASS); note_class[44] = 2
+        def read_midi(r): return get('StemGMD/midi/' + r['midi_filename'])
+        def read_drums(r):
+            parts = [load_wav(get(p)) for p in r['stems']]; n = max(len(x) for x in parts); d = np.zeros((n, 2), np.float32)
+            for x in parts: d[:len(x)] += x
+            return d
+    else:
+        z = open_archive(); names = z.namelist()
+        csv_name = next(n for n in names if n.endswith('.csv'))
+        prefix = csv_name.rsplit('/', 1)[0] + '/' if '/' in csv_name else ''
+        rows = list(csv.DictReader(io.StringIO(z.read(csv_name).decode('utf-8'))))
+        def read_midi(r): return z.read(prefix + r['midi_filename'])
+        def read_drums(r): return load_wav(z.read(prefix + r['audio_filename']))
     # whole grooves ("beat"), not fills: that is what songs are mostly made of; spread over kits
     pool = [r for r in rows if r['split'] == a.split and r['beat_type'] == 'beat' and 8 <= float(r['duration'] or 0) <= a.max_dur]
     # fills (where most toms and crashes are), by kit, to splice into grooves played on the same kit
@@ -258,13 +288,13 @@ def main():
     for i, r in enumerate(chosen):
         name = f'song-{a.split}-{i:03d}'
         try:
-            notes = read_midi_notes(z.read(prefix + r['midi_filename']))
-            d = load_wav(z.read(prefix + r['audio_filename']))
+            notes = read_midi_notes(read_midi(r))
+            d = read_drums(r)
         except Exception as e:
             print('skip', r['audio_filename'], repr(e)[:150], flush=True); continue
-        labels = [[round(t, 4), NOTE_CLASS[n], round(v / 127, 3)] for t, n, v in notes if n in NOTE_CLASS]
+        labels = [[round(t, 4), note_class[n], round(v / 127, 3)] for t, n, v in notes if n in note_class]
         # the hi-hat pedal's "chick" (note 44), kept apart: it moves with the labels but changes nothing else
-        pedal = [[round(t, 4), round(v / 127, 3)] for t, n, v in notes if n == 44]
+        pedal = [[round(t, 4), round(v / 127, 3)] for t, n, v in notes if n == 44 and 44 not in note_class]
         mono22 = resample_poly(d.mean(1), 1, 2).astype(np.float32)
         shift = best_shift(labels, audio_onsets(mono22))
         if shift:
@@ -286,11 +316,11 @@ def main():
             for _ in range(frnd.choice([1, 1, 2, 3])):
                 fr = frnd.choice(fills_by_kit.get(r['kit_name']) or all_fills)
                 try:
-                    fnotes = read_midi_notes(z.read(prefix + fr['midi_filename'])); fd = load_wav(z.read(prefix + fr['audio_filename']))
+                    fnotes = read_midi_notes(read_midi(fr)); fd = read_drums(fr)
                 except Exception as e:
                     print('skip fill', fr['audio_filename'], repr(e)[:120], flush=True); continue
-                fl = [[round(t, 4), NOTE_CLASS[n], round(v / 127, 3)] for t, n, v in fnotes if n in NOTE_CLASS]
-                fp = [[round(t, 4), round(v / 127, 3)] for t, n, v in fnotes if n == 44]
+                fl = [[round(t, 4), note_class[n], round(v / 127, 3)] for t, n, v in fnotes if n in note_class]
+                fp = [[round(t, 4), round(v / 127, 3)] for t, n, v in fnotes if n == 44 and 44 not in note_class]
                 fs = best_shift(fl, audio_onsets(resample_poly(fd.mean(1), 1, 2).astype(np.float32)))
                 if fs:
                     fl = [[round(t + fs, 4), c, v] for t, c, v in fl if t + fs >= 0]
