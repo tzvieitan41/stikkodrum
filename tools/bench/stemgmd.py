@@ -29,11 +29,11 @@ def pieces():
     return zs + last
 
 
-def rng(url, a, n, tries=6):
+def rng(url, a, n, tries=10):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'Range': f'bytes={a}-{a + n - 1}'})
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=180) as r:
                 b = r.read()
             if len(b) == n:
                 return b
@@ -41,7 +41,10 @@ def rng(url, a, n, tries=6):
         except Exception as e:
             if k == tries - 1:
                 raise
-            time.sleep(2 + 3 * k)
+            wait = min(90, 3 * 2 ** k)   # Zenodo limits requests: wait as it asks, or longer each time
+            ra = getattr(e, 'headers', None) and e.headers.get('Retry-After')
+            if ra and str(ra).isdigit(): wait = max(wait, int(ra))
+            print(f'  retry in {wait}s: {repr(e)[:100]}', flush=True); time.sleep(wait)
 
 
 def read_span(P, disk, off, n):
@@ -89,12 +92,15 @@ def parse_cd(cd):
     return out
 
 
-def fetch(P, disk, off, csize, method):
-    h = read_span(P, disk, off, 30)
-    assert h[:4] == b'PK\x03\x04', 'no local header'
-    nlen, xlen = struct.unpack('<HH', h[26:30])
-    # the data may start on the next piece: count from the header on
-    data = read_span(P, disk, off, 30 + nlen + xlen + csize)[30 + nlen + xlen:]
+def fetch(P, disk, off, csize, method, nlen_guess=200):
+    # one request for the local header and the data (the header's name and extra field are short); the data may run
+    # on into the next piece: count from the header on
+    blob = read_span(P, disk, off, min(30 + nlen_guess + csize, P[disk][2] - off + sum(p[2] for p in P[disk + 1:])))
+    assert blob[:4] == b'PK\x03\x04', 'no local header'
+    nlen, xlen = struct.unpack('<HH', blob[26:30])
+    if 30 + nlen + xlen + csize > len(blob):
+        blob = read_span(P, disk, off, 30 + nlen + xlen + csize)
+    data = blob[30 + nlen + xlen:30 + nlen + xlen + csize]
     if method == 0:
         return data
     if method == 8:

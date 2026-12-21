@@ -5,7 +5,7 @@ name: StemGMD probe
 on:
   push:
     branches: [sep-exp]
-    paths: ['.github/workflows/stemgmd-probe.yml', 'tools/bench/stemgmd.py']
+    paths: ['.github/workflows/stemgmd-probe.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -22,33 +22,26 @@ jobs:
         run: python3 tools/bench/stemgmd.py index index.tsv.gz && ls -la index.tsv.gz
       - name: One performance
         run: |
-          python3 - <<'EOF'
+          python3 - <<'EOF2'
           import gzip, collections
           rows = [l.rstrip('\n').split('\t') for l in gzip.open('index.tsv.gz', 'rt')]
-          mids = [r[0] for r in rows if r[0].endswith('.mid')]
-          mixes = [r[0] for r in rows if r[0].endswith('mix.wav')]
-          print(len(rows), 'files,', len(mids), 'MIDI,', len(mixes), 'mixes')
-          print('kits:', collections.Counter(p.split('/')[-2] for p in mixes).most_common(12))
-          print('sizes of mixes (MB): median', sorted(int(r[4]) for r in rows if r[0].endswith('mix.wav'))[len(mixes)//2] / 1e6)
-          ends = collections.Counter(r[0].rsplit('/', 1)[-1] for r in rows); print(ends.most_common(15))
-          for p in mixes[:3] + mids[:3]: print(p)
-          m = mixes[len(mixes) // 3]; base = m.rsplit('/', 2)[0]
-          mid = [p for p in mids if p.startswith(base)][:1] or [mids[len(mids) // 3]]
-          open('pick.txt', 'w').write(m + ' ' + mid[0])
-          EOF
+          ends = collections.Counter(r[0].rsplit('/', 1)[-1] if not r[0].endswith('/') else '(dir)' for r in rows)
+          print('names:', ends.most_common(25))
+          ext = collections.Counter(r[0].rsplit('.', 1)[-1] for r in rows if '.' in r[0].rsplit('/', 1)[-1]); print('extensions:', ext)
+          wavs = [r for r in rows if r[0].endswith('.wav')]
+          print(len(wavs), 'wav files; examples:'); [print(' ', r) for r in wavs[:12]]
+          print('wav sizes (MB) median', sorted(int(r[4]) for r in wavs)[len(wavs) // 2] / 1e6 if wavs else None)
+          dirs = collections.Counter('/'.join(r[0].split('/')[:3]) for r in rows); print('top dirs:', dirs.most_common(12))
+          w = wavs[len(wavs) // 3][0]; open('pick.txt', 'w').write('StemGMD/info.csv ' + w)
+          EOF2
           python3 tools/bench/stemgmd.py get index.tsv.gz one $(cat pick.txt)
-          python3 - <<'EOF'
-          import glob, collections, sys
-          sys.path.insert(0, 'tools/bench')
-          from egmd_fetch import read_midi_notes
+          head -5 one/StemGMD__info.csv; wc -l one/StemGMD__info.csv
+          python3 - <<'EOF2'
+          import glob
           from scipy.io import wavfile
-          for f in glob.glob('one/*'):
-              if f.endswith('.mid'):
-                  notes = read_midi_notes(open(f, 'rb').read())
-                  print(f, len(notes), 'notes', sorted(collections.Counter(n for t, n, v in notes).items()))
-              else:
-                  sr, x = wavfile.read(f); print(f, sr, x.shape, x.dtype, round(len(x) / sr, 2), 's')
-          EOF
+          for f in glob.glob('one/*.wav'):
+              sr, x = wavfile.read(f); print(f, sr, x.shape, x.dtype, round(len(x) / sr, 2), 's')
+          EOF2
       - name: Publish the index
         run: |
           mkdir pub && cp index.tsv.gz pub/ && cd pub
