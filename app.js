@@ -142,6 +142,7 @@ function ensureCtx(){
 // iOS only lets a page start sound from a completed tap (touchend / click), not from touchstart or pointerdown.
 // On every such tap: resume the audio context and play one silent sample, which unlocks it for good.
 function unlockAudio(){
+  if(S.fresh && !S.loading && !REC.on && S.mode!=='live') freshCtx();
   var c=ensureCtx();
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   if(!S.unlocked){
@@ -930,6 +931,19 @@ function setListen(mode, silent){
   else if(mode==='drums' && S.stem && !S.clean){ cleanDrumBuffer().then(go); }
   else go();
 }
+// "Drums only" on its own is the drums at the level they had in the mix: far quieter than the song (about 7 dB in
+// Zvi's songs), with peaks already near full scale. Zvi: "a little louder". It goes through a limiter (only the
+// peaks above -12 dB are held, with the compressor's own make-up gain) and +2 dB: about 4-6 dB louder, no clipping
+// (measured on two stems with OfflineAudioContext). The limiter's look-ahead holds the sound back DRUMS_LAT,
+// which the clock adds. Made per audio context.
+var DRUMS_LAT=0.006;
+function drumsOut(c){
+  if(S.drumsOut && S.drumsOut.ctx===c) return S.drumsOut.input;
+  var comp=c.createDynamicsCompressor(), g=c.createGain();
+  comp.threshold.value=-12; comp.knee.value=0; comp.ratio.value=20; comp.attack.value=0; comp.release.value=0.08;
+  g.gain.value=Math.pow(10, 2/20); comp.connect(g); g.connect(c.destination);
+  S.drumsOut={ctx:c, input:comp}; return comp;
+}
 function playBuffer(){ if(LISTEN==='drums' && S.stem) return S.clean||S.stem; if(LISTEN==='rest' && S.rest) return S.rest; return S.buffer; }
 Array.prototype.forEach.call(document.querySelectorAll('#listen button'), function(b){ b.addEventListener('click', function(){ setListen(b.dataset.mode); }); });
 
@@ -1059,11 +1073,13 @@ function play(){
   if(S.mode==='buffer'){
     if((S.rate||1)!==1 && !stretchFind(playBuffer(), S.rate)){ prepareStretch().then(function(ok){ if(!ok) S.rate=1; play(); }); return; }
     if(S.offset>=S.duration-0.05 && !(S.loop&&S.loop.b)) S.offset=0;
-    var rate=S.rate||1, src=c.createBufferSource(); src.buffer=stretchedOrPlain(); src.connect(c.destination);
+    var rate=S.rate||1, src=c.createBufferSource(), viaDrums=LISTEN==='drums' && !!S.stem; src.buffer=stretchedOrPlain();
+    src.connect(viaDrums ? drumsOut(c) : c.destination);
     var L=S.loop && S.loop.b ? S.loop : null;
     if(L && (S.offset<L.a || S.offset>=L.b-0.02)) S.offset=L.a;
     if(L){ src.loop=true; src.loopStart=L.a/rate; src.loopEnd=L.b/rate; }
     S.startCtx=c.currentTime+0.08; S.playRate=rate; S.playLoop=L; src.start(S.startCtx, S.offset/rate);
+    if(viaDrums) S.startCtx+=DRUMS_LAT;   // heard that much later, through the limiter
     src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); } };
     S.src=src; S.playing=true; S.clkOff=null;
   } else if(S.mode==='live'){ S.media.play(); S.playing=true; }
@@ -2137,7 +2153,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.30.1';
+var APP_VERSION = '0.30.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2175,16 +2191,20 @@ function rebuildAudio(){
 function wake(){ if(S.ctx && S.ctx.state!=='running'){ try{ S.ctx.resume(); }catch(e){} } }
 // Leaving the app (for another app or the home screen) pauses the song where it is: iOS silences us in the
 // background anyway. Coming back, WebKit can hand back an audio context that says "running" but stays silent
-// until the app is reopened (Zvi, 0.30.0), so a fresh one is made; the next tap (play, a pad) unlocks it.
-// Not while a song loads (its decoding runs on the context), while recording, or for the live video fallback.
+// until the app is reopened (Zvi, 0.30.0; WebKit bugs 276016, 291892). So the first tap after coming back
+// (play, a pad) closes it and makes a fresh one inside the tap, the only place iOS surely lets new sound start
+// (made right on return, 0.30.1, it stayed silent in Safari). Not while a song loads (its decoding runs on the
+// context), while recording, or for the live video fallback: there the old one is only resumed.
 var AWAY=false;
 function goAway(){ if(AWAY) return; AWAY=true; if(S.playing && S.mode==='buffer') pause(); }
-function comeBack(){
-  if(!AWAY) return; AWAY=false;
-  if(!S.ctx || S.loading || REC.on || S.mode==='live'){ wake(); return; }
-  var old=S.ctx; S.ctx=null; S.padBus=null; PADS=null; S.unlocked=false; S.clkOff=null;
+function comeBack(){ if(!AWAY) return; AWAY=false; if(S.ctx) S.fresh=true; wake(); }
+function freshCtx(){
+  S.fresh=false;
+  var old=S.ctx; if(!old) return;
+  if(S.playing) pause();
+  S.ctx=null; S.padBus=null; PADS=null; S.unlocked=false; S.clkOff=null;
   try{ old.close(); }catch(e){}
-  ensureCtx(); loadPads(); soundHint();
+  ensureCtx(); loadPads();
 }
 document.addEventListener('visibilitychange', function(){ if(document.hidden) goAway(); else comeBack(); });
 window.addEventListener('pagehide', goAway);
