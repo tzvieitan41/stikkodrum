@@ -290,6 +290,61 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   [dir="rtl"] .sheet{right:auto;left:0}
   .drumGrid button,.edActions button{min-height:36px}
 }
+/* ---------- iPad and other large screens ---------- */
+/* the controls after the kit sit in .side: on a phone it is invisible (its children are laid out as before) */
+.side{display:contents}
+/* held upright: one wide column, the kit and the notes bigger, larger buttons */
+@media (orientation:portrait) and (min-width:700px){
+  body{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}
+  .wrap{max-width:900px;gap:14px}
+  h1{font-size:23px} .brand img{width:34px;height:34px}
+  .help{width:38px;height:38px;font-size:15px} .help.lang{font-size:15px;padding:0 12px} .help.gear svg{width:21px;height:21px}
+  #kit{max-height:44vh}
+  #stage.angle #kit3{max-height:40vh}
+  #stage{--laneH:150px} #stage.notes{--laneH:230px} #stage.hands{--stickH:28px}
+  #viewBtn,#notesBtn,#bigSnareBtn,#bigRideBtn,#fullBtn{font-size:15px;padding:7px 14px}
+  #viewBtn svg,#notesBtn svg{width:18px;height:18px}
+  #drumName span{font-size:21px;padding:6px 18px}
+  .btn{min-height:62px;font-size:19px}
+  .demoBtn{min-height:54px;font-size:17px}
+  .padhint,.srcHint,#fname{font-size:15px}
+  .progress span{font-size:15px;min-width:46px}
+  .round{width:76px;height:76px} .round.big{width:96px;height:96px} .round svg{width:32px;height:32px} .round.big svg{width:42px;height:42px}
+  .round.skip{width:64px;height:64px} .round.skip svg{width:30px;height:30px}
+  .pbtn{min-height:52px;font-size:16px} .practice .pbtn{font-size:16px} .pbtn svg{width:22px;height:22px}
+  .listen button{min-height:50px;font-size:16px}
+  #msg{font-size:15px}
+}
+/* held sideways: the kit with the notes under it fills the screen, the controls in a column at the side */
+@media (orientation:landscape) and (min-width:900px) and (min-height:600px){
+  body{padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));height:100%;overflow:hidden}
+  .wrap{max-width:none;height:100%;display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:auto minmax(0,1fr);column-gap:16px;row-gap:12px}
+  header{grid-column:2;grid-row:1}
+  h1{font-size:22px} .brand img{width:32px;height:32px}
+  .help{width:36px;height:36px;font-size:15px} .help.lang{font-size:15px;padding:0 11px}
+  #stage{grid-column:1;grid-row:1/3;min-height:0;display:flex;flex-direction:column;border-radius:18px}
+  #kit{flex:1 1 auto;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto}
+  #stage.angle #kit3{flex:1 1 auto;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:auto}
+  #stage.angle #lane{flex:none}
+  #stage{--laneH:22vh} #stage.notes{--laneH:min(32vh,210px)} #stage.hands{--stickH:28px}
+  .side{display:flex;flex-direction:column;gap:12px;grid-column:2;grid-row:2;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:6px}
+  .wrap.has-song .side{display:flex}
+  .steps.howto{grid-template-columns:1fr}
+  #viewBtn,#notesBtn,#bigSnareBtn,#bigRideBtn,#fullBtn{font-size:14.5px;padding:6px 13px}
+  #notesBtn{top:auto;bottom:calc(var(--laneH) + var(--stickH) + 10px)}
+  #drumName span{font-size:20px;padding:6px 18px}
+  .btn{min-height:58px;font-size:18px}
+  .progress span{font-size:14px}
+  .transport{gap:18px}
+  .round{width:66px;height:66px} .round.big{width:86px;height:86px} .round svg{width:30px;height:30px} .round.big svg{width:38px;height:38px}
+  .round.skip{width:58px;height:58px}
+  .practice{flex-wrap:wrap} .pbtn{min-height:50px;font-size:15.5px}
+  .listen button{min-height:46px;font-size:15px}
+  /* sheets (editor, settings, songs) cover the controls column, so the kit and the notes stay in view */
+  .sheet{left:auto;right:0;top:0;bottom:0;margin:0;width:362px;max-width:none;border-radius:18px 0 0 18px;border-top:0;border-inline-end:1px solid var(--line);
+    padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom)) 16px;overflow:auto}
+  [dir="rtl"] .sheet{right:auto;left:0;border-radius:0 18px 18px 0}
+}
 #media{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0}
 
 /* ---------- full screen drumming: the kit alone, as big as the screen ---------- */
@@ -364,6 +419,7 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
     <div id="overlay" hidden><div class="spinner"></div><div id="ovText" data-i18n="analyzing">מנתח את השיר…</div><div id="ovBar"><i></i></div><div id="ovEta" aria-live="polite"></div><button type="button" id="ovCancel" class="ovCancel" hidden data-i18n="cancel">ביטול</button></div>
   </div>
 
+  <div class="side">
   <div class="padhint" data-i18n="padHint">הקש על תוף או מצילה בתמונה כדי לנגן בעצמך</div>
 
   <label class="btn file">
@@ -424,6 +480,7 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
     <button type="button" data-mode="rest" aria-pressed="false" data-i18n="rest">בלי תופים</button>
   </div>
 
+  </div>
 </div>
 
 <div id="srcSheet" class="sheet srcSheet" hidden role="dialog" data-i18n-aria="srcTitle" aria-label="מאיפה לפתוח שיר?">

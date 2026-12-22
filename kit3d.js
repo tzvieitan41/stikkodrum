@@ -576,7 +576,7 @@ function renderLane(v){
   var sh=(S.showHands && SH>0 && SH<LH*0.4) ? SH : 0, LT=LH-sh;
   if(api.notes && window.NOTA && NOTA.render(c, LW, LH, v, NOTE_COL, (ED && ED.sel && !$('editSheet').hidden) ? ED.sel : null, sh)) return;
   var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0d1017'); bg.addColorStop(1,'#090b10'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
-  var head=Math.min(14,LT*0.17), nowX=Math.round(LW*0.2), P=PERIOD||0.5;
+  var big=LW>=640, head=Math.min(big?22:14,LT*0.17), nowX=Math.round(LW*0.2), P=PERIOD||0.5;   // big: an iPad's wide, tall lane
   laneRows(Math.max(5, Math.floor((LT-head-3)/12)));
   var NR=ROWS.length, rowH=(LT-head-3)/NR;
   var pps=(LW-nowX)/(5.5*P), t0=v-nowX/pps, t1=v+(LW-nowX)/pps;
@@ -587,7 +587,7 @@ function renderLane(v){
     c.strokeStyle='rgba(255,255,255,.05)'; c.lineWidth=1; c.beginPath(); c.moveTo(0,Math.round(Y(rI))+0.5); c.lineTo(LW,Math.round(Y(rI))+0.5); c.stroke(); }
   // beats and bars
   var B=S.beats||[];
-  if(B.length){ c.font='600 '+Math.max(8,Math.min(10.5,head*0.72)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  if(B.length){ c.font='600 '+Math.max(8,Math.min(big?15:10.5,head*0.72)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
     for(var k=Math.max(0,firstAfter(B,t0)-1); k<B.length && B[k]<=t1+P; k++){ var x=X(B[k]); if(x<-20||x>LW+20) continue;
       var pos=((k-DOWN)%4+4)%4;
       c.strokeStyle= pos===0?'rgba(255,255,255,.22)':'rgba(255,255,255,.07)'; c.lineWidth=pos===0?1.2:1;
@@ -595,7 +595,7 @@ function renderLane(v){
       c.fillStyle= pos===0?'rgba(255,205,120,.95)':'rgba(220,225,235,.42)';
       c.fillText(String(pos+1), x, head*0.55); } }
   // notes
-  var hits=S.hits||[], r=Math.max(3,Math.min(NR<5?7.5:6.2,rowH*0.36));
+  var hits=S.hits||[], r=Math.max(3,Math.min(big ? (NR<5?13:10.5) : (NR<5?7.5:6.2),rowH*0.36));
   for(var i=Math.max(0,firstAfter(hits,t0-0.05,'t')); i<hits.length && hits[i].t<=t1+0.05; i++){ var h=hits[i], x2=X(h.t), dt=h.t-v;
     var row=ROW_OF[h.d], y=Y(row)+(TOM_OFF[h.d]||0)*rowH, al = dt<0 ? Math.max(0.18, 1+dt/(1.6*P)) : 1;
     var near=Math.abs(dt)<0.07;
@@ -610,7 +610,7 @@ function renderLane(v){
   if(ED && ED.sel && !$('editSheet').hidden){ var xs=X(ED.sel.t); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,head,14,LH-head); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,head,2,LH-head); }
   // the past fades out behind the row names
   var fg=c.createLinearGradient(0,0,nowX,0); fg.addColorStop(0,'rgba(9,11,16,.82)'); fg.addColorStop(1,'rgba(9,11,16,0)'); c.fillStyle=fg; c.fillRect(0,head,nowX,LH-head);
-  var names=t('laneNames'); c.font='600 '+Math.max(8,Math.min(10.5,rowH*0.62)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='middle';
+  var names=t('laneNames'); c.font='600 '+Math.max(8,Math.min(big?15:10.5,rowH*0.62)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='middle';
   for(var q=0;q<NR;q++){ c.fillStyle=hexA(ACC[ROWS[q].c],0.85); c.fillText(names[ROWS[q].k], 5, Y(q)+0.5); }
   // now line
   c.fillStyle='rgba(255,255,255,.07)'; c.fillRect(nowX-6,head,12,LH-head);

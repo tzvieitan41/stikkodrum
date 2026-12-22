@@ -147,7 +147,7 @@ var NOTA=(function(){
     cx.fillStyle='rgba(255,255,255,.035)'; cx.fillRect(0,y0+1,w,h/2-1);
   }
   function handLetter(cx, hand, x, y0, h, al, near){
-    var row=h/2, y=y0+row*(hand==='R'?0.5:1.5)+0.5, col=HAND_COL[hand], fs=Math.min(10.5, row*1.02)*(near?1.3:1);
+    var row=h/2, y=y0+row*(hand==='R'?0.5:1.5)+0.5, col=HAND_COL[hand], fs=Math.min(row>11 ? 15 : 10.5, row*1.02)*(near?1.3:1);
     cx.globalAlpha=al;
     if(near){ var gr=cx.createRadialGradient(x,y,0,x,y,row*1.3); gr.addColorStop(0,hexA(col,0.55)); gr.addColorStop(1,hexA(col,0));
       cx.fillStyle=gr; cx.beginPath(); cx.arc(x,y,row*1.3,0,2*Math.PI); cx.fill(); }
@@ -177,9 +177,9 @@ var NOTA=(function(){
     var SH=sh||0, HS=LH-SH; LHS=HS;                                            // the staff above, the hand letters below it
     var bg=c.createLinearGradient(0,0,0,LH); bg.addColorStop(0,'#0f121a'); bg.addColorStop(1,'#0a0c12'); c.fillStyle=bg; c.fillRect(0,0,LW,LH);
     if(!M) return false;
-    g=Math.max(4.5, Math.min(8.2, (HS-6)/12.4));
+    g=Math.max(4.5, Math.min(LW>=640 ? 15 : 8.2, (HS-6)/12.4));       // an iPad's taller strip writes bigger notes
     yB=3+5.3*g+4*g;
-    nowX=Math.round(LW*0.2); Wb=Math.max(52, Math.min(120, (LW-nowX)/4.6));
+    nowX=Math.round(LW*0.2); Wb=Math.max(52, Math.min(Math.max(120, g*14.6), (LW-nowX)/4.6));
     fbNow=M.fb(v);
     // staff
     c.strokeStyle='rgba(255,255,255,.26)'; c.lineWidth=1;

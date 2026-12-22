@@ -26,28 +26,30 @@ rm -rf ios
 npx cap add ios
 A=ios/App/App
 PL=$A/Info.plist
-# name, version, iPhone only, export compliance (no encryption beyond the system's HTTPS)
+# name, version, iPhone and iPad, export compliance (no encryption beyond the system's HTTPS)
 plutil -replace CFBundleDisplayName -string "StikkoDrum" $PL
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO $PL
 # the file picker can offer "Take Video": iOS needs a reason for the camera and microphone, or it closes the app
 plutil -replace NSCameraUsageDescription -string "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded." $PL
-plutil -replace NSMicrophoneUsageDescription -string "To record a song playing near your iPhone when you tap Record, so StikkoDrum can show its drums. The recording stays on your iPhone." $PL
-plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your iPhone." $PL
+plutil -replace NSMicrophoneUsageDescription -string "To record a song playing near your device when you tap Record, so StikkoDrum can show its drums. The recording stays on your device." $PL
+plutil -replace NSPhotoLibraryUsageDescription -string "To open a song or video you pick. It stays on your device." $PL
 plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
+# iPad (0.30.0): all four ways round, and windows of any size (the page has its own iPad layouts)
+plutil -replace 'UISupportedInterfaceOrientations~ipad' -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' $PL
 plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent $PL
 # "Open in StikkoDrum" / share menu for songs and videos: iOS copies the file into the app (Documents/Inbox)
 plutil -replace CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Audio","LSHandlerRank":"Alternate","LSItemContentTypes":["public.audio"]},{"CFBundleTypeName":"Video","LSHandlerRank":"Alternate","LSItemContentTypes":["public.movie"]}]' $PL
 plutil -replace LSSupportsOpeningDocumentsInPlace -bool NO $PL
 # the Music library picker (native/ios/StikkoNative.swift) asks once for access
-plutil -replace NSAppleMusicUsageDescription -string "To open a song from your music library that is on this iPhone. Nothing is uploaded." $PL
+plutil -replace NSAppleMusicUsageDescription -string "To open a song from your music library that is on this device. Nothing is uploaded." $PL
 plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
-sed -i '' -E 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $PBX
+sed -i '' -E 's/TARGETED_DEVICE_FAMILY = [^;]+;/TARGETED_DEVICE_FAMILY = "1,2";/g' $PBX
 # Xcode's Run (Debug) builds our Swift optimized too, so a copy installed from the Mac is as fast as the store's
 # (0.24.x: the drum separation's own Swift was several times slower unoptimized)
 sed -i '' -E 's/SWIFT_OPTIMIZATION_LEVEL = "-Onone";/SWIFT_OPTIMIZATION_LEVEL = "-O";/g' $PBX
-# App Store build: only a minimum iOS version, no device restriction, so every iPhone on iOS 27 can install it
+# App Store build: only a minimum iOS version, no device restriction, so every iPhone and iPad on iOS 27 can install it
 if [ "${STORE:-}" = "1" ]; then
   MIN_IOS="${MIN_IOS:-27.0}"
   sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = ${MIN_IOS};/g" $PBX
