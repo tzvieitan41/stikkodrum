@@ -19,7 +19,12 @@ def pieces():
     """[(name, url, size)] in disk order: .z01, .z02, ..., then .zip"""
     files = []
     for rec in RECORDS:
-        meta = json.load(urllib.request.urlopen(f'https://zenodo.org/api/records/{rec}', timeout=60))
+        for k in range(10):   # Zenodo's API is slow at times
+            try:
+                meta = json.load(urllib.request.urlopen(f'https://zenodo.org/api/records/{rec}', timeout=90)); break
+            except Exception as e:
+                if k == 9: raise
+                print(f'  records API: retry in {5 + 10 * k}s ({repr(e)[:80]})', flush=True); time.sleep(5 + 10 * k)
         for f in meta['files']:
             files.append((f['key'], f['links']['self'], int(f['size'])))
     print('files:', [(f[0], f[2]) for f in files], flush=True)

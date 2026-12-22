@@ -9,6 +9,9 @@ on:
     branches: [sep-exp]
     paths: ['.github/workflows/stemgmd-rows2.yml']
   workflow_dispatch:
+    inputs:
+      seeds: { description: 'JSON list of seeds (empty: 701-724)', default: '' }
+      out: { description: 'name of the rows file and branch suffix (htd7 -> branch train-htd7)', default: 'htd7' }
 permissions:
   contents: write
 jobs:
@@ -18,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724]
+        seed: ${{ fromJSON(github.event.inputs.seeds || '[701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -39,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724]
+        seed: ${{ fromJSON(github.event.inputs.seeds || '[701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -70,10 +73,10 @@ jobs:
         with: { path: parts, pattern: 'rows-*', merge-multiple: true }
       - run: |
           mkdir -p out && ls parts | sort
-          cat $(ls parts/rows-7??.csv.gz | sort) > out/htd7.csv.gz
+          O=${{ github.event.inputs.out || 'htd7' }}; cat $(ls parts/rows-7??.csv.gz | sort) > out/$O.csv.gz
           ls -la out
           cd out && printf 'Training rows from StemGMD (CC BY 4.0: GMD train-split performances on 10 acoustic kits) with generated accompaniment, the drum track separated by HTDemucs. htd7 = seeds 701-712.\n' > README.md
-          git init -q && git checkout -q -b train-htd7
+          git init -q && git checkout -q -b train-$O
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "HTDemucs training rows (run ${{ github.run_id }})"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-htd7
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-$O
