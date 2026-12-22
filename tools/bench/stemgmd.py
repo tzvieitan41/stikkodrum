@@ -33,7 +33,7 @@ def rng(url, a, n, tries=10):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'Range': f'bytes={a}-{a + n - 1}'})
-            with urllib.request.urlopen(req, timeout=180) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
                 b = r.read()
             if len(b) == n:
                 return b
@@ -41,20 +41,30 @@ def rng(url, a, n, tries=10):
         except Exception as e:
             if k == tries - 1:
                 raise
-            wait = min(90, 3 * 2 ** k)   # Zenodo limits requests: wait as it asks, or longer each time
+            wait = min(60, 2 * 2 ** k)   # Zenodo limits requests: wait as it asks, or longer each time
             ra = getattr(e, 'headers', None) and e.headers.get('Retry-After')
             if ra and str(ra).isdigit(): wait = max(wait, int(ra))
             print(f'  retry in {wait}s: {repr(e)[:100]}', flush=True); time.sleep(wait)
 
 
+CHUNK = 1 << 20
+from concurrent.futures import ThreadPoolExecutor
+POOL = ThreadPoolExecutor(8)
+
+
 def read_span(P, disk, off, n):
-    """n bytes starting at offset off of piece disk, running on into the next pieces"""
-    out = b''
+    """n bytes starting at offset off of piece disk, running on into the next pieces. Fetched as 1 MB pieces, 8 at a
+    time: Zenodo's single transfers are slow and stall (one whole file at a time gave a song in about 4 minutes)."""
+    jobs = []
     while n > 0:
         name, url, size = P[disk]
         k = min(n, size - off)
-        out += rng(url, off, k); n -= k; disk += 1; off = 0
-    return out
+        for a in range(off, off + k, CHUNK):
+            jobs.append((url, a, min(CHUNK, off + k - a)))
+        n -= k; disk += 1; off = 0
+    if len(jobs) == 1:
+        return rng(*jobs[0])
+    return b''.join(POOL.map(lambda j: rng(*j), jobs))
 
 
 def central_directory(P):
