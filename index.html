@@ -64,6 +64,10 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
   border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;z-index:2}
 #notesBtn svg{width:14px;height:14px;flex:0 0 auto}
 #notesBtn[aria-pressed=true]{border-color:rgba(245,165,36,.6);color:var(--accent2)}
+.kitRow{padding:10px 2px 4px;font-size:15px}
+.kitPick{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.kitPick button{min-height:36px;padding:6px 13px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:14px;touch-action:manipulation}
+.kitPick button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#16130b;font-weight:600}
 #stage.angle #notesBtn{display:flex}
 /* phone held upright: the notes switch sits under the view switch, so it never covers the hi-hat pedal */
 @media (orientation:portrait){#notesBtn{top:44px;bottom:auto}}
@@ -438,6 +442,10 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
   <label class="mixRow" id="mixRow"><input type="checkbox" id="mixOthers"><span class="sw" aria-hidden="true"></span><span data-i18n="mixLabel">לנגן עם שיר מאפליקציה אחרת</span></label>
   <div class="mixHint" id="mixHint" hidden data-i18n="mixHint">הפעל שיר בספוטיפיי או באפליקציה אחרת, וחזור לכאן לתופף. מתג השקט: על צלצול.</div>
   <label class="mixRow" id="handsRow"><input type="checkbox" id="handsOn" checked><span class="sw" aria-hidden="true"></span><span data-i18n="handsLabel">להראות באיזו יד מכים (R ימין, L שמאל)</span></label>
+  <div class="kitRow"><span data-i18n="kitLabel">ערכת תופים לפדים</span>
+    <div id="kitPick" class="kitPick" role="group" data-i18n-aria="kitLabel" aria-label="ערכת תופים לפדים">
+      <button type="button" data-kit="acoustic" aria-pressed="true" data-i18n="kitAcoustic">אקוסטית</button><button type="button" data-kit="rock" aria-pressed="false" data-i18n="kitRock">רוק כבד</button><button type="button" data-kit="e808" aria-pressed="false" data-i18n="kit808">אלקטרונית 808</button><button type="button" data-kit="d909" aria-pressed="false" data-i18n="kit909">דאנס 909</button><button type="button" data-kit="lofi" aria-pressed="false" data-i18n="kitLofi">לו-פיי</button>
+    </div></div>
   <div id="info" class="setInfo"></div>
   <button type="button" id="setFeedback" class="feedbackBtn"><span aria-hidden="true">✉</span> <span data-i18n="feedback">שלח משוב</span></button>
   <button type="button" id="setAbout" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>

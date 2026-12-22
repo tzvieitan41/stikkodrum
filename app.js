@@ -1496,8 +1496,15 @@ function localOk(r){ return r.ok || (r.status===0 && r.type!=='opaque'); }
 // Real drum recordings (Sonic Pi samples, CC0 public domain) — fetched early so the first tap is ready.
 // If a file can't be loaded, that drum falls back to the synthesized sound above.
 var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
-var PAD_RAW={}, PAD_WHY={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch('sounds/'+k+'.wav').then(function(r){ if(!localOk(r)){ PAD_WHY[k]='http '+r.status; return null; } return r.arrayBuffer(); })
-  .catch(function(e){ PAD_WHY[k]='fetch: '+(e && e.message || e); return null; }); });
+// The drum kit the pads play: the acoustic one (sounds/), or heavy rock, 808, 909, lo-fi (sounds/kits/<kit>/, made by
+// tools/make_kits.py). Kept between visits (localStorage drumKit). The other kits are cached when first used.
+var KITS=['acoustic','rock','e808','d909','lofi'];
+S.kit='acoustic'; try{ var _k=localStorage.getItem('drumKit'); if(KITS.indexOf(_k)>=0) S.kit=_k; }catch(e){}
+function kitPath(k){ return S.kit==='acoustic' ? 'sounds/'+k+'.wav' : 'sounds/kits/'+S.kit+'/'+k+'.wav'; }
+var PAD_RAW={}, PAD_WHY={};
+function fetchPads(){ PAD_WHY={}; PAD_KEYS.forEach(function(k){ PAD_RAW[k]=fetch(kitPath(k)).then(function(r){ if(!localOk(r)){ PAD_WHY[k]='http '+r.status; return null; } return r.arrayBuffer(); })
+  .catch(function(e){ PAD_WHY[k]='fetch: '+(e && e.message || e); return null; }); }); }
+fetchPads();
 // Our drum sounds are plain 16-bit PCM WAV files: they are read straight into an AudioBuffer here instead of going
 // through decodeAudioData, which in the iPhone app gave none of them back (every drum then played its synthesized
 // stand-in, a thin electronic "bloop"). Anything that is not such a file still goes to decodeAudioData.
@@ -1650,6 +1657,7 @@ function playSnare(art, vel, when, quiet){
   var c=ensureCtx(); vel=Math.max(0.03, Math.min(1, vel));
   if(!quiet){ var g=GEOM.snare; g.tapT=performance.now()/1000; g.tapV=0.35+0.65*vel; g.tapA=art; showName(tapName(1, art==='edge'&&vel<0.3?'ghost':art)); if(!when) feel(art==='rim'); }
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
+  if(S.kit!=='acoustic'){ loadPads().then(function(b){ kitSnare(c, b.snare, art, vel, when); }); return; }
   loadSnareKit().then(function(buf){
     if(!buf){ if(!quiet) hitPad('snare'); return; }
     if(c.state!=='running' && c.state!=='suspended') return;
@@ -1676,6 +1684,35 @@ function playSnare(art, vel, when, quiet){
   });
 }
 
+// The other kits have one snare sound: softer hits are quieter and darker, the rim brighter, the cross-stick and the
+// stick shot thin and short, the edge without its body.
+function kitSnare(c, buf, art, vel, when){
+  if(!buf || (c.state!=='running' && c.state!=='suspended')) return;
+  var src=c.createBufferSource(), gn=c.createGain(), f=c.createBiquadFilter(), out=gn, at=Math.max(c.currentTime, when||0);
+  src.buffer=buf; src.playbackRate.value=1+(Math.random()-0.5)*0.012;
+  f.type='lowpass'; f.frequency.value=2500+16000*Math.pow(vel,1.2);
+  var g=(0.08+0.92*Math.pow(vel,1.5))*0.8;
+  if(art==='rim'){ f.type='highshelf'; f.frequency.value=2500; f.gain.value=6; g*=1.15; }
+  else if(art==='side'||art==='shot'){ f.type='highpass'; f.frequency.value=art==='side'?1400:900; g*=art==='side'?0.9:1.1; }
+  else if(art==='edge'){ f.type='highpass'; f.frequency.value=260; g*=0.8; }
+  gn.gain.setValueAtTime(g, at);
+  if(art==='side'||art==='shot') gn.gain.setTargetAtTime(0, at+0.03, 0.03);
+  src.connect(f); f.connect(gn);
+  if(c.createStereoPanner){ var pn=c.createStereoPanner(); pn.pan.value=-0.12; gn.connect(pn); out=pn; }
+  out.connect(padBus()); src.start(at);
+}
+// Choosing a kit: its sounds are read now, and the pads play a short beat with it.
+function setKit(id){
+  if(KITS.indexOf(id)<0) return;
+  S.kit=id; try{ localStorage.setItem('drumKit', id); }catch(e){}
+  fetchPads(); PADS=null;
+  document.querySelectorAll('#kitPick button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.kit===id ? 'true' : 'false'); });
+  var c=ensureCtx(); if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
+  loadPads().then(function(b){ if(S.kit!==id) return; var t0=c.currentTime+0.06, q=0.18;
+    [['kick',0],['hh',0],['hh',1],['snare',2],['hh',2],['hh',3],['kick',3.5],['kick',4],['hh',4],['hh',5],['snare',6],['hh',6],['c1',8],['kick',8]].forEach(function(e){
+      var buf=b[e[0]]; if(!buf) return; var m=PAD_MIX[e[0]]||{g:0.8,p:0}, src=c.createBufferSource(), gn=c.createGain(); src.buffer=buf; gn.gain.value=m.g*0.9;
+      src.connect(gn); gn.connect(padBus()); src.start(t0+e[1]*q); }); });
+}
 function tapName(d, art){ var k = d===7 ? RIDE_NAME[art] : ART_NAME[art]; return k ? NAMES[d]+' · '+t(k) : d; }
 
 // ---------------- ride sounds: bow, edge, and the hand that stops it ----------------
@@ -2100,7 +2137,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.28.0';
+var APP_VERSION = '0.29.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2150,6 +2187,8 @@ $('mixOthers').addEventListener('change', function(){
 S.showHands=true; try{ S.showHands=localStorage.getItem('showHands')!=='0'; }catch(e){}
 function setShowHands(on){ S.showHands=!!on; $('stage').classList.toggle('hands', S.showHands); $('handsOn').checked=S.showHands; if(window.K3) K3.recheck(); }
 setShowHands(S.showHands);
+document.querySelectorAll('#kitPick button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.kit===S.kit ? 'true' : 'false');
+  b.addEventListener('click', function(){ setKit(b.dataset.kit); }); });
 $('handsOn').addEventListener('change', function(){ setShowHands(this.checked); try{ localStorage.setItem('showHands', S.showHands?'1':'0'); }catch(e){} });
 // ---------------- full screen drumming: the kit alone, as big as the screen ----------------
 // Everything but the kit (and a way out) goes away. Android browsers also go truly full screen and turn sideways;
