@@ -3,7 +3,7 @@ name: StemGMD speed
 on:
   push:
     branches: [sep-exp]
-    paths: ['.github/workflows/stemgmd-speed.yml', 'tools/bench/stemgmd.py']
+    paths: ['.github/workflows/stemgmd-speed.yml']
   workflow_dispatch:
 jobs:
   speed:
