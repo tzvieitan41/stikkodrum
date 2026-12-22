@@ -25,4 +25,4 @@
 הגרסה הקודמת, "רואים קצב", שמורה בענף `roim-ketzev-v1`.
 
 ## זכויות יוצרים / Copyright
-© 2026 tzvieitan41. כל הזכויות שמורות / All rights reserved. ראו [LICENSE.md](LICENSE.md). רכיבים של אחרים: [CREDITS.md](CREDITS.md).
+© 2026 Tzvi Eitan. כל הזכויות שמורות / All rights reserved. ראו [LICENSE.md](LICENSE.md). רכיבים של אחרים: [CREDITS.md](CREDITS.md).

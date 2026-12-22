@@ -1,6 +1,6 @@
 # Copyright notice
 
-Copyright © 2026 tzvieitan41 (https://github.com/tzvieitan41). All rights reserved.
+Copyright © 2026 Tzvi Eitan (https://github.com/tzvieitan41). All rights reserved.
 
 This repository is public so that it can be viewed. It is not open source.
 
@@ -16,7 +16,7 @@ This notice covers only StikkoDrum's own material. Third-party components (inclu
 
 # הודעת זכויות יוצרים
 
-© 2026 tzvieitan41. כל הזכויות שמורות.
+© 2026 Tzvi Eitan. כל הזכויות שמורות.
 
 המאגר ציבורי לצפייה בלבד, והוא אינו קוד פתוח. פרט למה שמותר לפי החוק או לפי תנאי השימוש של GitHub, אין רשות להעתיק, לשנות, להפיץ, למכור או להשתמש בדרך אחרת בקוד, בעיצוב, בטקסטים או במודלים המאומנים של StikkoDrum, כולם או חלקם, בלי אישור מראש ובכתב מבעל הזכויות.
 
