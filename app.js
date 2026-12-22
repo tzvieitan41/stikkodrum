@@ -2137,7 +2137,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.30.0';
+var APP_VERSION = '0.30.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2173,8 +2173,22 @@ function rebuildAudio(){
 }
 // coming back from Spotify (or a call): reconnect our audio
 function wake(){ if(S.ctx && S.ctx.state!=='running'){ try{ S.ctx.resume(); }catch(e){} } }
-document.addEventListener('visibilitychange', function(){ if(!document.hidden) wake(); });
-window.addEventListener('pageshow', wake); window.addEventListener('focus', wake);
+// Leaving the app (for another app or the home screen) pauses the song where it is: iOS silences us in the
+// background anyway. Coming back, WebKit can hand back an audio context that says "running" but stays silent
+// until the app is reopened (Zvi, 0.30.0), so a fresh one is made; the next tap (play, a pad) unlocks it.
+// Not while a song loads (its decoding runs on the context), while recording, or for the live video fallback.
+var AWAY=false;
+function goAway(){ if(AWAY) return; AWAY=true; if(S.playing && S.mode==='buffer') pause(); }
+function comeBack(){
+  if(!AWAY) return; AWAY=false;
+  if(!S.ctx || S.loading || REC.on || S.mode==='live'){ wake(); return; }
+  var old=S.ctx; S.ctx=null; S.padBus=null; PADS=null; S.unlocked=false; S.clkOff=null;
+  try{ old.close(); }catch(e){}
+  ensureCtx(); loadPads(); soundHint();
+}
+document.addEventListener('visibilitychange', function(){ if(document.hidden) goAway(); else comeBack(); });
+window.addEventListener('pagehide', goAway);
+window.addEventListener('pageshow', function(){ comeBack(); wake(); }); window.addEventListener('focus', wake);
 $('mixOthers').checked=S.mixOthers; $('mixHint').hidden=!S.mixOthers;
 $('mixOthers').addEventListener('change', function(){
   S.mixOthers=this.checked; try{ localStorage.setItem('mixOthers', S.mixOthers?'1':'0'); }catch(e){}
@@ -2221,7 +2235,6 @@ window.onLangChange=function(){
 };
 $('langBtn').addEventListener('click', function(){ setLang(LANG==='he'?'en':'he'); });
 buildKit(); clearTimeline(); paintRange(seekEl); requestAnimationFrame(loop);
-document.addEventListener('visibilitychange', function(){ if(!document.hidden && S.ctx && S.playing && S.ctx.state!=='running') S.ctx.resume(); });
 // ---------------- inside the Android or iPhone app ----------------
 // The apps (Capacitor) carry every file inside them, so they need no offline cache; Android's back button
 // closes whatever is open, then pauses, then leaves the app.
@@ -2289,6 +2302,8 @@ if(NATIVE){
   if(CapApp){
     CapApp.addListener('appUrlOpen', function(e){ openShared(e && e.url); });
     CapApp.addListener('appStateChange', function(st){ if(st && st.isActive && window.K3 && K3.recheck) K3.recheck(); });
+    // the app went to the background and came back (not Control Center or a banner, which only make it inactive)
+    CapApp.addListener('pause', goAway); CapApp.addListener('resume', comeBack);
     if(CapApp.getLaunchUrl) CapApp.getLaunchUrl().then(function(r){ if(r && r.url) openShared(r.url); }).catch(function(){});
   }
   if(CapApp) CapApp.addListener('backButton', function(){
