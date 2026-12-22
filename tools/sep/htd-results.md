@@ -29,3 +29,11 @@ Song benchmark F1 (five test sets of songs.yml, 60 songs each, E-GMD test drumme
 - But on the test songs (other drummers, sep-eval.yml with mix-d3ra-ped): F1 8-12 (precision 17-31, recall 5-8).
   It learned the training drummers' patterns, not the sound. Not put in the app (the app's changes for a pedal hit,
   d 10: a cross under the staff and in the hi-hat row, the foot pressing, are kept aside).
+
+## StemGMD (December 21-22 2026)
+- stemgmd.py reads single files out of the split archive on Zenodo (index on branch stemgmd-index: 103,220 files,
+  9 stems per performance and kit, no mix; the pedal hi-hat was rendered as a closed hi-hat). egmd_songs.py --stemgmd
+  builds songs from them (the 9 stems summed), stemgmd-rows.yml / stemgmd-rows2.yml make rows from them.
+- Too slow: Zenodo serves these range requests at about 0.1-0.3 MB/s with many 504s (one song in about 4 minutes;
+  12 jobs made 45 songs each in 3 hours). Fetching 8 pieces at a time made it slower. The copy on Hugging Face
+  (schismaudio/stemgmd, with a mix.wav per kit) needs a signed-in account (401 without a token).
