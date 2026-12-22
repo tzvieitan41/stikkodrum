@@ -27,7 +27,7 @@ jobs:
         run: |
           pip install --quiet "numpy<2" scipy
           git fetch -q origin stemgmd-index && git show FETCH_HEAD:index.tsv.gz > /tmp/stemgmd-index.tsv.gz
-          python3 tools/bench/egmd_songs.py songs --stemgmd /tmp/stemgmd-index.tsv.gz --split train --n 60 --seed ${{ matrix.seed }} --max-dur 30 \
+          python3 tools/bench/egmd_songs.py songs --stemgmd /tmp/stemgmd-index.tsv.gz --split train --n 30 --seed ${{ matrix.seed }} --max-dur 30 \
             --perc 0.4 --live 0.15 --fills 0.4 --room 0.15
       - uses: actions/upload-artifact@v4
         with: { name: 'songs-${{ matrix.seed }}', path: 'songs', retention-days: 3 }
