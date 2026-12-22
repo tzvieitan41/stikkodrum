@@ -37,3 +37,8 @@ Song benchmark F1 (five test sets of songs.yml, 60 songs each, E-GMD test drumme
 - Too slow: Zenodo serves these range requests at about 0.1-0.3 MB/s with many 504s (one song in about 4 minutes;
   12 jobs made 45 songs each in 3 hours). Fetching 8 pieces at a time made it slower. The copy on Hugging Face
   (schismaudio/stemgmd, with a mix.wav per kit) needs a signed-in account (401 without a token).
+- Then (December 22, in the morning Zenodo was faster): stemgmd-rows2.yml made 720 songs (24 x 30, two stages),
+  rows on train-htd7 + train-htd7b. mix-d4ra = mix-d3ra's recipe with them as set 7 (log-d4r.txt).
+  Test sets (sep-eval, overall F1, d3ra -> d4ra): songs 84 -> 84, perc 76 -> 76, live 75 -> 74, fills 75 -> 75,
+  room 63 -> 63, prod 71 -> 70. A little better on the open hi-hat (+1-4) and the mid tom, a little worse elsewhere:
+  no gain, so mix-d3ra stays in the app.
