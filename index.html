@@ -31,6 +31,9 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 @media (max-width:520px) and (orientation:portrait){#stage{margin-inline:-14px;border-radius:0;border-left:0;border-right:0}}
 #kit{display:block;width:100%;height:auto;aspect-ratio:430/270;max-height:50vh;margin:0 auto;touch-action:none;cursor:pointer}
 #drumName{position:absolute;top:6px;right:0;left:0;text-align:center;pointer-events:none}
+/* the song's tempo, at the slowed speed when slowed; taps go through it to the drums */
+#tempoTag{position:absolute;top:7px;inset-inline-start:8px;pointer-events:none;white-space:nowrap;background:rgba(12,14,19,.72);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:3px 10px;font-size:12px;color:#d7dae3}
+#tempoTag b{font-size:16px;color:var(--accent2);font-variant-numeric:tabular-nums} #tempoTag small{font-size:11px;margin-left:6px;color:var(--muted)}
 /* a simpler main screen: settings in a sheet, the player right under the kit once a song is open */
 .gone{display:none!important}
 .help.gear{display:flex;align-items:center;justify-content:center;padding:0} .help.gear svg{width:18px;height:18px}
@@ -290,6 +293,7 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
   #mySongs{display:none}
   #msg,#soundHint{grid-column:2;grid-row:5;align-self:end;font-size:11px}
   #drumName span{font-size:15px;padding:3px 12px}
+  #tempoTag{top:9px;inset-inline-start:46px}
   #stage.angle{display:flex;flex-direction:column}
   #stage.angle #kit3{flex:1 1 auto;min-height:0;height:auto;max-height:none;aspect-ratio:auto}
   #stage{--laneH:62px} #stage.notes{--laneH:84px} #stage.hands{--stickH:16px} #stage.angle.notes #kit3{max-height:none}
@@ -315,6 +319,7 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
   #viewBtn,#notesBtn,#bigSnareBtn,#bigRideBtn,#fullBtn{font-size:15px;padding:7px 14px}
   #viewBtn svg,#notesBtn svg{width:18px;height:18px}
   #drumName span{font-size:21px;padding:6px 18px}
+  #tempoTag{font-size:15px;padding:6px 14px} #tempoTag b{font-size:21px} #tempoTag small{font-size:13px}
   .btn{min-height:62px;font-size:19px}
   .demoBtn{min-height:54px;font-size:17px}
   .padhint,.srcHint,#fname{font-size:15px}
@@ -343,6 +348,7 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
   #viewBtn,#notesBtn,#bigSnareBtn,#bigRideBtn,#fullBtn{font-size:14.5px;padding:6px 13px}
   #notesBtn{top:auto;bottom:calc(var(--laneH) + var(--stickH) + 10px)}
   #drumName span{font-size:20px;padding:6px 18px}
+  #tempoTag{font-size:14.5px;padding:5px 13px} #tempoTag b{font-size:20px}
   .btn{min-height:58px;font-size:18px}
   .progress span{font-size:14px}
   .transport{gap:18px}
@@ -382,6 +388,7 @@ body.drumMode #fullPlay{inset-inline-start:calc(env(safe-area-inset-left) + 56px
 #fullExit svg,#fullPlay svg{width:20px;height:20px}
 #fullPlay .fpPause{display:none} #fullPlay.on .fpPause{display:block} #fullPlay.on .fpPlay{display:none}
 body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end:calc(env(safe-area-inset-right) + 8px)}
+body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-start:calc(env(safe-area-inset-left) + 8px)}
 @media (orientation:portrait){
   body.drumMode #rotateHint{display:block;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);text-align:center;color:#c9cdd8;font-size:14px;pointer-events:none}
 }
@@ -424,6 +431,7 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
     <canvas id="kit3" role="img" data-i18n-aria="kit" aria-label="מערכת תופים"></canvas>
     <canvas id="lane" role="img" data-i18n-aria="laneAria" aria-label="המכות הבאות"></canvas>
     <button id="notesBtn" type="button" aria-pressed="false" data-i18n-aria="notesAria" aria-label="תווים במקום פס המכות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.2l11-2.2v12.5a3 3 0 1 1-2-2.83V7.4l-7 1.4z"/></svg><span data-i18n="notes">תווים</span></button>
+    <div id="tempoTag" hidden><span dir="ltr"><b id="tempoNum"></b> BPM<small id="tempoPct"></small></span></div>
     <div id="drumName"><span class="empty">—</span></div>
     <button id="viewBtn" type="button" data-i18n-aria="viewAria" aria-label="החלפת זווית הצפייה" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>בזווית</span></button>
     <button id="setBtn2" class="gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>

@@ -847,9 +847,10 @@ function setSpeed(r){
   var pos=heardPos(performance.now());
   S.rate=r; $('speedVal').textContent=Math.round(r*100)+'%'; $('speedBtn').classList.toggle('on', r!==1);
   try{ localStorage.setItem('speed', String(r)); }catch(e){}
+  paintTempo();
   if(S.mode!=='buffer') return;
   var was=S.playing; if(was){ killSrc(); S.playing=false; setPlayIcon(); } S.offset=pos;
-  prepareStretch().then(function(ok){ if(!ok){ S.rate=1; $('speedVal').textContent='100%'; $('speedBtn').classList.remove('on'); } if(was) play(); });
+  prepareStretch().then(function(ok){ if(!ok){ S.rate=1; $('speedVal').textContent='100%'; $('speedBtn').classList.remove('on'); paintTempo(); } if(was) play(); });
 }
 $('speedBtn').addEventListener('click', function(){ var i=SPEEDS.indexOf(S.rate||1); setSpeed(SPEEDS[(i+1)%SPEEDS.length]); });
 // loop: first tap marks the start, second the end, third clears. Both ends move to the nearest hit,
@@ -1215,7 +1216,14 @@ function paintRange(el, centered){
   if(centered){ el.style.setProperty('--a', Math.min(50,p)+'%'); el.style.setProperty('--b', Math.max(50,p)+'%'); }
   else el.style.setProperty('--p', p+'%');
 }
+// the tempo on the kit: the song's beats per minute, at the speed it is played
+function paintTempo(){
+  var r=S.rate||1, on=S.mode==='buffer' && S.bpm>0; $('tempoTag').hidden=!on; if(!on) return;
+  $('tempoNum').textContent=Math.round(S.bpm*r);
+  $('tempoPct').textContent= r!==1 ? Math.round(r*100)+'%' : '';
+}
 function updateInfo(){
+  paintTempo();
   var parts=[]; if(S.bpm) parts.push(t('tempo')+': \u2066'+Math.round(S.bpm)+'\u2069'); if(S.mode==='buffer' && S.hits.length) parts.push(t('hits')+': \u2066'+S.hits.length+'\u2069');
   if(S.mode==='live') parts.push(t('live'));
   $('info').textContent=parts.join(' · ');
@@ -2257,7 +2265,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.31.0';
+var APP_VERSION = '0.32.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
