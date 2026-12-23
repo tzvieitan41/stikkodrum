@@ -210,6 +210,16 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .drumGrid button[aria-pressed="true"]{background:var(--accent);color:#1b1205;border-color:var(--accent)}
 .drumGrid button:disabled{opacity:.35}
 .edActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.fixStart{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:0;border-radius:12px;background:var(--accent);color:#1b1205;font:inherit;font-size:16px;font-weight:700}
+/* fixing by drumming: speed, erase, undo and done take the place of the practice buttons, and the kit is framed in red */
+.practice .fixOnly{display:none}
+body.fixing .practice .fixOnly{display:flex}
+body.fixing #loopBtn,body.fixing #editBtn,body.fixing #bigSnareBtn,body.fixing #bigRideBtn,body.fixing #speedBtn [data-i18n=speed]{display:none}
+body.fixing #stage{outline:2px solid #e5484d;outline-offset:-2px}
+body.fixing #fixErase{border-color:#e5484d;color:#ff9a9d;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.fixing #fixErase:active{background:rgba(229,72,77,.3)}
+body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#1b1205}
+#fixUndo:disabled{opacity:.4}
 .shareBox{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
 .shareBox p{margin:0 0 8px}
 .shareBtns{display:flex;gap:6px;flex-wrap:wrap}
@@ -352,6 +362,13 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   border:1px solid rgba(245,165,36,.45);border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;font-weight:700}
 #fullExit,#fullPlay,#rotateHint{display:none}
 body.drumMode{overflow:hidden}
+body.drumMode.fixing .practice{display:flex;flex-direction:row;flex-wrap:nowrap;position:fixed;z-index:45;left:calc(env(safe-area-inset-left) + 10px);right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:460px;margin:0 auto}
+body.drumMode.fixing #rotateHint{bottom:calc(env(safe-area-inset-bottom) + 72px)}
+body.fixing .wrap.has-song #msg{order:4}
+/* full screen sideways: a column in the corner, so the kick pedal stays free */
+@media (orientation:landscape){ body.drumMode.fixing .practice{flex-direction:column;right:auto;left:calc(env(safe-area-inset-left) + 8px);width:92px;margin:0} body.drumMode.fixing .practice .pbtn{flex:none;min-height:44px} }
+/* a phone held sideways: the four buttons in two rows, in place of the hint */
+@media (orientation:landscape) and (max-height:540px){ body.fixing:not(.drumMode) .practice{display:grid;grid-template-columns:1fr 1fr} body.fixing #msg{display:none} }
 body.drumMode #stage{position:fixed;inset:0;z-index:40;margin:0;border:0;border-radius:0;background:#07080b;display:flex;flex-direction:column;touch-action:none;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 body.drumMode #kit{flex:1 1 auto;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto}
@@ -472,6 +489,9 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M4 17.25V20h2.75L17.8 8.94l-2.75-2.75L4 17.25zm15.71-9.04a1 1 0 0 0 0-1.41l-2.5-2.5a1 1 0 0 0-1.41 0l-1.34 1.34 3.91 3.91 1.34-1.34z"/></svg>
       <span data-i18n="editShort">תיקון</span>
     </button>
+    <button type="button" id="fixErase" class="pbtn fixOnly">✕ <span data-i18n="fixErase">מחק</span></button>
+    <button type="button" id="fixUndo" class="pbtn fixOnly"><span>↶ <span data-i18n="fixUndo">בטל</span><span id="fixCount" dir="ltr"></span></span></button>
+    <button type="button" id="fixDone" class="pbtn fixOnly" data-i18n="done">סיום</button>
   </div>
 
   <div id="listen" class="listen" role="group" data-i18n-aria="listenGroup" aria-label="מה לשמוע" hidden>
@@ -514,6 +534,7 @@ body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end
     <span class="nav" dir="ltr"><button type="button" id="edPrev" data-i18n-aria="back1" aria-label="שנייה אחורה">‹</button><span id="edTime">0:00.0</span><button type="button" id="edNext" data-i18n-aria="fwd1" aria-label="שנייה קדימה">›</button></span>
     <button type="button" id="edDone" class="done" data-i18n="done">סיום</button>
   </div>
+  <button type="button" id="edDrum" class="fixStart"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><ellipse cx="12" cy="13" rx="8.5" ry="3.2"/><path d="M3.5 13v5c0 1.8 3.8 3.2 8.5 3.2s8.5-1.4 8.5-3.2v-5M4 3l6 7M20 3l-6 7"/></svg><span data-i18n="fixStart">תקן בתיפוף</span></button>
   <div id="hitList" class="hitList"></div>
   <div class="edHint" id="edHint" data-i18n="editHint">בחר מכה מהרשימה, ואז סמן אילו תופים באמת נוגנו בה.</div>
   <div id="drumGrid" class="drumGrid"></div>

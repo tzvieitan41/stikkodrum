@@ -978,6 +978,7 @@ function runWorker(samples, sr, token, isStem, p0, pw, model){
 
 // ---------------- timeline (hands, feet, drums) ----------------
 function clearTimeline(){
+  if(S.fix) endFix(true);   // another song: fixing ends
   S.hits=[]; S.bpm=0; S.byEl={}; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
   S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.beats=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
   updateInfo();
@@ -1448,6 +1449,7 @@ function zoneLight(id, g, last, age){
 }
 function nameTick(v){
   var gi=adv('all',S.hits,v)-1;
+  if(S.fix && performance.now()<S.fix.holdName){ S.lastHitIdx=gi; return; }   // what was just tapped stays readable
   if(gi!==S.lastHitIdx){ S.lastHitIdx=gi; if(gi>=0 && v-S.hits[gi].t<1.0){
       var t=S.hits[gi].t, best=S.hits[gi];
       for(var j=gi;j>=0&&t-S.hits[j].t<0.03;j--) if(S.hits[j].d!==2 && (best.d===2||best.d===0)) best=S.hits[j];
@@ -1646,6 +1648,7 @@ document.addEventListener('touchend', function(){ loadPads(); }, {once:true, pas
 $('kit').addEventListener('pointerdown', function(e){
   var editing=!$('editSheet').hidden && ED.sel;
   var id=padAt(e.clientX,e.clientY); if(!id) return; e.preventDefault();
+  if(S.fix && S.playing){ if(id!=='hhp') fixPad(e, id, id==='hh' ? (kitHatZone(e.clientX,e.clientY)==='open'?3:2) : norm(PAD_D[id])); return; }
   if(id==='hhp'){ if(!editing) playHat('pedal'); return; }
   if(id==='hh'){ var hz=kitHatZone(e.clientX,e.clientY); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
   if(editing){ toggleDrum(norm(PAD_D[id])); return; }
@@ -2094,6 +2097,107 @@ function toggleDrum(d){
   renderEdit();
 }
 function hitPadQuiet(d, on){ if(!on) return; var id=['kick','snare','hh','hh','t1','t2','ft','ride','c1'][d]; if(id==='snare') playSnare('center',0.8); else if(d===2||d===3) playHat(d===3?'open':'closed'); else if(id) hitPad(id); }
+// ---------------- fixing by drumming ----------------
+// The song plays (slowed if wanted) and the drummer taps the drums in the picture where the app got it wrong.
+// Only the tapped moments change: a tapped drum replaces the drums of its own kind there (kick / snare and toms /
+// cymbals), the others stay, and the erase button takes the moment out. Each is a correction like the editor's.
+var FIX_KIND=[0,1,2,2,1,1,1,2,2];                  // by drum id
+var FIX_CHORD=0.055, FIX_CHORD_ERASE=0.09;         // taps this close (real seconds) are one moment
+var FIX_SNAP=0.09;                                 // a tap moves to an attack this close to it
+S.fix=null;
+function corrAt(tm){ return S.corr.filter(function(c){ return Math.abs(c.t-tm)<0.025; })[0]; }
+function sameSet(a,b){ return a.slice().sort().join()===b.slice().sort().join(); }
+function fixMerge(before, drums, erase){
+  var set = erase ? [] : before.filter(function(d){ return !drums.some(function(x){ return FIX_KIND[x]===FIX_KIND[d]; }); });
+  drums.forEach(function(d){ if(set.indexOf(d)<0) set.push(d); });
+  return set.sort();
+}
+// the song time the drummer was hearing when the finger landed
+function fixWhen(e){
+  var now=performance.now(), ts=e && e.timeStamp; if(!(ts>now-300 && ts<=now+5)) ts=now;
+  return {ts:ts, pos:Math.max(0, heardPos(ts) - S.syncMs/1000*(S.playRate||1))};
+}
+function fixSnap(pos, ts, eraseOnly){
+  var best=null, bd=Math.max(0.05, FIX_SNAP*(S.playRate||1));
+  var used=S.fix.recent.filter(function(g){ return ts-g.ts<400; });   // two quick taps are two moments
+  var near=function(tm){ var d=Math.abs(tm-pos); if(d<bd && !used.some(function(g){ return Math.abs(g.t-tm)<0.025; })){ bd=d; best=tm; } };
+  S.hits.forEach(function(h){ near(h.t); });
+  // an attack on the drum track with no hit on it: a missed hit. Erasing only looks at hits that are there.
+  if(!eraseOnly) (S.stemEvents||[]).forEach(function(ev){
+    if(Math.abs(ev.t-pos)<bd && !S.hits.some(function(h){ return Math.abs(h.t-ev.t)<0.035; })) near(ev.t); });
+  return best===null ? Math.round(pos*1000)/1000 : best;
+}
+function fixRestore(g){
+  S.hits=S.hits.filter(function(h){ return Math.abs(h.t-g.t)>=0.025; }).concat(g.hits).sort(function(a,b){ return a.t-b.t || a.d-b.d; });
+  S.corr=S.corr.filter(function(c){ return Math.abs(c.t-g.t)>=0.025; });
+  if(g.corr) S.corr.push(JSON.parse(g.corr));
+}
+function fixChanged(){ S.clean=null; buildTimeline(); saveCorrections(); paintFix(); }
+function paintFix(){ var n=S.fix?S.fix.undo.length:0; $('fixCount').textContent=n?' ('+n+')':''; $('fixUndo').disabled=!n; }
+function fixShow(text){ S.fix.holdName=performance.now()+900; showName(text); }
+function fixApply(g){
+  var before=[]; g.hits.forEach(function(h){ var d=norm(h.d); if(before.indexOf(d)<0) before.push(d); });
+  var set=fixMerge(before, g.drums, g.erase), U=S.fix.undo, at=U.indexOf(g);
+  if(at>=0) U.splice(at,1);
+  fixRestore(g);
+  if(!sameSet(set,before)){
+    var fx=null; g.hits.forEach(function(h){ if(h.x && !fx) fx=h.x; }); if(!fx) fx=eventFeatures(g.t);
+    var c=corrAt(g.t);
+    if(!c){ c={t:Math.round(g.t*1e4)/1e4, before:before.slice().sort(), after:[], x:fx}; S.corr.push(c); }
+    c.after=set; delete c.sent;
+    if(sameSet(c.after, c.before)) S.corr.splice(S.corr.indexOf(c),1);   // back to what the app heard
+    var keep=g.hits.filter(function(h){ return set.indexOf(norm(h.d))>=0; });
+    var add=set.filter(function(d){ return before.indexOf(d)<0; }).map(function(d){ return {t:g.t, d:d, v:0.85, x:fx||undefined}; });
+    S.hits=S.hits.filter(function(h){ return Math.abs(h.t-g.t)>=0.025; }).concat(keep, add).sort(function(a,b){ return a.t-b.t || a.d-b.d; });
+    U.push(g);
+  }
+  fixChanged();
+  fixShow(set.length ? '\u2713 '+set.map(function(d){ return ED_SHORT[d]; }).join(' + ') : g.erase ? '\u2715 '+t('fixErased') : t('fixNothing'));
+}
+// one tap while fixing: a drum (d) or the erase button
+function fixTap(e, d, erase){
+  var F=S.fix, w=fixWhen(e), g=F.group;
+  if(!(g && w.ts-g.ts < ((erase||g.erase)?FIX_CHORD_ERASE:FIX_CHORD)*1000)){
+    var tm=fixSnap(w.pos, w.ts, erase), c=corrAt(tm);
+    g=F.group={ts:w.ts, t:tm, drums:[], erase:false, hits:groupAt(tm), corr:c?JSON.stringify(c):null};
+    F.recent.push(g); if(F.recent.length>12) F.recent.shift();
+  }
+  if(erase) g.erase=true;
+  else { if(d===3) g.drums=g.drums.filter(function(x){ return x!==2; }); if(g.drums.indexOf(d)<0 && !(d===2 && g.drums.indexOf(3)>=0)) g.drums.push(d); }
+  fixApply(g);
+}
+// a tap on a drum in the picture while fixing and playing: it flashes and counts, and makes no sound of its own
+// (over Bluetooth it would be heard late). Paused, the pads play as usual.
+function fixPad(e, id, d){
+  if(!S.fix || !S.playing) return false;
+  var g=GEOM[id], now=performance.now()/1000; g.tapT=now; g.tapV=0.9; g.tapA=null;
+  if(id==='hh'){ HAT_TAP.open= d===3; HAT_TAP.t=now; }
+  feel(id==='kick'||id==='c1'||id==='c2');
+  fixTap(e, d, false);
+  return true;
+}
+function startFix(){
+  if(S.mode!=='buffer' || !S.hits.length || S.fix) return;
+  var from=Math.max(0, ED.center-2); closeEdit();
+  S.fix={group:null, recent:[], undo:[], holdName:0};
+  document.body.classList.add('fixing'); paintFix(); setMsg(t('fixHint'));
+  clearTimeout(snipTimer); if(S.playing) pause();
+  S.offset=Math.max(0, from+S.syncMs/1000); resetPointers(); $('playBtn').click();   // as the play button: full playback audio
+}
+function endFix(quiet){
+  if(!S.fix) return;
+  var n=S.fix.undo.length; S.fix=null; document.body.classList.remove('fixing');
+  if(quiet) return;
+  if(S.playing) pause();
+  setMsg(n ? t('fixSaved').replace('{n}', n) : '');
+}
+$('edDrum').addEventListener('click', startFix);
+$('fixDone').addEventListener('click', function(){ endFix(); });
+$('fixErase').addEventListener('pointerdown', function(e){ e.preventDefault(); e.stopPropagation(); if(S.fix && S.playing){ feel(true); fixTap(e, null, true); } });
+$('fixUndo').addEventListener('click', function(){
+  var g=S.fix && S.fix.undo.pop(); if(!g) return;
+  fixRestore(g); S.fix.group=null; fixChanged(); fixShow('\u21b6 '+t('fixUndone'));
+});
 $('editBtn').addEventListener('click', openEdit);
 $('edDone').addEventListener('click', closeEdit);
 $('edPrev').addEventListener('click', function(){ ED.center=Math.max(0,ED.center-1); ED.sel=null; showAt(ED.center); renderEdit(); });
@@ -2153,7 +2257,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.30.3';
+var APP_VERSION = '0.31.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2333,6 +2437,7 @@ if(NATIVE){
     if(!$('cal').hidden){ endCal(); return; }
     if(!$('bigSnare').hidden){ closeBigSnare(); return; }
     if(!$('editSheet').hidden){ closeEdit(); return; }
+    if(S.fix){ endFix(); return; }
     if(!$('setSheet').hidden){ closeSettings(); return; }
     if(!$('about').hidden){ $('about').hidden=true; return; }
     if(!$('intro').hidden){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} return; }

@@ -697,6 +697,7 @@ function init(){
   cv.addEventListener('pointerdown', function(e){
     var hit=pick(e.clientX,e.clientY); if(!hit) return; e.preventDefault();
     var editing=!$('editSheet').hidden && ED.sel;
+    if(S.fix && S.playing){ if(hit.id!=='hhp') fixPad(e, hit.id, hit.id==='hh' ? (hatZone(hit.u!==undefined ? Math.hypot(hit.u, 0.5*hit.w) : hit.r, 0.82)==='open'?3:2) : norm(PAD_D[hit.id])); return; }
     if(hit.id==='hhp'){ if(!editing) playHat('pedal'); return; }
     // the open rim is judged mostly across: seen at this angle the hi-hat is a thin oval (about a fingertip wide on a
     // small phone), and a finger that lands a little high or low should still play it closed
