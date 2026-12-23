@@ -1,62 +1,95 @@
-// App Store screenshots (iPhone 6.9" display, 1320x2868), from the real app (local server on :8766),
-// in Hebrew and English. usage: node tools/brand/appstore_shots.js OUTDIR
-// Raw app screens are taken at 430x932 CSS px (a 6.9" iPhone) x2; then each is framed with a caption.
+// App Store screenshots from the real app (local server on :8766), in Hebrew and English, at the sizes Apple asks for
+// (checked 23 Dec 2026): iPhone with Dynamic Island, large 1320x2868 and medium 1206x2622 (required), and iPad 13"
+// 2064x2752 (required, the app runs on iPad). The page runs as in the iPhone app (a minimal Capacitor stand-in).
+// usage: node tools/brand/appstore_shots.js OUTDIR   (ONLY=ipad-13 for one size). Fonts: Hebrew and Latin installed as
+// "Segoe UI" (e.g. Heebo), since the build machine has no iPhone system font.
 const {chromium}=require('playwright'); const fs=require('fs');
-const OUT=process.argv[2]||'tools/brand/out'; fs.mkdirSync(OUT,{recursive:true});
-const W=1320, H=2868;
+const OUT=process.argv[2]||'/tmp/appstore'; fs.mkdirSync(OUT+'/raw',{recursive:true});
+const SIZES=[
+  {id:'iphone-6.9', w:440, h:956, x:3, phone:true},
+  {id:'iphone-6.3', w:402, h:874, x:3, phone:true},
+  {id:'ipad-13',    w:1032,h:1376,x:2, phone:false}];
 const CAP={
-  he:[['רואים כל מכה של התופים','בכל שיר שתבחר מהטלפון'],['האטה ולופ לתרגול','בלי לשנות את גובה הצליל'],['שתי זוויות צפייה','בזווית, או מלמעלה כמו תמונה'],
-      ['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],['סנר עם כל הצלילים','רימשוט, קרוס סטיק, באז ורול'],['פשוט להתחיל','שיר לדוגמה בלחיצה אחת. הכול נשאר בטלפון']],
-  en:[['See every drum hit','in any song on your phone'],['Slow down & loop','without changing the pitch'],['Two camera angles','angled, or straight from above'],
-      ['Drum on the full screen','a big kit that answers at once'],['A snare with every sound','rimshot, cross-stick, buzz and roll'],['Easy to start','a demo song in one tap, all on your phone']]};
+  he:[['רואים כל מכה של התופים','בכל שיר שתבחרו מהטלפון'],['תווי תופים שזזים עם השיר','ידיים למעלה, רגליים למטה'],['מאטים ומתרגלים בלופ','בלי לשנות את גובה הצליל'],
+      ['מבט מלמעלה','כמו תמונה של מערכת תופים'],['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],['מכה לא נכונה? תופפו אותה','מתקנים תוך כדי השיר'],['סנר עם כל הצלילים','רימשוט, קרוס סטיק, באז ורול']],
+  en:[['See every drum hit','in any song on your phone'],['Drum notation that moves','hands up, feet down'],['Slow down and loop','without changing the pitch'],
+      ['See it from above','like a photo of a real kit'],['Play on the full screen','a big kit that answers at once'],['A wrong hit? Drum it','fix it while the song plays'],['A snare with every sound','rimshot, cross-stick, buzz and roll']]};
+const SHOTS=CAP.he.length;
+const SIDEWAYS=4;    // on a phone, shot 5 (full screen drumming) is two sideways screens: angled and from above
+const only=process.env.ONLY;
 (async()=>{
-  const b=await chromium.launch();
-  for(const lang of ['he','en']){
-    const p=await b.newPage({viewport:{width:430,height:932},deviceScaleFactor:2,isMobile:true,hasTouch:true});
-    await p.addInitScript(l=>{ localStorage.setItem('lang',l); localStorage.setItem('introSeen','1'); localStorage.setItem('kitView','angle'); }, lang);
-    await p.goto('http://localhost:8766/index.html'); await p.waitForTimeout(500);
-    await p.click('#demoBtn'); await p.waitForFunction(()=>__drum.hits.length>0&&document.getElementById('overlay').hidden,{timeout:120000});
-    const at=async t=>{ await p.evaluate(t=>{ __drum.offset=t+__drum.syncMs/1000; resetPointers(); setMsg(''); }, t); await p.waitForTimeout(250); };
-    const shot=async n=>p.screenshot({path:`${OUT}/ios-raw-${lang}-${n}.png`});
-    // 1: the angled kit mid-groove, right after a snare hit
-    const tSn=await p.evaluate(()=>__drum.hits.filter(h=>h.d===1&&h.t>12)[0].t); await at(tSn+0.03); await shot(1);
-    // 2: practice: 75% and a loop
-    await p.evaluate(()=>{ __drum.rate=0.75; document.getElementById('speedVal').textContent='75%'; document.getElementById('speedBtn').classList.add('on'); __drum.loop={a:10.05,b:19.65}; paintLoop(); });
-    const tK=await p.evaluate(()=>__drum.hits.filter(h=>h.d===0&&h.t>14)[0].t); await at(tK+0.02); await shot(2);
-    await p.evaluate(()=>{ __drum.rate=1; document.getElementById('speedVal').textContent='100%'; document.getElementById('speedBtn').classList.remove('on'); __drum.loop=null; paintLoop(); });
-    // 3: the top view
-    await p.evaluate(()=>K3.setView(false, true)); await p.waitForTimeout(200);
-    const tC=await p.evaluate(()=>{ const h=__drum.hits.filter(h=>(h.d===8||h.d===7)&&h.t>20); return (h[0]||__drum.hits[200]).t; }); await at(tC+0.02); await shot(3);
-    await p.evaluate(()=>K3.setView(true, true)); await p.waitForTimeout(200);
-    // 4: full screen drumming, with the phone turned sideways (taken on a landscape page below)
-    // 5: the big snare
-    await p.evaluate(()=>openBigSnare()); await p.waitForTimeout(400); await shot(5);
-    await p.evaluate(()=>closeBigSnare());
-    // 6: the welcome screen
-    await p.evaluate(()=>showIntro()); await p.waitForTimeout(300); await shot(6);
-    await p.close();
-    { const q=await b.newPage({viewport:{width:932,height:430},deviceScaleFactor:2,isMobile:true,hasTouch:true});
-      await q.addInitScript(l=>{ localStorage.setItem('lang',l); localStorage.setItem('introSeen','1'); localStorage.setItem('kitView','angle'); }, lang);
-      await q.goto('http://localhost:8766/index.html'); await q.waitForTimeout(500);
-      await q.click('#demoBtn'); await q.waitForFunction(()=>__drum.hits.length>0&&document.getElementById('overlay').hidden,{timeout:120000});
-      await q.evaluate(()=>setDrumMode(true)); await q.waitForTimeout(500);
-      const tT=await q.evaluate(()=>{ const h=__drum.hits.filter(h=>h.d>=4&&h.d<=6&&h.t>8); return (h[0]||__drum.hits[150]).t; });
-      await q.evaluate(t=>{ __drum.offset=t+__drum.syncMs/1000; resetPointers(); setMsg(''); }, tT+0.03); await q.waitForTimeout(300);
-      await q.screenshot({path:`${OUT}/ios-raw-${lang}-4.png`}); await q.close(); }
-    // frame each with its caption
-    const f=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:1});
-    for(let i=1;i<=6;i++){
-      const img='data:image/png;base64,'+fs.readFileSync(`${OUT}/ios-raw-${lang}-${i}.png`).toString('base64'); const [t1,t2]=CAP[lang][i-1];
-      await f.setContent(`<html dir="${lang==='he'?'rtl':'ltr'}"><body style="margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;
-        background:radial-gradient(120% 70% at 50% 0%,#2b2414 0%,#14161c 45%,#0a0b0e 100%);color:#fff;display:flex;flex-direction:column;align-items:center">
-        <div style="margin-top:130px;font-size:96px;font-weight:800;letter-spacing:-0.5px;text-align:center;line-height:1.1">${t1}</div>
-        <div style="margin-top:28px;font-size:50px;color:#f5c15a;font-weight:600;text-align:center">${t2}</div>
-        <div style="margin-top:90px;width:1040px;height:2254px;border-radius:84px;padding:22px;box-sizing:border-box;background:linear-gradient(160deg,#3a3f49,#121418);box-shadow:0 50px 110px rgba(0,0,0,.6),inset 0 0 0 3px rgba(255,255,255,.08)">
-          ${i===4 ? `<div style="position:relative;width:100%;height:100%;overflow:hidden;border-radius:64px"><img src="${img}" style="position:absolute;left:50%;top:50%;width:2210px;height:996px;
-            transform:translate(-50%,-50%) rotate(90deg);display:block;object-fit:cover"></div>` : `<img src="${img}" style="width:100%;height:100%;border-radius:64px;display:block;object-fit:cover;object-position:top">`}</div></body></html>`);
-      await f.waitForTimeout(150); await f.screenshot({path:`${OUT}/appstore-${lang}-${i}.png`});
-    }
-    await f.close();
+  const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
+  const errs=[];
+  async function open(lang, w, h, x){
+    const p=await b.newPage({viewport:{width:w,height:h},deviceScaleFactor:x,isMobile:true,hasTouch:true});
+    p.on('pageerror',e=>errs.push(e.message));
+    await p.addInitScript(l=>{ localStorage.setItem('lang',l); localStorage.setItem('introSeen','1'); localStorage.setItem('kitView','angle');
+      window.Capacitor={isNativePlatform:()=>true, getPlatform:()=>'ios', isPluginAvailable:()=>false, Plugins:{}}; }, lang);
+    await p.goto('http://localhost:8766/index.html'); await p.waitForTimeout(600);
+    await p.click('#demoBtn'); await p.waitForFunction(()=>__drum.hits.length>0&&document.getElementById('overlay').hidden,undefined,{timeout:180000});
+    return p;
   }
-  await b.close(); console.log('done');
+  // the moment just after a chosen hit, paused
+  const at=async (p, drums, after, lead)=>{ await p.evaluate(([drums,after,lead])=>{ const h=__drum.hits.filter(h=>drums.includes(h.d)&&h.t>after);
+      __drum.offset=(h[0]||__drum.hits[100]).t+lead+__drum.syncMs/1000; resetPointers(); setMsg(''); }, [drums,after,lead]); await p.waitForTimeout(350); };
+  for(const S of SIZES){ if(only && only!==S.id) continue;
+    for(const lang of ['he','en']){
+      const raw=n=>`${OUT}/raw/${S.id}-${lang}-${n}.png`;
+      let p=await open(lang, S.w, S.h, S.x);
+      await at(p,[1],12,0.03); await p.screenshot({path:raw(1)});
+      await p.click('#notesBtn'); await at(p,[1],16.5,0.03); await p.screenshot({path:raw(2)}); await p.click('#notesBtn');
+      await p.evaluate(()=>{ __drum.rate=0.75; document.getElementById('speedVal').textContent='75%'; document.getElementById('speedBtn').classList.add('on'); __drum.loop={a:10.05,b:19.65}; paintLoop(); paintTempo(); });
+      await at(p,[0],14,0.02); await p.screenshot({path:raw(3)});
+      await p.evaluate(()=>{ __drum.rate=1; document.getElementById('speedVal').textContent='100%'; document.getElementById('speedBtn').classList.remove('on'); __drum.loop=null; paintLoop(); paintTempo(); });
+      await p.evaluate(()=>K3.setView(false, true)); await p.waitForTimeout(300); await at(p,[7,8],20,0.02); await p.screenshot({path:raw(4)});
+      await p.evaluate(()=>K3.setView(true, true)); await p.waitForTimeout(300);
+      await p.evaluate(()=>openBigSnare()); await p.waitForTimeout(500); await p.screenshot({path:raw(7)}); await p.evaluate(()=>closeBigSnare());
+      // fixing by drumming: enter the mode, correct two moments while it plays, and catch it playing
+      await p.evaluate(()=>{ __drum.offset=18; resetPointers(); }); await p.click('#editBtn'); await p.click('#edDrum'); await p.waitForTimeout(900);
+      await p.evaluate(()=>fixTap({timeStamp:performance.now()}, 5, false)); await p.waitForTimeout(700);
+      await p.evaluate(()=>fixTap({timeStamp:performance.now()}, 8, false)); await p.waitForTimeout(350);
+      await p.screenshot({path:raw(6)});
+      await p.close();
+      // full screen drumming, sideways (upright the app asks to turn the device)
+      p=await open(lang, S.h, S.w, S.x);
+      await p.evaluate(()=>setDrumMode(true)); await p.waitForTimeout(600);
+      await at(p,[4,5,6],8,0.03); await p.screenshot({path:raw(5)});
+      if(S.phone){ await p.evaluate(()=>K3.setView(false, true)); await p.waitForTimeout(400); await at(p,[7,8],20,0.02); await p.screenshot({path:raw('5b')});
+        await p.evaluate(()=>K3.setView(true, true)); }
+      await p.close();
+      // frame each with its caption
+      const W=S.w*S.x, H=S.h*S.x;
+      const f=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:1});
+      const top=Math.round(H*(S.phone?0.175:0.17)), pad=Math.round(W*(S.phone?0.017:0.013));
+      let ih=H-top-Math.round(H*0.022)-2*pad, iw=Math.round(ih*S.w/S.h);
+      if(iw>W*0.86){ iw=Math.round(W*0.86); ih=Math.round(iw*S.h/S.w); }
+      const rad=Math.round(iw*(S.phone?0.085:0.035));
+      const T=W*(S.phone?0.068:0.052), T2=W*(S.phone?0.039:0.029);
+      for(let i=1;i<=(S.phone?SHOTS:SHOTS-1);i++){   // the big snare screen is mostly empty on an iPad: left out
+        const img='data:image/png;base64,'+fs.readFileSync(raw(i)).toString('base64'); const [t1,t2]=CAP[lang][i-1];
+        const frame=(src,fw,fh,r)=>`<div style="margin:0 auto;width:${fw}px;height:${fh}px;padding:${pad}px;border-radius:${r+pad}px;background:linear-gradient(160deg,#3a3f49,#121418);box-shadow:0 40px 100px rgba(0,0,0,.6),inset 0 0 0 3px rgba(255,255,255,.08)">
+          <img src="${src}" style="width:${fw}px;height:${fh}px;display:block;border-radius:${r}px"></div>`;
+        let body=frame(img,iw,ih,rad);
+        if(!S.phone && i-1===SIDEWAYS){
+          const sw=Math.round(W*0.93)-2*pad, sh=Math.round(sw*S.w/S.h);
+          body=`<div style="height:${H-top-Math.round(H*0.06)}px;display:flex;flex-direction:column;justify-content:center">${frame(img,sw,sh,Math.round(sh*0.035))}</div>`;
+        }
+        if(S.phone && i-1===SIDEWAYS){
+          const sw=Math.round(W*0.93)-2*pad, sh=Math.round(sw*S.w/S.h), r=Math.round(sh*0.085);
+          const img2='data:image/png;base64,'+fs.readFileSync(raw('5b')).toString('base64');
+          body=`<div style="height:${H-top-Math.round(H*0.06)}px;display:flex;flex-direction:column;justify-content:center;gap:${Math.round(H*0.035)}px">${frame(img,sw,sh,r)}${frame(img2,sw,sh,r)}</div>`;
+        }
+        await f.setContent(`<html dir="${lang==='he'?'rtl':'ltr'}"><body style="margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;
+          background:radial-gradient(120% 70% at 50% 0%,#2b2414 0%,#14161c 45%,#0a0b0e 100%);color:#fff">
+          <div style="height:${top}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(T2*0.45)}px;text-align:center">
+            <div style="font-size:${T}px;font-weight:800;line-height:1.12;white-space:nowrap">${t1}</div>
+            <div style="font-size:${T2}px;color:#f5c15a;font-weight:600">${t2}</div></div>
+          ${body}</body></html>`);
+        await f.evaluate(()=>document.fonts.ready); await f.waitForTimeout(150);
+        await f.screenshot({path:`${OUT}/${S.id}-${lang}-${i}.png`});
+      }
+      await f.close(); console.log(S.id, lang, 'ok');
+    }
+  }
+  await b.close(); console.log(errs.length?'page errors: '+errs.join(' | '):'done, no page errors');
 })();
