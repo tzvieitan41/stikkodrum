@@ -37,9 +37,9 @@ const groove=()=>{ const P=60/112, hits=[], beats=[]; for(let k=0;k<40;k++) beat
   ok(await p.evaluate(()=>!K3.on), 'top view kept after reload');
   await p.click('#viewBtn'); await p.waitForTimeout(100);
   ok(await p.evaluate(()=>K3.on && localStorage.getItem('kitView')==='angle'), 'back to the angled view');
-  await p.click('#langBtn'); await p.waitForTimeout(100);
+  await p.selectOption('#langSel','en'); await p.waitForTimeout(100);
   ok((await p.textContent('#viewBtn span'))==='Top', 'English label');
-  await p.click('#langBtn');
+  await p.selectOption('#langSel','he');
   ok(errs.length===0, 'no page errors '+errs.join('|'));
   await p.close();
   // layouts: no page scroll on a small phone, landscape fills the side

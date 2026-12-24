@@ -188,7 +188,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   #stage.angle #kit3{max-height:31vh} #stage{--laneH:66px} #stage.notes{--laneH:90px} #stage.hands{--stickH:18px} #stage.angle.notes #kit3{max-height:25vh}
 }
 .hdr{display:flex;align-items:center;gap:8px}
-.help.lang{width:auto;padding:0 9px;font-size:12.5px}
+.help.lang{width:auto;padding:0 9px;font-size:12.5px;position:relative;display:flex;align-items:center;justify-content:center}
+.help.lang select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;font-size:16px;cursor:pointer}
+.help.lang:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .help{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-weight:700}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;
   padding:10px max(14px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;box-shadow:0 -10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px}
@@ -221,6 +223,8 @@ body.fixing #loopBtn,body.fixing #editBtn,body.fixing #bigSnareBtn,body.fixing #
 body.fixing #stage{outline:2px solid #e5484d;outline-offset:-2px}
 body.fixing #fixErase{border-color:#e5484d;color:#ff9a9d;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.fixing #fixErase:active{background:rgba(229,72,77,.3)}
+/* Spanish and Portuguese words are longer: on the narrowest phones the buttons under the player drop their icons */
+@media (max-width:359px){ html:lang(es) .pbtn svg,html:lang(pt) .pbtn svg{display:none} html:lang(es) .pbtn,html:lang(pt) .pbtn{padding-left:7px;padding-right:7px} }
 body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#1b1205}
 #fixUndo:disabled{opacity:.4}
 .shareBox{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
@@ -424,7 +428,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
 </head>
 <body>
 <div class="wrap">
-  <header><div class="brand"><img src="icon-192.png" alt="" width="28" height="28"><h1 data-i18n="appName">StikkoDrum</h1></div><div class="hdr"><button id="setBtn" class="help gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button><button id="langBtn" class="help lang" type="button" data-i18n="langBtn" data-i18n-aria="langBtnAria">EN</button><button id="helpBtn" class="help" type="button" data-i18n-aria="help" aria-label="איך משתמשים">?</button></div></header>
+  <header><div class="brand"><img src="icon-192.png" alt="" width="28" height="28"><h1 data-i18n="appName">StikkoDrum</h1></div><div class="hdr"><button id="setBtn" class="help gear" type="button" data-i18n-aria="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button><label class="help lang"><span data-i18n="langCode" aria-hidden="true">עב</span><select id="langSel" data-i18n-aria="langAria" aria-label="שפה"><option value="he" lang="he">עברית</option><option value="en" lang="en">English</option><option value="es" lang="es">Español</option><option value="pt" lang="pt-BR">Português (Brasil)</option></select></label><button id="helpBtn" class="help" type="button" data-i18n-aria="help" aria-label="איך משתמשים">?</button></div></header>
 
   <div id="stage">
     <svg id="kit" viewBox="56 4 430 270" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-i18n-aria="kit" aria-label="מערכת תופים"></svg>

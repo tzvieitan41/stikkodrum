@@ -2265,7 +2265,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.33.0';
+var APP_VERSION = '0.34.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2365,7 +2365,7 @@ window.onLangChange=function(){
   updateInfo(); setMsg(''); if(S.songName) $('fname').textContent=S.songName;
   S.lastHitIdx=-1; showName(-1); if(!$('editSheet').hidden) renderEdit(); if($('bsSvg').firstChild) bsLabels(); if($('brSvg').firstChild) brLabels(); zoneLabelsText(); renderSongs(); paintLoop();
 };
-$('langBtn').addEventListener('click', function(){ setLang(LANG==='he'?'en':'he'); });
+$('langSel').addEventListener('change', function(){ setLang(this.value); this.blur(); });
 buildKit(); clearTimeline(); paintRange(seekEl); requestAnimationFrame(loop);
 // ---------------- inside the Android or iPhone app ----------------
 // The apps (Capacitor) carry every file inside them, so they need no offline cache; Android's back button

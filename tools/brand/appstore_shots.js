@@ -1,7 +1,7 @@
-// App Store screenshots from the real app (local server on :8766), in Hebrew and English, at the sizes Apple asks for
+// App Store screenshots from the real app (local server on :8766), in Hebrew, English, Spanish and Portuguese, at the sizes Apple asks for
 // (checked 23 Dec 2026): iPhone with Dynamic Island, large 1320x2868 and medium 1206x2622 (required), and iPad 13"
 // 2064x2752 (required, the app runs on iPad). The page runs as in the iPhone app (a minimal Capacitor stand-in).
-// usage: node tools/brand/appstore_shots.js OUTDIR   (ONLY=ipad-13 for one size). Fonts: Hebrew and Latin installed as
+// usage: node tools/brand/appstore_shots.js OUTDIR   (ONLY=ipad-13 for one size, LANGS=es,pt for some languages). Fonts: Hebrew and Latin installed as
 // "Segoe UI" (e.g. Heebo), since the build machine has no iPhone system font.
 const {chromium}=require('playwright'); const fs=require('fs');
 const OUT=process.argv[2]||'/tmp/appstore'; fs.mkdirSync(OUT+'/raw',{recursive:true});
@@ -13,7 +13,11 @@ const CAP={
   he:[['רואים כל מכה של התופים','בכל שיר שתבחרו מהטלפון'],['תווי תופים שזזים עם השיר','ידיים למעלה, רגליים למטה'],['מאטים ומתרגלים בלופ','בלי לשנות את גובה הצליל'],
       ['מבט מלמעלה','כמו תמונה של מערכת תופים'],['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],['מכה לא נכונה? תופפו אותה','מתקנים תוך כדי השיר'],['סנר עם כל הצלילים','רימשוט, קרוס סטיק, באז ורול']],
   en:[['See every drum hit','in any song on your phone'],['Drum notation that moves','hands up, feet down'],['Slow down and loop','without changing the pitch'],
-      ['See it from above','like a photo of a real kit'],['Play on the full screen','a big kit that answers at once'],['A wrong hit? Drum it','fix it while the song plays'],['A snare with every sound','rimshot, cross-stick, buzz and roll']]};
+      ['See it from above','like a photo of a real kit'],['Play on the full screen','a big kit that answers at once'],['A wrong hit? Drum it','fix it while the song plays'],['A snare with every sound','rimshot, cross-stick, buzz and roll']],
+  es:[['Mira cada golpe','en cualquier canción de tu teléfono'],['Partitura en movimiento','manos arriba, pies abajo'],['Más lento y en bucle','sin cambiar el tono'],
+      ['Mírala desde arriba','como la foto de una batería real'],['Toca a pantalla completa','una batería grande que responde al instante'],['¿Un golpe mal? Tócalo','corrige mientras suena la canción'],['Una caja completa','rimshot, cross-stick, buzz y redoble']],
+  pt:[['Veja cada batida','em qualquer música do seu celular'],['Partitura em movimento','mãos em cima, pés embaixo'],['Mais devagar e em loop','sem mudar o tom'],
+      ['Veja de cima','como a foto de uma bateria real'],['Toque em tela cheia','uma bateria grande que responde na hora'],['Batida errada? Toque','corrija enquanto a música toca'],['Uma caixa completa','rimshot, cross-stick, buzz e rulo']]};
 const SHOTS=CAP.he.length;
 const SIDEWAYS=4;    // on a phone, shot 5 (full screen drumming) is two sideways screens: angled and from above
 const only=process.env.ONLY;
@@ -33,7 +37,7 @@ const only=process.env.ONLY;
   const at=async (p, drums, after, lead)=>{ await p.evaluate(([drums,after,lead])=>{ const h=__drum.hits.filter(h=>drums.includes(h.d)&&h.t>after);
       __drum.offset=(h[0]||__drum.hits[100]).t+lead+__drum.syncMs/1000; resetPointers(); setMsg(''); }, [drums,after,lead]); await p.waitForTimeout(350); };
   for(const S of SIZES){ if(only && only!==S.id) continue;
-    for(const lang of ['he','en']){
+    for(const lang of (process.env.LANGS||'he,en,es,pt').split(',')){
       const raw=n=>`${OUT}/raw/${S.id}-${lang}-${n}.png`;
       let p=await open(lang, S.w, S.h, S.x);
       await at(p,[1],12,0.03); await p.screenshot({path:raw(1)});

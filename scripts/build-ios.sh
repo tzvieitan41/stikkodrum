@@ -28,6 +28,8 @@ A=ios/App/App
 PL=$A/Info.plist
 # name, version, iPhone and iPad, export compliance (no encryption beyond the system's HTTPS)
 plutil -replace CFBundleDisplayName -string "StikkoDrum" $PL
+# the app's languages, so the App Store lists them and iOS shows its own pickers in them
+plutil -replace CFBundleLocalizations -json '["en","he","es","pt-BR"]' $PL
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO $PL
 # the file picker can offer "Take Video": iOS needs a reason for the camera and microphone, or it closes the app
 plutil -replace NSCameraUsageDescription -string "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded." $PL
