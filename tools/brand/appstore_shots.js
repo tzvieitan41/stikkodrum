@@ -15,9 +15,9 @@ const CAP={
   en:[['See every drum hit','in any song on your phone'],['Drum notation that moves','hands up, feet down'],['Slow down and loop','without changing the pitch'],
       ['See it from above','like a photo of a real kit'],['Play on the full screen','a big kit that answers at once'],['A wrong hit? Drum it','fix it while the song plays'],['A snare with every sound','rimshot, cross-stick, buzz and roll']],
   es:[['Mira cada golpe','en cualquier canción de tu teléfono'],['Partitura en movimiento','manos arriba, pies abajo'],['Más lento y en bucle','sin cambiar el tono'],
-      ['Mírala desde arriba','como la foto de una batería real'],['Toca a pantalla completa','una batería grande que responde al instante'],['¿Un golpe mal? Tócalo','corrige mientras suena la canción'],['Una caja completa','rimshot, cross-stick, buzz y redoble']],
+      ['Mírala desde arriba','como la foto de una batería real'],['Toca a pantalla completa','una batería grande que responde al instante'],['Corrige tocando','mientras suena la canción'],['Una caja completa','rimshot, cross-stick, buzz y redoble']],
   pt:[['Veja cada batida','em qualquer música do seu celular'],['Partitura em movimento','mãos em cima, pés embaixo'],['Mais devagar e em loop','sem mudar o tom'],
-      ['Veja de cima','como a foto de uma bateria real'],['Toque em tela cheia','uma bateria grande que responde na hora'],['Batida errada? Toque','corrija enquanto a música toca'],['Uma caixa completa','rimshot, cross-stick, buzz e rulo']]};
+      ['Veja de cima','como a foto de uma bateria real'],['Toque em tela cheia','uma bateria grande que responde na hora'],['Corrija tocando','enquanto a música toca'],['Uma caixa completa','rimshot, cross-stick, buzz e rulo']]};
 const SHOTS=CAP.he.length;
 const SIDEWAYS=4;    // on a phone, shot 5 (full screen drumming) is two sideways screens: angled and from above
 const only=process.env.ONLY;
