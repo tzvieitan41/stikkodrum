@@ -30,6 +30,22 @@ var EL3Z={1:'snare',7:'ride'};
 // the stick tip for each stroke, in units of the drum's radius from its center (y down = toward the drummer)
 var STROKE_AT={ rim:{L:[-0.45,0.86],R:[0.45,0.86]}, side:{L:[-0.3,0.6],R:[-0.3,0.6]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
 var KPEDAL = {x:247, y:231}, HPEDAL = {x:142.5, y:244, rot:-32};
+// Each drum kit's own photo for the view from above (Zvi's, edited from kit.jpg so that every drum stays in its place:
+// GEOM fits them all). A kit without one shows kit.jpg. k2: what is seen of a second bass drum (double bass).
+// zl: the color of the words on the snare, to read well on that kit's drumhead.
+var KIT_PHOTOS = {
+  rock:{src:'kits/rock.jpg', zl:'#12161d', k2:[[86,99],[96,89],[112,86],[160,87],[171,95],[177,108],[177,121],[165,125],[142,134],[134,113],[116,104],[98,102]]}
+};
+var K2=null, K2_TAP=false;   // the second bass drum on screen now, and whether the last kick tapped was that one
+function setKitPhoto(id){
+  var p=KIT_PHOTOS[id]||{src:'kit.jpg'}, im=new Image(), svg=$('kit');
+  svg._want=p.src;
+  function show(src, k2, zl){ if(svg._want!==p.src) return; $('photo').setAttribute('href', src); K2=k2||null; K2_TAP=false;
+    if(zl) svg.style.setProperty('--zl', zl); else svg.style.removeProperty('--zl');
+    $('k2fl').setAttribute('d', K2 ? 'M'+K2.map(function(q){ return q.join(' '); }).join('L')+'Z' : ''); }
+  im.onload=function(){ show(p.src, p.k2, p.zl); }; im.onerror=function(){ show('kit.jpg'); }; im.src=p.src;
+}
+function inPoly(P, x, y){ for(var c=false, i=0, j=P.length-1;i<P.length;j=i++) if((P[i][1]>y)!==(P[j][1]>y) && x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0]) c=!c; return c; }
 
 // ---------------- SVG kit built on the photo ----------------
 function buildKit(){
@@ -47,7 +63,7 @@ function buildKit(){
   ORDER.forEach(function(id){ var g=GEOM[id];
     h.push('<clipPath id="clip-'+id+'" clipPathUnits="userSpaceOnUse"><ellipse cx="'+g.cx+'" cy="'+g.cy+'" rx="'+(g.rx+1.5)+'" ry="'+(g.ry+1.5)+'"/></clipPath>'); });
   h.push('</defs>');
-  h.push('<use href="#photo"/>');
+  h.push('<use href="#photo"/><path id="k2fl" fill="#ffb48a" opacity="0" style="mix-blend-mode:screen"/>');
   ORDER.forEach(function(id){ var g=GEOM[id], sc=g.sc||1, rx=g.rx*sc, ry=g.ry*sc;
     h.push('<g id="p-'+id+'">'+
       (sc>1 ? '<ellipse cx="'+(g.cx+2)+'" cy="'+(g.cy+5)+'" rx="'+(rx+3)+'" ry="'+(ry+3)+'" fill="#000" opacity=".55" filter="url(#fStickSh)"/>' : '')+
@@ -1419,9 +1435,10 @@ function showName(d){
 function about(g,s,dx,dy){ return 'translate('+(g.cx+(dx||0))+' '+(g.cy+(dy||0))+') scale('+s+') translate('+(-g.cx)+' '+(-g.cy)+')'; }
 function render(v){
   var hatOpen=Math.max(1-hatClosed(v), hatTapOpen());
+  var FT=K2 && window.K3 && K3.feet ? K3.feet() : null;   // double bass: in fast runs the left foot plays the second drum
   ORDER.forEach(function(id){
-    var g=GEOM[id], arr=S.byEl[id]||[], i=adv('e'+id,arr,v), last=i>0?arr[i-1]:null, age=last?v-last.t:99;
-    var tapAge=g.tapT?performance.now()/1000-g.tapT:99;
+    var g=GEOM[id], two=FT && id==='kick', arr=two?FT.R:(S.byEl[id]||[]), i=adv(two?'ekR':'e'+id,arr,v), last=i>0?arr[i-1]:null, age=last?v-last.t:99;
+    var tapAge=g.tapT && !(two && K2_TAP) ? performance.now()/1000-g.tapT : 99;
     if(tapAge<age || !(age>=0)){ age=tapAge; last=tapAge<99?{v:g.tapV, a:g.tapA}:null; }
     if(id==='hh'){ var fa=hatFootAge(v); if(fa<age){ age=fa; last={v:0.45}; } }   // closed by the foot: a soft "chick"
     var dur=g.cym?0.75:0.4, a=age/dur, tr='', s=last?last.v:0;
@@ -1439,6 +1456,8 @@ function render(v){
     if(tr) g.cp.setAttribute('transform',tr); else g.cp.removeAttribute('transform');
     if(g.zn){ g.zn.setAttribute('transform', tr||about(g,SC)); zoneLight(id, g, last, age); }
   });
+  if(FT){ var kl=FT.L, ki=adv('ekL',kl,v), ka=ki>0?v-kl[ki-1].t:99, kt=K2_TAP&&GEOM.kick.tapT?performance.now()/1000-GEOM.kick.tapT:99;
+    ka=ka>=0?Math.min(ka,kt):kt; $('k2fl').setAttribute('opacity', ka<0.4 ? (0.6*Math.exp(-ka/0.09)).toFixed(3) : 0); }
   // feet: right on the kick pedal, left on the hi-hat pedal (down = closed)
   var kp=kickPress(v), closed=1-hatOpen;
   $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y-3.5*kp)+') scale(1 '+(1-0.09*kp)+')');
@@ -1592,6 +1611,7 @@ function padAt(clientX, clientY){
       feet=[['hhp',HPEDAL],['kick',KPEDAL]], i;
   for(i=0;i<feet.length;i++) if(pedalDist(feet[i][1],p.x,p.y)<=1) return feet[i][0];
   for(i=0;i<ids.length;i++) if(dist(GEOM[ids[i]])<=1) return ids[i];
+  if(K2 && inPoly(K2,p.x,p.y)) return 'kick2';
   var best=null, bd=FINGER_PX/(Math.hypot(m.a,m.b)||1);
   ids.forEach(function(id){ var g=GEOM[id], gap=(dist(g)-1)*Math.min(g.rx,g.ry)*(g.sc||1); if(gap<bd){ bd=gap; best=id; } });
   feet.forEach(function(f){ var gap=(pedalDist(f[1],p.x,p.y)-1)*11; if(gap<bd){ bd=gap; best=f[0]; } });
@@ -1655,7 +1675,7 @@ function kitHatZone(x,y){
 document.addEventListener('touchend', function(){ loadPads(); }, {once:true, passive:true});
 $('kit').addEventListener('pointerdown', function(e){
   var editing=!$('editSheet').hidden && ED.sel;
-  var id=padAt(e.clientX,e.clientY); if(!id) return; e.preventDefault();
+  var id=padAt(e.clientX,e.clientY); if(!id) return; e.preventDefault(); K2_TAP=id==='kick2'; if(K2_TAP) id='kick';
   if(S.fix && S.playing){ if(id!=='hhp') fixPad(e, id, id==='hh' ? (kitHatZone(e.clientX,e.clientY)==='open'?3:2) : norm(PAD_D[id])); return; }
   if(id==='hhp'){ if(!editing) playHat('pedal'); return; }
   if(id==='hh'){ var hz=kitHatZone(e.clientX,e.clientY); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
@@ -1732,7 +1752,7 @@ function kitSnare(c, buf, art, vel, when){
 function setKit(id){
   if(KITS.indexOf(id)<0) return;
   S.kit=id; try{ localStorage.setItem('drumKit', id); }catch(e){}
-  fetchPads(); PADS=null; if(window.K3 && K3.setTheme) K3.setTheme(id);
+  fetchPads(); PADS=null; if(window.K3 && K3.setTheme) K3.setTheme(id); setKitPhoto(id);
   document.querySelectorAll('#kitPick button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.kit===id ? 'true' : 'false'); });
   var c=ensureCtx(); if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   loadPads().then(function(b){ if(S.kit!==id) return; var t0=c.currentTime+0.06, q=0.18;
@@ -2265,7 +2285,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.34.3';
+var APP_VERSION = '0.35.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2388,7 +2408,7 @@ window.onLangChange=function(){
   S.lastHitIdx=-1; showName(-1); if(!$('editSheet').hidden) renderEdit(); if($('bsSvg').firstChild) bsLabels(); if($('brSvg').firstChild) brLabels(); zoneLabelsText(); renderSongs(); paintLoop();
 };
 $('langSel').addEventListener('change', function(){ setLang(this.value); this.blur(); });
-buildKit(); clearTimeline(); paintRange(seekEl); requestAnimationFrame(loop);
+buildKit(); if(KIT_PHOTOS[S.kit]) setKitPhoto(S.kit); clearTimeline(); paintRange(seekEl); requestAnimationFrame(loop);
 // ---------------- inside the Android or iPhone app ----------------
 // The apps (Capacitor) carry every file inside them, so they need no offline cache; Android's back button
 // closes whatever is open, then pauses, then leaves the app.

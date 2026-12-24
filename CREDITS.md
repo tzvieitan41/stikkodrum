@@ -40,6 +40,8 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
 
 `kit.jpg` is an AI-generated image supplied by the project owner (replaced in December 2026 by a sharper one, with a larger snare; it carries no manufacturer logos). A fully original rendering is planned before a commercial release.
 
+`kits/rock.jpg` (the heavy rock kit seen from above) is an AI-generated image made by the project owner by editing `kit.jpg`; it carries no manufacturer logos.
+
 ## Test audio
 
 The test songs in `test/` are synthesized by `test/synth.js` (no sampled recordings).

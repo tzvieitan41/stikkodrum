@@ -806,7 +806,7 @@ function setView(angle, silent){
 }
 api.setView=setView;
 api.setTheme=function(id){ TH=THEMES[id]||THEMES.acoustic; arrange(!!TH.double); ready=false; };
-api._feet=feet;
+api.feet=api._feet=feet;
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
   cv=$('kit3'); lane=$('lane'); if(!cv) return;
