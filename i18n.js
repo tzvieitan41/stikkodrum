@@ -92,7 +92,7 @@ var STR = {
     viewAngle:'בזווית', viewTop:'מלמעלה', viewAria:'החלפת זווית הצפייה', laneAria:'המכות הבאות', notes:'תווים', notesAria:'תווי תופים במקום פס המכות',
     laneNames:{crash:'קראש', ride:'רייד', hh:'היי-האט', t1:'טום 1', t2:'טום 2', ft:'טום רצפה', snare:'סנר', kick:'בס', cym:'מצלות', toms:'טומים'},
     handsLabel:'להראות באיזו יד מכים (R ימין, L שמאל)',
-    kitLabel:'ערכת תופים לפדים', kitAcoustic:'אקוסטית', kitRock:'רוק כבד', kit808:'אלקטרונית 808', kit909:'דאנס 909', kitLofi:'לו-פיי',
+    kitLabel:'ערכת תופים (צליל ומראה)', kitAcoustic:'אקוסטית', kitRock:'רוק כבד', kit80s:'שנות ה־80', kit808:'אלקטרונית 808', kit909:'דאנס 909', kitLofi:'לו-פיי',
     names:['תוף בס','סנר','היי-האט סגור','היי-האט פתוח','טום גבוה','טום אמצעי','טום רצפה','רייד','קראש','קראש 2'],
     edNames:['בס','סנר','היי-האט סגור','היי-האט פתוח','טום גבוה','טום אמצעי','טום רצפה','רייד','קראש'],
     edShort:['בס','סנר','HH','HH פתוח','טום 1','טום 2','טום רצפה','רייד','קראש']
@@ -183,7 +183,7 @@ var STR = {
     viewAngle:'Angled', viewTop:'Top', viewAria:'Switch camera angle', laneAria:'Coming hits', notes:'Notation', notesAria:'Drum notation instead of the lane',
     laneNames:{crash:'Crash', ride:'Ride', hh:'Hi-hat', t1:'Tom 1', t2:'Tom 2', ft:'Floor tom', snare:'Snare', kick:'Kick', cym:'Cymbals', toms:'Toms'},
     handsLabel:'Show which hand plays (R right, L left)',
-    kitLabel:'Drum kit for the pads', kitAcoustic:'Acoustic', kitRock:'Heavy rock', kit808:'Electronic 808', kit909:'Dance 909', kitLofi:'Lo-fi',
+    kitLabel:'Drum kit (sound and look)', kitAcoustic:'Acoustic', kitRock:'Heavy rock', kit80s:'80s', kit808:'Electronic 808', kit909:'Dance 909', kitLofi:'Lo-fi',
     names:['Kick','Snare','Hi-hat closed','Hi-hat open','High tom','Mid tom','Floor tom','Ride','Crash','Crash 2'],
     edNames:['Kick','Snare','Hi-hat closed','Hi-hat open','High tom','Mid tom','Floor tom','Ride','Crash'],
     edShort:['Kick','Snare','HH','HH open','Tom 1','Tom 2','Floor tom','Ride','Crash']

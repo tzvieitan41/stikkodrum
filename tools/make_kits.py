@@ -6,9 +6,12 @@
          clap, six square waves for the cymbals)
   d909   909-style drum machine, made here from scratch (short punchy kick with a click, bright snare, noisy hats)
   lofi   the acoustic kit as on an old sampler: dull, crushed to 10 bits, saturated, a little slower
+  eighties  a 1980s kit made here from scratch and from the acoustic kit: gated reverb on kick, snare and toms,
+         synth toms that fall in pitch, bright electronic hats and long cymbals
 
 Every file: 16-bit mono 44.1 kHz WAV, as the app reads them (wavBuffer in app.js); each pad's level matched to the
 acoustic kit's, so PAD_MIX keeps the balance. Usage: python3 tools/make_kits.py SONIC_PI_SAMPLES_DIR
+(the 1980s kit alone, without the samples: python3 tools/make_kits.py --eighties)
 """
 import os, subprocess, sys
 import numpy as np
@@ -144,8 +147,48 @@ def ride_synth(decay, bright, ping=1.0):
     return norm(x * env(n, decay, 0.0005))
 
 
+def gated(x, hold=0.24, release=0.035, wet=0.8):
+    """the 80s drum room: a big reverb that is cut off short"""
+    t = np.arange(int(0.6 * SR)) / SR
+    ir = lp(noise(len(t)) * np.exp(-t / 0.4), 9000)
+    n = int((hold + release) * SR)
+    y = fftconvolve(x, ir)[:n]; y = y / (np.max(np.abs(y)) + 1e-9) * np.max(np.abs(x))
+    gate = np.ones(len(y)); m = int(release * SR); gate[-m:] = np.linspace(1, 0, m)
+    out = np.zeros(max(len(x), len(y))); out[:len(x)] += x; out[:len(y)] += wet * y * gate
+    return out
+
+
+def synth_tom(f0, decay):
+    """the falling "pew" of an 80s electronic tom"""
+    n = int((decay * 4 + 0.05) * SR); t = np.arange(n) / SR
+    f = f0 * (0.55 + 0.75 * np.exp(-t / 0.11))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = (np.sin(ph) + 0.22 * np.sin(2 * ph)) * env(n, decay, 0.001)
+    m = int(0.03 * SR); x[:m] += 0.45 * bp(noise(m), 1200, 8000) * np.linspace(1, 0, m)
+    return norm(x)
+
+
+def eighties(ref):
+    rng.seed(80)
+    a = norm(ref['snare'])
+    sn = snare(200, 0.45, 0.07, 1800, 11000, 0.14, 0.35)
+    body = np.zeros(max(len(a), len(sn))); body[:len(a)] += 0.7 * a; body[:len(sn)] += 0.8 * sn
+    kit = {
+        'kick': gated(sine_kick(190, 55, 0.018, 0.2, 0.5, 1.9), 0.13, 0.03, 0.3), 'snare': gated(norm(body), 0.27, 0.035, 0.95),
+        'hh': hat(350, 0.55, 8500, 17000, 0.04), 'hho': hat(350, 0.55, 8000, 17000, 0.4), 'hhp': 0.5 * hat(350, 0.55, 8500, 17000, 0.013),
+        't1': gated(synth_tom(260, 0.3), 0.3, 0.05, 0.6), 't2': gated(synth_tom(190, 0.34), 0.32, 0.05, 0.6), 'ft': gated(synth_tom(125, 0.4), 0.36, 0.06, 0.6),
+        'ride': room(ref['ride'], 1.0, 0.3, 0.3), 'ride-edge': room(ref['ride-edge'], 1.0, 0.3, 0.3),
+        'c1': room(cymbal(430, 2800, 2.2, 0.15), 1.2, 0.35, 0.35), 'c2': room(cymbal(510, 3200, 1.9, 0.15), 1.2, 0.35, 0.35),
+    }
+    for k in PADS:
+        save('eighties', k, kit[k], ref[k])
+    print('eighties done')
+
+
 def main(sp):
     ref = {k: wavfile.read(os.path.join(ROOT, 'sounds', k + '.wav'))[1].astype(np.float64) / 32768 for k in PADS}
+    if sp == '--eighties':
+        return eighties(ref)
     s = lambda name: read(os.path.join(sp, name + '.flac'))
 
     # ---- heavy rock: the recordings, bigger
@@ -184,6 +227,7 @@ def main(sp):
         for k in PADS:
             save(name, k, kit[k], ref[k])
         print(name, 'done')
+    eighties(ref)
 
 
 if __name__ == '__main__':

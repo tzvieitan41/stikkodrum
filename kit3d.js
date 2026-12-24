@@ -68,6 +68,41 @@ function hitPoint(k, d, a){
 function restPoint(k){ return k==='L' ? add(hitPoint('L',1),[2,-4,9]) : add(hitPoint('R',2),[4,-3,9]); }
 var POSE3 = {hit:hitPoint, rest:restPoint};
 
+// ---------- double bass (heavy rock): two kick drums, the left foot takes every other stroke of a fast run ----------
+var ONE_KICK={c:KIT.kick.c, r:KIT.kick.r}, KICK_PEDAL2=null;
+function pedalAt(x){ return {heel:[x,-2,2], toe:[x,26,10], pivot:[x,35,10], beat:[x,37.2,35.5]}; }
+function arrange(two){
+  var k=KIT.kick, P=pedalAt(two?32:4);
+  k.c = two ? [36,46,31.5] : ONE_KICK.c; k.r = two ? 31 : ONE_KICK.r;
+  Object.keys(P).forEach(function(q){ KICK_PEDAL[q]=P[q]; });
+  var i=IDS.indexOf('kick2'); if(i>=0) IDS.splice(i,1);
+  if(two){ KIT.kick2={kind:'kick', c:[-58,46,31.5], r:31, depth:k.depth, n:k.n, a:k.a, b:k.b}; IDS.unshift('kick2'); KICK_PEDAL2=pedalAt(-52); }
+  else { delete KIT.kick2; KICK_PEDAL2=null; }
+}
+// runs of three or more kicks closer than FAST seconds are played with both feet, right first
+var FAST=0.19, FEET={src:null, n:-1, R:[], L:[]};
+function feet(){
+  var K=S.kicks||[]; if(FEET.src===K && FEET.n===K.length) return FEET;
+  var R=[], L=[];
+  for(var i=0;i<K.length;){ var j=i+1; while(j<K.length && K[j].t-K[j-1].t<=FAST) j++;
+    for(var q=i;q<j;q++) ((j-i>=3 && (q-i)%2) ? L : R).push(K[q]);
+    i=j; }
+  return (FEET={src:K, n:K.length, R:R, L:L});
+}
+function footPress(key, arr, v){
+  var i=adv(key,arr,v), p=0;
+  if(i<arr.length){ var dt=arr[i].t-v; if(dt<0.07) p=Math.max(p,1-dt/0.07); }
+  if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,1-da/0.13); }
+  return ease(p);
+}
+var TAP_KICK='kick', tapKickAt=-9;
+function leftOnKick(v){ // is the left foot on its kick pedal now? (during a fast run, or just tapped there)
+  if(!KICK_PEDAL2) return false;
+  if(TAP_KICK==='kick2' && performance.now()/1000-tapKickAt<0.5) return true;
+  var L=feet().L, i=adv('footL',L,v);
+  return (i<L.length && L[i].t-v<0.3) || (i>0 && v-L[i-1].t<0.4);
+}
+
 // ---------- camera ----------
 var CAM = {pos:[2,-128,176], at:[4,40,54]};
 var fw, rt, upv, VW={s:1, ox:0, oy:0};
@@ -93,6 +128,38 @@ function pxPerCm(p){ return VW.s/dot(sub(p,CAM.pos),fw); }
 var WOOD = [[0,'#22120a'],[0.12,'#4f2a12'],[0.3,'#94521f'],[0.4,'#c8783a'],[0.45,'#f2c28a'],[0.5,'#c27434'],[0.66,'#8a4a1c'],[0.86,'#4a2610'],[1,'#1e0f06']];
 var CHROME = [[0,'#50565e'],[0.16,'#e7ebef'],[0.3,'#8f979f'],[0.46,'#fbfcfd'],[0.62,'#7a828b'],[0.8,'#d0d5db'],[1,'#454a51']];
 var STEEL = [[0,'#3e434a'],[0.2,'#cfd5dc'],[0.38,'#7d858e'],[0.5,'#f4f6f8'],[0.6,'#949ca5'],[0.82,'#c3c9cf'],[1,'#33373d']];
+// ---------- looks: one per sound kit (the same drums, in the same places) ----------
+function stops(cols, at){ return cols.map(function(col,i){ return [at ? at[i] : i/(cols.length-1), col]; }); }
+var GOLD = {under:'#4a3512', disc:['#f6dc8e','#d7a948','#ebc66c','#c99a3e','#a97c2c','#7a581d'], shine:'255,246,214', dark:'70,45,10', light:'255,240,200', edge:'rgba(60,40,10,.75)', bell:['#fff0bd','#dcb055','#9c7428']};
+var THEMES = {
+  acoustic:{shell:WOOD, grain:1, gloss:'255,236,210', snare:STEEL, head:['#fbfaf6','#ebe6dc','#c9c2b4'], headRing:'rgba(110,98,80,.22)', hoop:CHROME, kickHoop:'#3a1f0e', kickHi:'rgba(255,210,160,.25)',
+    cym:GOLD, bg:['#07080b','#101218','#0b0c10'], spot:'255,214,160', floor:'rug', rug:['#2b1b17','#1d1311','#120c0b']},
+  rock:{shell:stops(['#040405','#17171b','#3d3d46','#9a9aa6','#2b2b32','#0f0f12','#030304'],[0,0.2,0.4,0.45,0.52,0.8,1]), art:'flames', double:true, gloss:'255,255,255', snare:stops(['#08090b','#3a3d44','#14161a','#a9b0ba','#22252b','#07080a'],[0,0.2,0.4,0.5,0.7,1]),
+    head:['#55565e','#2a2b31','#101114'], headRing:'rgba(255,255,255,.14)', dark:1, hoop:CHROME, kickHoop:'#9c0f16', kickHi:'rgba(255,120,120,.45)', big:1.04,
+    cym:{under:'#1d160d', disc:['#c9b68f','#84704d','#a3906a','#71603f','#4d3f29','#2a2215'], shine:'255,232,196', dark:'20,12,4', light:'255,228,180', edge:'rgba(12,8,2,.85)', bell:['#ddcca4','#8f7850','#463722']},
+    bg:['#0c0303','#22070a','#080304'], spot:'255,36,30', floor:'stage', rug:['#2a0a0c','#140607','#090405'], stick:'#e9e4da'},
+  eighties:{shell:stops(['#6d707c','#d9dbe4','#ffffff','#c4c7d4','#595c68'],[0,0.3,0.45,0.7,1]), shape:'hex', flat:0.6, noLugs:1, snare:stops(['#7a0d24','#e8274b','#ff8098','#c5163a','#520816'],[0,0.3,0.45,0.7,1]),
+    head:['#30323d','#181a22','#0b0c11'], headRing:'rgba(255,255,255,.12)', dark:1, neon:1, hoop:CHROME, kickHoop:'#15161d', kickHi:'rgba(80,230,255,.7)',
+    cym:{under:'#3a4154', disc:['#ffffff','#aeb9d0','#e4eaf8','#98a4bd','#77829b','#4c556b'], shine:'255,190,240', dark:'40,50,90', light:'255,255,255', edge:'rgba(30,36,60,.85)', bell:['#ffffff','#bfc8de','#68728a']},
+    bg:['#12041f','#300a45','#0c0314'], spot:'255,60,200', floor:'grid', grid:'255,60,200', grid2:'60,220,255', hw:['#05060a','#2a2d38','rgba(120,230,255,.55)'], stick:'#f4f5fa'},
+  e808:{shell:stops(['#08080a','#202127','#3a3c44','#1b1c21','#070708'],[0,0.3,0.45,0.7,1]), flat:0.42, noLugs:1, mesh:1, band:['#e8462b','#f5902c','#f6d23a','#f4f1e8'],
+    head:['#7a7d86','#50535b','#2f3137'], headRing:'rgba(255,255,255,.18)', dark:1, hoop:stops(['#08080a','#4a4d55','#16171b','#6a6e78','#0a0a0c']), kickHoop:'#f5902c', kickHi:'rgba(255,230,170,.6)',
+    cym:{under:'#050506', disc:['#45474f','#26272d','#2f3138','#1f2026','#17181c','#0e0f12'], shine:'255,190,120', dark:'0,0,0', light:'130,135,150', edge:'#f5902c', bell:['#5a5d66','#2c2e34','#111216'], rim:1},
+    bg:['#0d0805','#1c1108','#090604'], spot:'255,140,40', floor:'grid', grid:'255,140,40', grid2:'255,140,40', hw:['#050506','#2c2e34','rgba(255,255,255,.35)'], stick:null},
+  d909:{shell:stops(['#777b85','#cfd2d9','#f2f4f7','#b2b6c0','#62666f'],[0,0.3,0.45,0.7,1]), flat:0.42, noLugs:1, mesh:1, band:['#ff7a1a'],
+    head:['#e3e6ec','#bfc3cc','#9298a3'], headRing:'rgba(40,44,60,.28)', hoop:stops(['#50545e','#e6e8ee','#8a8e98','#f4f5f8','#444851']), kickHoop:'#ff7a1a', kickHi:'rgba(255,240,220,.7)',
+    cym:{under:'#0b0c10', disc:['#8b909c','#5a5f6b','#6b707d','#4a4f5a','#3a3e48','#262a32'], shine:'150,180,255', dark:'10,12,20', light:'200,210,240', edge:'#ff7a1a', bell:['#b9bfcc','#666c78','#2c303a'], rim:1},
+    bg:['#04050e','#0d1030','#030409'], spot:'90,120,255', floor:'club', rug:['#141a3c','#0a0d22','#05060f'], hw:['#1a1c22','#9aa0ab','rgba(255,255,255,.75)']},
+  lofi:{shell:stops(['#56462d','#bda877','#efe3bf','#a9915f','#3d3120'],[0,0.3,0.45,0.66,1]), art:'pearl', gloss:'255,246,220', snare:stops(['#4a3b28','#c9b183','#8a744f','#e8d7ad','#6b5737','#33281a'],[0,0.2,0.4,0.5,0.8,1]),
+    head:['#f1e4c0','#d9c596','#b49b6c'], headRing:'rgba(90,60,30,.3)', hoop:stops(['#4d453a','#cfc6b0','#80765f','#e6dec9','#5e5646','#b8ae97','#3b342a']), kickHoop:'#6e4526', kickHi:'rgba(255,220,170,.3)',
+    cym:{under:'#3a2d14', disc:['#cdb57c','#8d7a49','#a78f5d','#7b693e','#665432','#453921'], shine:'255,226,170', dark:'45,34,10', light:'230,214,160', edge:'rgba(40,30,8,.8)', bell:['#e2cd96','#a08a55','#5c4c28']},
+    bg:['#130d07','#2a1c10','#100a06'], spot:'255,184,96', floor:'planks', hw:['#2c271f','#a29a86','rgba(255,248,228,.6)']}
+};
+var TH = THEMES.acoustic;
+function rad(f){ // a hexagonal pad: the radius at angle f (corners left and right, flat toward the drummer)
+  if(TH.shape!=='hex') return 1; var s=Math.PI/3, m=((f%s)+s)%s - s/2; return 1.08*Math.cos(Math.PI/6)/Math.cos(m); }
+function dring(c, a, b, r, n){ var out=[]; if(TH.shape==='hex') n=60;
+  for(var i=0;i<=n;i++){ var f=2*Math.PI*i/n, q=r*rad(f); out.push(proj(add(c, add(mul(a,q*Math.cos(f)), mul(b,q*Math.sin(f)))))); } return out; }
 function lin(c, x0,y0,x1,y1, stops){ var g=c.createLinearGradient(x0,y0,x1,y1); stops.forEach(function(s){ g.addColorStop(s[0],s[1]); }); return g; }
 function across(c, pts, axis, stops){ // gradient across a shape, perpendicular to its (screen) axis
   var nx=-axis[1], ny=axis[0], l=Math.hypot(nx,ny)||1; nx/=l; ny/=l;
@@ -102,9 +169,10 @@ function across(c, pts, axis, stops){ // gradient across a shape, perpendicular 
 }
 function tube(c, a, b, w, dark){ // a chrome tube between two projected points
   c.lineCap='round';
-  c.strokeStyle=dark||'#2a2e34'; c.lineWidth=w+1.2; c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]); c.stroke();
-  c.strokeStyle='#9aa3ad'; c.lineWidth=w; c.stroke();
-  c.strokeStyle='rgba(255,255,255,.75)'; c.lineWidth=Math.max(0.6,w*0.32); c.beginPath(); c.moveTo(a[0]-w*0.18,a[1]); c.lineTo(b[0]-w*0.18,b[1]); c.stroke();
+  var hw=TH.hw||['#2a2e34','#9aa3ad','rgba(255,255,255,.75)'];
+  c.strokeStyle=dark||hw[0]; c.lineWidth=w+1.2; c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]); c.stroke();
+  c.strokeStyle=hw[1]; c.lineWidth=w; c.stroke();
+  c.strokeStyle=hw[2]; c.lineWidth=Math.max(0.6,w*0.32); c.beginPath(); c.moveTo(a[0]-w*0.18,a[1]); c.lineTo(b[0]-w*0.18,b[1]); c.stroke();
 }
 function tube3(c, A, B, cm){ var pa=proj(A), pb=proj(B); tube(c, pa, pb, Math.max(1.2, cm*pxPerCm(add(mul(add(A,B),0.5),[0,0,0])))); }
 
@@ -129,22 +197,43 @@ function fit(){
 }
 
 // ---------- background: floor, rug, contact shadows and all the stands ----------
-function drawBG(){
-  var b=makeCanvas(W,H), c=b.x;
-  var g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'#07080b'); g.addColorStop(0.35,'#101218'); g.addColorStop(1,'#0b0c10'); c.fillStyle=g; c.fillRect(0,0,W,H);
-  // a soft spotlight on the kit
-  var cc=proj([6,40,0]); var sg=c.createRadialGradient(cc[0],cc[1]-H*0.15,10,cc[0],cc[1]-H*0.1,Math.max(W,H)*0.75);
-  sg.addColorStop(0,'rgba(255,214,160,.10)'); sg.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=sg; c.fillRect(0,0,W,H);
-  // rug
+function drawFloor(c){
+  function line(x0,y0,x1,y1){ var p=proj([x0,y0,0]), q=proj([x1,y1,0]); c.beginPath(); c.moveTo(p[0],p[1]); c.lineTo(q[0],q[1]); c.stroke(); }
+  if(TH.floor==='grid'){ // a neon grid to the horizon
+    [[5,0.16],[1.3,0.6]].forEach(function(w){ c.lineWidth=w[0];
+      c.strokeStyle='rgba('+TH.grid+','+w[1]+')'; for(var y=-30;y<=270;y+=25) line(-260,y,270,y);
+      c.strokeStyle='rgba('+TH.grid2+','+w[1]+')'; for(var x=-260;x<=270;x+=28) line(x,-30,x,270); });
+    var h=proj([6,270,0]), g=c.createLinearGradient(0,0,0,h[1]+30); g.addColorStop(0,TH.bg[0]); g.addColorStop(1,'rgba('+TH.grid+',.14)'); c.fillStyle=g; c.fillRect(0,0,W,h[1]+2);
+    return; }
+  if(TH.floor==='planks'){ // warm wooden boards
+    for(var x=-200;x<212;x+=20){ var pl=[[x,-30,0],[x+19.4,-30,0],[x+19.4,220,0],[x,220,0]].map(proj); poly(c,pl,true);
+      c.fillStyle=['#3a2414','#432a17','#341f11','#48301b'][Math.abs((x/20|0)*7)%4]; c.fill();
+      c.strokeStyle='rgba(0,0,0,.5)'; c.lineWidth=1; var j=((x*13)%90+90)%90; line(x,20+j,x+19.4,20+j); }
+    var p=proj([6,30,0]), v=c.createRadialGradient(p[0],p[1],10,p[0],p[1],W*0.85); v.addColorStop(0,'rgba(255,190,110,.10)'); v.addColorStop(1,'rgba(0,0,0,.75)'); c.fillStyle=v; c.fillRect(0,0,W,H);
+    return; }
+  if(TH.floor==='stage' || TH.floor==='club'){ // a stage with colored beams from behind
+    var cols = TH.floor==='stage' ? ['255,30,20','255,120,20','255,30,20'] : ['90,110,255','200,60,255','40,220,255'];
+    cols.forEach(function(col,i){ var x=W*(0.14+0.36*i), top=-10, bx=x+(i-1)*W*0.22, g=c.createLinearGradient(x,top,bx,H*0.7);
+      g.addColorStop(0,'rgba('+col+',.55)'); g.addColorStop(1,'rgba('+col+',0)'); c.fillStyle=g;
+      c.beginPath(); c.moveTo(x-6,top); c.lineTo(x+6,top); c.lineTo(bx+W*0.14,H*0.75); c.lineTo(bx-W*0.14,H*0.75); c.fill(); });
+  }
   var rp=[]; for(var i=0;i<=72;i++){ var f=i/72*2*Math.PI; rp.push(proj([6+112*Math.cos(f), 30+86*Math.sin(f), 0])); }
   poly(c, rp, true); var rc=proj([6,30,0]);
-  var rg=c.createRadialGradient(rc[0],rc[1],5,rc[0],rc[1],W*0.6); rg.addColorStop(0,'#2b1b17'); rg.addColorStop(0.7,'#1d1311'); rg.addColorStop(1,'#120c0b');
-  c.fillStyle=rg; c.fill(); c.strokeStyle='rgba(120,80,60,.25)'; c.lineWidth=1; c.stroke();
+  var rg=c.createRadialGradient(rc[0],rc[1],5,rc[0],rc[1],W*0.6); rg.addColorStop(0,TH.rug[0]); rg.addColorStop(0.7,TH.rug[1]); rg.addColorStop(1,TH.rug[2]);
+  c.fillStyle=rg; c.fill(); c.strokeStyle= TH.floor==='stage' ? 'rgba(255,50,40,.55)' : TH.floor==='club' ? 'rgba(120,150,255,.55)' : 'rgba(120,80,60,.25)'; c.lineWidth= TH.floor==='rug'?1:2; c.stroke();
+}
+function drawBG(){
+  var b=makeCanvas(W,H), c=b.x;
+  var g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,TH.bg[0]); g.addColorStop(0.35,TH.bg[1]); g.addColorStop(1,TH.bg[2]); c.fillStyle=g; c.fillRect(0,0,W,H);
+  // a soft spotlight on the kit
+  var cc=proj([6,40,0]); var sg=c.createRadialGradient(cc[0],cc[1]-H*0.15,10,cc[0],cc[1]-H*0.1,Math.max(W,H)*0.75);
+  sg.addColorStop(0,'rgba('+TH.spot+','+(TH===THEMES.acoustic?'.10':'.22')+')'); sg.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=sg; c.fillRect(0,0,W,H);
+  drawFloor(c);
   // contact shadows
   function shadow(x,y,rx,ry,a){ var sp=[]; for(var i=0;i<=36;i++){ var f=i/36*2*Math.PI; sp.push(proj([x+rx*Math.cos(f), y+ry*Math.sin(f), 0])); }
     var p=proj([x,y,0]), rr=Math.max(rx,ry)*pxPerCm([x,y,0]); var gg=c.createRadialGradient(p[0],p[1],0,p[0],p[1],rr); gg.addColorStop(0,'rgba(0,0,0,'+a+')'); gg.addColorStop(1,'rgba(0,0,0,0)');
     poly(c, sp, true); c.fillStyle=gg; c.fill(); }
-  shadow(4,60,34,30,0.75); shadow(KIT.snare.c[0],KIT.snare.c[1],28,28,0.55); shadow(46,12,28,26,0.65); shadow(-50,18,24,22,0.5); shadow(-40,68,26,22,0.4); shadow(KIT.ride.c[0],KIT.ride.c[1]+4,26,22,0.4); shadow(80,94,24,20,0.35);
+  shadow(KIT.kick.c[0],60,34,30,0.75); if(KIT.kick2) shadow(KIT.kick2.c[0],60,34,30,0.7); shadow(KIT.snare.c[0],KIT.snare.c[1],28,28,0.55); shadow(46,12,28,26,0.65); shadow(-50,18,24,22,0.5); shadow(-40,68,26,22,0.4); shadow(KIT.ride.c[0],KIT.ride.c[1]+4,26,22,0.4); shadow(80,94,24,20,0.35);
   // stands: tripods and poles (the drums and cymbals are drawn over them)
   function tripod(x,y,top,spread){ var hub=[x,y,14]; [0,120,240].forEach(function(a){ var f=(a+30)*D2R; tube3(c,[x+spread*Math.cos(f), y+spread*Math.sin(f), 0], hub, 1.6); }); tube3(c,[x,y,0],[x,y,top],2.2); }
   tripod(-40,70,104,26); tripod(KIT.ride.c[0],KIT.ride.c[1]+6,KIT.ride.c[2]-8,28); tripod(80,96,106,26);
@@ -156,9 +245,9 @@ function drawBG(){
   [40,160,280].forEach(function(a){ var o=KIT.ft, f=a*D2R, top=add(sub(o.c,mul(o.n,o.depth*0.35)),[ (o.r+1.5)*Math.cos(f), (o.r+1.5)*Math.sin(f), 0]);
     tube3(c, [top[0]+5*Math.cos(f), top[1]+5*Math.sin(f), 0], top, 1.8); });
   // kick spurs
-  [-1,1].forEach(function(sg){ var k=KIT.kick; tube3(c,[k.c[0]+sg*36, k.c[1]+6, 0],[k.c[0]+sg*26, k.c[1]+12, 18],1.8); });
+  [KIT.kick, KIT.kick2].forEach(function(k){ if(k) [-1,1].forEach(function(sg){ tube3(c,[k.c[0]+sg*36, k.c[1]+6, 0],[k.c[0]+sg*26, k.c[1]+12, 18],1.8); }); });
   // pedal bases
-  pedalBase(c, KICK_PEDAL); pedalBase(c, HH_PEDAL);
+  pedalBase(c, KICK_PEDAL); if(KICK_PEDAL2) pedalBase(c, KICK_PEDAL2); pedalBase(c, HH_PEDAL);
   BG=b.c;
 }
 function pedalBase(c, P){
@@ -168,34 +257,43 @@ function pedalBase(c, P){
 
 // ---------- drums: drawn once into their own little images ----------
 function drumSprite(id){
-  var o=KIT[id], N=56, top=o.c, bot=sub(o.c,mul(o.n,o.depth));
-  var T=ring(top,o.a,o.b,o.r+0.6,N), B=ring(bot,o.a,o.b,o.r+0.6,N), Hd=ring(top,o.a,o.b,o.r-0.4,N);
+  var o=KIT[id], N=56, top=o.c, kind=o.kind==='kick';
+  if(TH.flat || TH.big){ var k=TH.big||1; o={kind:o.kind, c:o.c, a:o.a, b:o.b, n:o.n, r:o.r*k, depth:o.depth*(kind?0.8:(TH.flat||1)), lugs:o.lugs, metal:o.metal}; }
+  var bot=sub(o.c,mul(o.n,o.depth));
+  var T=dring(top,o.a,o.b,o.r+0.6,N), B=dring(bot,o.a,o.b,o.r+0.6,N), Hd=dring(top,o.a,o.b,o.r-0.4,N);
   var all=T.concat(B), x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; all.forEach(function(p){ x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); });
   var pad=14; x0=Math.floor(x0-pad); y0=Math.floor(y0-pad); x1=Math.ceil(x1+pad); y1=Math.ceil(y1+pad);
   var sp=makeCanvas(x1-x0,y1-y0), c=sp.x; c.translate(-x0,-y0);
   var ppc=pxPerCm(top), pt=proj(top), pb=proj(bot), axis=[pt[0]-pb[0], pt[1]-pb[1]];
   var shell=hull(all), kick=o.kind==='kick';
   // shell
-  poly(c, shell, true); c.fillStyle=across(c, shell, axis, o.metal?STEEL:WOOD); c.fill();
+  poly(c, shell, true); c.fillStyle=across(c, shell, axis, o.metal?(TH.snare||TH.shell):TH.shell); c.fill();
   c.save(); poly(c, shell, true); c.clip();
-  if(!o.metal){ // grain: faint lines along the shell
+  if(TH.grain && !o.metal){ // grain: faint lines along the shell
     for(var gI=0; gI<26; gI++){ var f=Math.PI*(gI/26)+Math.PI*0.02, out=add(mul(o.a,Math.cos(f+Math.PI)),mul(o.b,Math.sin(f+Math.PI)));
       var p1=proj(add(top,mul(out,o.r))), p2=proj(add(bot,mul(out,o.r)));
       c.strokeStyle='rgba(30,12,2,'+(0.08+0.12*((gI*37)%7)/7)+')'; c.lineWidth=0.7; c.beginPath(); c.moveTo(p1[0],p1[1]); c.lineTo(p2[0],p2[1]); c.stroke(); }
-    // lacquer gloss streak
-    var gl=across(c, shell, axis, [[0,'rgba(255,255,255,0)'],[0.36,'rgba(255,255,255,0)'],[0.41,'rgba(255,236,210,.32)'],[0.44,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']]);
+  }
+  if(TH.art==='flames') flames(c, o, top, ppc);
+  if(TH.art==='pearl') for(var q=0;q<90;q++){ var px=x0+((q*7919)%1000)/1000*(x1-x0), py=y0+((q*3571)%997)/997*(y1-y0);
+    c.fillStyle=['rgba(255,255,255,.22)','rgba(120,90,50,.20)','rgba(200,230,215,.16)'][q%3]; c.beginPath(); c.ellipse(px,py,(2+q%5)*ppc*0.9,(1+q%3)*ppc*0.6,q,0,2*Math.PI); c.fill(); }
+  if(TH.band) TH.band.forEach(function(col,i){ var at=TH.band.length>1 ? 0.3+0.17*i : 0.55, mr=dring(sub(top,mul(o.n,o.depth*at)),o.a,o.b,o.r+0.75,N);
+    c.strokeStyle=col; c.lineWidth=Math.max(1.2,(TH.band.length>1?0.13:0.24)*o.depth*ppc); poly(c,mr,false); c.stroke(); });
+  if(TH.gloss){ // lacquer gloss streak
+    var gl=across(c, shell, axis, [[0,'rgba('+TH.gloss+',0)'],[0.36,'rgba('+TH.gloss+',0)'],[0.41,'rgba('+TH.gloss+',.3)'],[0.44,'rgba('+TH.gloss+',0)'],[1,'rgba('+TH.gloss+',0)']]);
     c.fillStyle=gl; c.fillRect(x0,y0,x1-x0,y1-y0);
-  } else { // a metal snare: a soft darker band around the middle
-    var mb=ring(sub(top,mul(o.n,o.depth*0.5)),o.a,o.b,o.r+0.7,N); c.strokeStyle='rgba(20,24,30,.28)'; c.lineWidth=o.depth*0.25*ppc; poly(c,mb,false); c.stroke();
+  }
+  if(o.metal && !TH.noLugs){ // a metal snare: a soft darker band around the middle
+    var mb=dring(sub(top,mul(o.n,o.depth*0.5)),o.a,o.b,o.r+0.7,N); c.strokeStyle='rgba(20,24,30,.28)'; c.lineWidth=o.depth*0.25*ppc; poly(c,mb,false); c.stroke();
   }
   c.restore();
   var cam=CAM.pos;
   function visible(f, at){ var out=add(mul(o.a,Math.cos(f)),mul(o.b,Math.sin(f))), p=add(at,mul(out,o.r)); return dot(out, sub(cam,p))>0; }
   // bottom hoop: only the half facing us
-  if(kick){ c.strokeStyle='#2b170b'; c.lineWidth=2.6*ppc; } else { c.strokeStyle=across(c,shell,axis,CHROME); c.lineWidth=1.1*ppc; }
+  if(kick){ c.strokeStyle=TH.kickHoop; c.lineWidth=2.6*ppc; } else { c.strokeStyle=across(c,shell,axis,TH.hoop); c.lineWidth=1.1*ppc; }
   drawVisibleArc(c, o, bot, B, visible);
   // lugs and tension rods
-  var nl=o.lugs||(kick?10:8);
+  var nl=TH.noLugs ? 0 : (o.lugs||(kick?10:8));
   for(var L=0; L<nl; L++){ var f=(L+0.5)/nl*2*Math.PI; if(!visible(f,top)) continue;
     var out=add(mul(o.a,Math.cos(f)),mul(o.b,Math.sin(f)));
     if(kick){ // claws on the batter hoop
@@ -208,27 +306,39 @@ function drumSprite(id){
     tube(c,a1,a2,Math.max(1.6,(o.metal?1.1:1.6)*ppc));
     var r1=proj(add(top,mul(out,o.r+0.9))), r2=proj(add(sub(top,mul(o.n,o.depth*l0)),mul(out,o.r+0.9))); tube(c,r1,r2,Math.max(0.9,0.5*ppc));
   }
-  if(o.metal){ // strainer on the side facing us
+  if(o.metal && !TH.noLugs){ // strainer on the side facing us
     var sf=-0.5*Math.PI+0.5, so=add(mul(o.a,Math.cos(sf)),mul(o.b,Math.sin(sf))), s1=proj(add(sub(top,mul(o.n,o.depth*0.3)),mul(so,o.r+1.6))), s2=proj(add(sub(top,mul(o.n,o.depth*0.7)),mul(so,o.r+1.6)));
     tube(c,s1,s2,Math.max(3,2.6*ppc),'#1c1f24');
   }
-  if(id==='kick'){ // tom holder on top of the kick
-    var base=[KIT.kick.c[0],KIT.kick.c[1]+18,KIT.kick.c[2]+KIT.kick.r+1];
+  if(kick){ // tom holder on top of the kick (with two kicks, one tom on each)
+    var base=[KIT[id].c[0],KIT[id].c[1]+18,KIT[id].c[2]+KIT[id].r+1], mine = !KIT.kick2 ? ['t1','t2'] : id==='kick2' ? ['t1'] : ['t2'];
     tube3(c, sub(base,[0,0,2]), add(base,[0,0,14]), 2.6);
-    ['t1','t2'].forEach(function(tid){ var tt=KIT[tid], att=add(sub(tt.c,mul(tt.n,tt.depth*0.55)), mul(tt.a, tid==='t1'?tt.r*0.7:-tt.r*0.7)); tube3(c, add(base,[0,0,14]), att, 1.8); });
+    mine.forEach(function(tid){ var tt=KIT[tid], att=add(sub(tt.c,mul(tt.n,tt.depth*0.55)), mul(tt.a, tid==='t1'?tt.r*0.7:-tt.r*0.7)); tube3(c, add(base,[0,0,14]), att, 1.8); });
   }
   // head: coated white, lit from the upper left
   var hc=proj(top), hr=o.r*ppc;
   poly(c, Hd, true);
   var hg=c.createRadialGradient(hc[0]-hr*0.35,hc[1]-hr*0.45,hr*0.05,hc[0],hc[1],hr*1.25);
-  hg.addColorStop(0,'#fbfaf6'); hg.addColorStop(0.55,'#ebe6dc'); hg.addColorStop(1,'#c9c2b4'); c.fillStyle=hg; c.fill();
+  hg.addColorStop(0,TH.head[0]); hg.addColorStop(0.55,TH.head[1]); hg.addColorStop(1,TH.head[2]); c.fillStyle=hg; c.fill();
+  if(TH.mesh){ c.save(); poly(c,Hd,true); c.clip(); var step=Math.max(3,1.6*ppc); c.strokeStyle=TH.dark?'rgba(255,255,255,.10)':'rgba(30,34,50,.14)'; c.lineWidth=0.7;
+    for(var mx=x0-(y1-y0); mx<x1; mx+=step){ c.beginPath(); c.moveTo(mx,y0); c.lineTo(mx+(y1-y0),y1); c.stroke(); c.beginPath(); c.moveTo(mx+(y1-y0),y0); c.lineTo(mx,y1); c.stroke(); } c.restore(); }
   if(kick){ var pc=ring(add(top,mul(o.b,-4)),o.a,o.b,5,24); poly(c,pc,true); c.fillStyle='rgba(120,110,95,.25)'; c.fill(); }
-  var col=ring(top,o.a,o.b,o.r-1.6,N); poly(c,col,true); c.strokeStyle='rgba(110,98,80,.22)'; c.lineWidth=Math.max(0.8,0.5*ppc); c.stroke();
+  var col=dring(top,o.a,o.b,o.r-1.6,N); poly(c,col,true); c.strokeStyle=TH.headRing; c.lineWidth=Math.max(0.8,0.5*ppc); c.stroke();
   // top hoop
   poly(c, T, true);
-  if(kick){ c.strokeStyle='#3a1f0e'; c.lineWidth=3.2*ppc; c.stroke(); c.strokeStyle='rgba(255,210,160,.25)'; c.lineWidth=0.8*ppc; c.stroke(); }
-  else { c.strokeStyle=across(c,shell,axis,CHROME); c.lineWidth=Math.max(1.6,1.35*ppc); c.stroke(); c.strokeStyle='rgba(255,255,255,.35)'; c.lineWidth=0.6; c.stroke(); }
+  if(kick){ c.strokeStyle=TH.kickHoop; c.lineWidth=3.2*ppc; c.stroke(); c.strokeStyle=TH.kickHi; c.lineWidth=0.8*ppc; c.stroke(); }
+  else { c.strokeStyle=across(c,shell,axis,TH.hoop); c.lineWidth=Math.max(1.6,1.35*ppc); c.stroke(); c.strokeStyle='rgba(255,255,255,.35)'; c.lineWidth=0.6; c.stroke(); }
+  if(TH.neon){ c.save(); var ni=dring(top,o.a,o.b,o.r*0.86,N); poly(c,ni,true); c.shadowColor=ACC[id]; c.shadowBlur=8*DPR; c.strokeStyle=ACC[id]; c.lineWidth=Math.max(1.4,0.8*ppc); c.stroke(); c.stroke(); c.restore(); }
   SPR[id]={img:sp.c, x:x0, y:y0, w:x1-x0, h:y1-y0, head:Hd, hoop:T, tr:discT(top,o.a,o.b,o.r)};
+}
+// flames licking up the shells of the heavy rock kit, on the side that faces the camera
+function flames(c, o, top, ppc){
+  var n=Math.max(10, Math.round(o.r*0.75));
+  for(var i=0;i<n;i++){ var f=Math.PI+Math.PI*(i+0.5)/n, f0=f-Math.PI/n*0.9, f1=f+Math.PI/n*0.9, h=o.depth*(0.45+0.5*((i*37)%5)/5);
+    function at(ang, z){ return proj(add(sub(top,mul(o.n,z)), add(mul(o.a,(o.r+0.7)*Math.cos(ang)), mul(o.b,(o.r+0.7)*Math.sin(ang))))); }
+    var a=at(f0,o.depth), b=at(f1,o.depth), tip=at(f+0.09, o.depth-h), m0=at(f0+0.02, o.depth-h*0.45), m1=at(f1-0.06, o.depth-h*0.55);
+    var g=c.createLinearGradient((a[0]+b[0])/2,(a[1]+b[1])/2,tip[0],tip[1]); g.addColorStop(0,'#ffd23a'); g.addColorStop(0.35,'#ff6a12'); g.addColorStop(1,'#a8070c');
+    c.fillStyle=g; c.beginPath(); c.moveTo(a[0],a[1]); c.quadraticCurveTo(m0[0],m0[1],tip[0],tip[1]); c.quadraticCurveTo(m1[0],m1[1],b[0],b[1]); c.fill(); }
 }
 function drawVisibleArc(c, o, at, pts, visible){
   var N=pts.length-1, start=-1, i;
@@ -245,25 +355,25 @@ function cymbal(c, cen, n, r, glow, accent){
   var ab=cymBasis(n), a=ab[0], b=ab[1];
   var ppc=pxPerCm(cen);
   // edge thickness / underside
-  var rim=ring(sub(cen,mul(n,0.7)),a,b,r,48); poly(c,rim,true); c.fillStyle='#4a3512'; c.fill();
+  var K=TH.cym, rim=ring(sub(cen,mul(n,0.7)),a,b,r,48); poly(c,rim,true); c.fillStyle=K.under; c.fill();
   // the disc, slightly cone-shaped: the edge sits lower than the bell
   var edge=ring(sub(cen,mul(n,1.2)),a,b,r,48); poly(c,edge,true);
   var m=discT(cen,a,b,r);
   c.save(); c.clip(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
   var g=c.createRadialGradient(-0.18,-0.25,0.02,0,0,1.05);
-  g.addColorStop(0,'#f6dc8e'); g.addColorStop(0.16,'#d7a948'); g.addColorStop(0.2,'#ebc66c'); g.addColorStop(0.5,'#c99a3e'); g.addColorStop(0.85,'#a97c2c'); g.addColorStop(1,'#7a581d');
+  [0,0.16,0.2,0.5,0.85,1].forEach(function(at,i){ g.addColorStop(at,K.disc[i]); });
   c.fillStyle=g; c.fillRect(-1.2,-1.2,2.4,2.4);
   if(CONIC){ var cg=c.createConicGradient(-0.6,0,0);
-    [[0,'rgba(255,246,214,0)'],[0.08,'rgba(255,246,214,.42)'],[0.17,'rgba(255,246,214,0)'],[0.5,'rgba(255,246,214,0)'],[0.58,'rgba(255,246,214,.32)'],[0.67,'rgba(255,246,214,0)'],[1,'rgba(255,246,214,0)']].forEach(function(s){ cg.addColorStop(s[0],s[1]); });
+    [[0,0],[0.08,0.42],[0.17,0],[0.5,0],[0.58,0.32],[0.67,0],[1,0]].map(function(q){ return [q[0],'rgba('+K.shine+','+q[1]+')']; }).forEach(function(s){ cg.addColorStop(s[0],s[1]); });
     c.fillStyle=cg; c.fillRect(-1.2,-1.2,2.4,2.4); }
   // lathe grooves
-  c.lineWidth=0.006; for(var q=0.24;q<1;q+=0.055){ c.beginPath(); c.arc(0,0,q,0,2*Math.PI); c.strokeStyle=(q*100|0)%2?'rgba(70,45,10,.20)':'rgba(255,240,200,.14)'; c.stroke(); }
+  c.lineWidth=0.006; for(var q=0.24;q<1;q+=0.055){ c.beginPath(); c.arc(0,0,q,0,2*Math.PI); c.strokeStyle=(q*100|0)%2?'rgba('+K.dark+',.20)':'rgba('+K.light+',.14)'; c.stroke(); }
   c.restore();
-  poly(c,edge,true); c.strokeStyle='rgba(60,40,10,.75)'; c.lineWidth=Math.max(0.7,0.35*ppc); c.stroke();
+  poly(c,edge,true); c.strokeStyle=K.edge; c.lineWidth=Math.max(0.7,(K.rim?1.3:0.35)*ppc); c.stroke();
   // bell
   var bm=discT(add(cen,mul(n,0.6)),a,b,r*0.2);
   c.save(); c.transform(bm[0],bm[1],bm[2],bm[3],bm[4],bm[5]); c.beginPath(); c.arc(0,0,1,0,2*Math.PI);
-  var bg=c.createRadialGradient(-0.3,-0.35,0.05,0,0,1); bg.addColorStop(0,'#fff0bd'); bg.addColorStop(0.6,'#dcb055'); bg.addColorStop(1,'#9c7428'); c.fillStyle=bg; c.fill(); c.restore();
+  var bg=c.createRadialGradient(-0.3,-0.35,0.05,0,0,1); bg.addColorStop(0,K.bell[0]); bg.addColorStop(0.6,K.bell[1]); bg.addColorStop(1,K.bell[2]); c.fillStyle=bg; c.fill(); c.restore();
   // felt and wing nut
   var nut=proj(add(cen,mul(n,2.4))), nb=proj(add(cen,mul(n,0.8))); tube(c,nb,nut,Math.max(1.2,0.9*ppc),'#111');
   c.fillStyle='#1b1b1d'; c.beginPath(); c.arc(nut[0],nut[1],Math.max(1.2,0.9*ppc),0,2*Math.PI); c.fill();
@@ -311,8 +421,8 @@ function shoe(c, P, press, label, glow){
   c.lineWidth=0.08; c.strokeStyle='rgba(160,170,185,.35)'; c.stroke(); c.restore();
   var lp=proj(add(mid,mul(up,4))); badge(c, lp, label, 7.5, true);
 }
-function kickPedal(c, press, glow){
-  var P=KICK_PEDAL, ang=(1-press)*38*D2R, ax=[1,0,0], rest=sub(P.beat,P.pivot), ball=add(P.pivot, rot(rest, ax, -ang));
+function kickPedal(c, press, P){
+  var ang=(1-press)*38*D2R, ax=[1,0,0], rest=sub(P.beat,P.pivot), ball=add(P.pivot, rot(rest, ax, -ang));
   // frame posts and the beater
   tube3(c, add(P.pivot,[-6,0,-10]), add(P.pivot,[-6,0,2]), 1.6); tube3(c, add(P.pivot,[6,0,-10]), add(P.pivot,[6,0,2]), 1.6);
   tube3(c, add(P.pivot,[-6,0,2]), add(P.pivot,[6,0,2]), 1.4);
@@ -344,11 +454,11 @@ function stick(c, k, pose){
   var shg=c.createLinearGradient(st[0],st[1],sb[0],sb[1]); shg.addColorStop(0,'rgba(0,0,0,'+(0.45*(1-0.7*Math.min(1,h)))+')'); shg.addColorStop(0.55,'rgba(0,0,0,0)');
   c.fillStyle=shg; c.beginPath(); c.moveTo(st[0]+sn[0]*wn*0.6,st[1]+sn[1]*wn*0.6); c.lineTo(sb[0]+sn[0]*wb*0.6,sb[1]+sn[1]*wb*0.6); c.lineTo(sb[0]-sn[0]*wb*0.6,sb[1]-sn[1]*wb*0.6); c.lineTo(st[0]-sn[0]*wn*0.6,st[1]-sn[1]*wn*0.6); c.fill();
   // the hickory stick (same outline as in the top view)
-  c.fillStyle='#dcb27a'; c.strokeStyle='#5a3a1c'; c.lineWidth=0.8; c.lineJoin='round';   // light hickory, so it stands out against the wood shells
+  c.fillStyle=TH.stick||'#dcb27a'; c.strokeStyle=TH.stick?'#3a3d46':'#5a3a1c'; c.lineWidth=0.8; c.lineJoin='round';   // light hickory, so it stands out against the wood shells
   var path=new Path2D(stickPoly(pb, pt, n, wb, wn, 0, 1)); c.fill(path); c.stroke(path);
-  c.fillStyle='rgba(138,90,46,.55)'; c.fill(new Path2D(stickPoly(pb, pt, n, wb*0.98, wn, 0, 0.3)));
+  c.fillStyle=TH.stick?'rgba(70,74,90,.55)':'rgba(138,90,46,.55)'; c.fill(new Path2D(stickPoly(pb, pt, n, wb*0.98, wn, 0, 0.3)));
   var side=(n[0]*-0.6+n[1]*-0.8)>0?1:-1;
-  c.fillStyle='rgba(247,224,180,.85)'; c.fill(new Path2D(stickPoly(pb, pt, n, wb, wn, 0.03, 0.93, side>0?0.2:-0.8, side>0?0.8:-0.2)));
+  c.fillStyle=TH.stick?'rgba(255,255,255,.85)':'rgba(247,224,180,.85)'; c.fill(new Path2D(stickPoly(pb, pt, n, wb, wn, 0.03, 0.93, side>0?0.2:-0.8, side>0?0.8:-0.2)));
   var bR=Math.max(1.8,0.75*kt);
   var bgd=c.createRadialGradient(pt[0]-bR*0.3,pt[1]-bR*0.3,bR*0.1,pt[0],pt[1],bR); bgd.addColorStop(0,'#fff8e8'); bgd.addColorStop(0.55,'#e9cf9f'); bgd.addColorStop(1,'#a77a45');
   c.save(); c.translate(pt[0],pt[1]); c.rotate(Math.atan2(uy,ux)); c.beginPath(); c.ellipse(0,0,bR*1.15,bR,0,0,2*Math.PI); c.fillStyle=bgd; c.fill(); c.strokeStyle='#7a5228'; c.lineWidth=0.5; c.stroke(); c.restore();
@@ -368,9 +478,9 @@ function layout(){
   DPR=Math.min(2, window.devicePixelRatio||1);
   cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); ctx.setTransform(DPR,0,0,DPR,0,0);
   fit(); drawBG(); SPR={}; CYM={};
-  ['kick','snare','t1','t2','ft'].forEach(drumSprite);
+  ['kick','kick2','snare','t1','t2','ft'].forEach(function(id){ if(KIT[id]) drumSprite(id); });
   // paint far to near (by the camera depth of each object's center)
-  ORDER3=IDS.concat(['kpedal']).map(function(id){ var p = id==='kpedal' ? KICK_PEDAL.pivot : KIT[id].c; return {id:id, z:dot(sub(p,CAM.pos),fw)}; })
+  ORDER3=IDS.concat(KICK_PEDAL2 ? ['kpedal','kpedal2'] : ['kpedal']).map(function(id){ var p = id==='kpedal' ? KICK_PEDAL.pivot : id==='kpedal2' ? KICK_PEDAL2.pivot : KIT[id].c; return {id:id, z:dot(sub(p,CAM.pos),fw)}; })
     .sort(function(a,b){ return b.z-a.z; }).map(function(o){ return o.id; });
   HIT=null; ready=true;
 }
@@ -382,14 +492,15 @@ function layoutLane(){
 
 // ---------- per-frame drawing ----------
 function lastHit(id, v){
-  var g=GEOM[id], arr=S.byEl[id]||[], i=adv('e'+id,arr,v), last=i>0?arr[i-1]:null, age=last?v-last.t:99;
-  var tapAge=g&&g.tapT?performance.now()/1000-g.tapT:99;
+  var two=!!KICK_PEDAL2 && (id==='kick'||id==='kick2'), g=GEOM[two?'kick':id];
+  var arr = two ? (id==='kick' ? feet().R : feet().L) : (S.byEl[id]||[]), i=adv('e'+id,arr,v), last=i>0?arr[i-1]:null, age=last?v-last.t:99;
+  var tapAge=g&&g.tapT&&!(two && TAP_KICK!==id) ? performance.now()/1000-g.tapT : 99;
   if(tapAge<age || !(age>=0)){ age=tapAge; last=tapAge<99?{v:g.tapV, a:g.tapA}:null; }
   return {age:age, v:last?(last.v||0.8):0, a:last?last.a:null};
 }
 function drumFlash(c, id, lh){
   var s=SPR[id], dur=0.45; if(!s || !(lh.age>=0) || lh.age>dur) return;
-  var a=lh.age/dur, vel=lh.v, m=s.tr, col=ACC[id];
+  var a=lh.age/dur, vel=lh.v, m=s.tr, col=ACC[id==='kick2'?'kick':id];
   if(id==='snare' && (lh.a==='rim' || lh.a==='side')){ zoneFlash(c, 'snare', lh, m, s); return; }
   c.save(); poly(c,s.head,true); c.clip(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
   var al=Math.min(1,0.75*vel*Math.exp(-lh.age/0.09)+0.0);
@@ -422,11 +533,14 @@ function render(v){
   var nowMs=performance.now();
   if(IOS && nowMs-lastCheck>2000){ lastCheck=nowMs; if(cachesLost()){ console.warn('kit pictures lost: drawing them again'); layout(); if(!ready) return; } }
   var c=ctx; c.setTransform(DPR,0,0,DPR,0,0); c.drawImage(BG,0,0,W,H);
-  var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), kp=kickPress(v);
+  var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), two=!!KICK_PEDAL2, kp=two ? footPress('footR',feet().R,v) : kickPress(v);
+  var onKick=leftOnKick(v), kp2=two ? footPress('footL2',feet().L,v) : 0;
+  if(two && TAP_KICK==='kick2' && performance.now()/1000-tapKickAt<0.13) kp2=Math.max(kp2,1-(performance.now()/1000-tapKickAt)/0.13);
   var lhs={}; IDS.forEach(function(id){ lhs[id]=lastHit(id,v); });
   var footAge=hatFootAge(v); if(footAge<lhs.hh.age) lhs.hh={age:footAge, v:0.45, a:null};   // the foot closed the hi-hat: a soft "chick"
   ORDER3.forEach(function(id){
-    if(id==='kpedal'){ kickPedal(c,kp); return; }
+    if(id==='kpedal'){ kickPedal(c,kp,KICK_PEDAL); return; }
+    if(id==='kpedal2'){ kickPedal(c,kp2,KICK_PEDAL2); return; }
     var o=KIT[id], lh=lhs[id];
     if(SPR[id]){ var s=SPR[id]; c.drawImage(s.img,s.x,s.y,s.w,s.h); drumFlash(c,id,lh); if(id==='snare') zones(c,'snare',s.tr,lh); return; }
     var glow = lh.age>=0 && lh.age<0.7 ? Math.max(0,1-lh.age/0.7)*Math.min(1,lh.v+0.2) : 0;
@@ -446,7 +560,8 @@ function render(v){
     if(swn) cymbal(c, o.c, swn, o.r, glow, ACC[id]); else cymCached(c, id, o.c, o.n, o.r, glow, ACC[id]);
   });
   // feet on the pedals: right on the kick, left on the hi-hat (down = closed)
-  shoe(c, KICK_PEDAL, kp, 'RF'); shoe(c, HH_PEDAL, 1-hatOpen, 'LF', footAge<0.35 ? 1-footAge/0.35 : 0);
+  shoe(c, KICK_PEDAL, kp, 'RF');
+  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF'); else shoe(c, HH_PEDAL, 1-hatOpen, 'LF', footAge<0.35 ? 1-footAge/0.35 : 0);
   var pl=handPose('L',v,POSE3), pr2=handPose('R',v,POSE3);
   var gL=stick(c,'L',pl), gR=stick(c,'R',pr2);
   badge(c,gL.grip,'L',7.5,false,HAND_COL.L); badge(c,gR.grip,'R',7.5,false,HAND_COL.R);
@@ -484,7 +599,7 @@ function zones(c, id, m, lh, glow){
   }
   // zone borders: dashed lines in the disc's plane
   var ppx=Math.hypot(m[0],m[1]); c.lineWidth=1.1/ppx; c.setLineDash([4/ppx,4/ppx]);
-  c.strokeStyle = id==='snare' ? 'rgba(70,78,92,.45)' : 'rgba(70,45,10,.55)';
+  c.strokeStyle = id==='snare' ? (TH.dark?'rgba(225,230,240,.35)':'rgba(70,78,92,.45)') : 'rgba('+TH.cym.dark+',.55)';
   (id==='snare' ? [0.55] : [0.8]).forEach(function(r){ c.beginPath(); c.arc(0,0,r,0,2*Math.PI); c.stroke(); });
   c.setLineDash([]);
   if(id==='snare'){ // the part of the rim nearest the drummer is the cross-stick
@@ -500,7 +615,7 @@ function zones(c, id, m, lh, glow){
       var w=c.measureText(txt).width+8; c.fillStyle= on ? 'rgba(12,14,19,.85)' : 'rgba(12,14,19,.5)';
       c.beginPath(); if(c.roundRect) c.roundRect(p[0]-w/2,p[1]-8,w,16,8); else c.rect(p[0]-w/2,p[1]-8,w,16); c.fill();
       c.fillStyle= on ? '#ffd36b' : 'rgba(235,238,245,.82)';
-    } else c.fillStyle= on ? '#1d6fd1' : 'rgba(70,78,92,.7)';
+    } else c.fillStyle= TH.dark ? (on ? '#8cc8ff' : 'rgba(235,238,245,.78)') : (on ? '#1d6fd1' : 'rgba(70,78,92,.7)');
     c.fillText(txt, p[0], p[1]+0.5);
   });
   c.restore();
@@ -631,14 +746,15 @@ function pedalPoly(P){ var w=8, h=[P.heel[0],P.heel[1]-4,P.heel[2]], t=P.toe;
 function buildHit(){
   HIT=[];
   ORDER3.forEach(function(id){
-    if(id==='kpedal') return;
+    if(id==='kpedal'||id==='kpedal2') return;
     var o=KIT[id], P;
     if(o.depth) P=hull(ring(o.c,o.a,o.b,o.r,24).concat(ring(sub(o.c,mul(o.n,o.depth)),o.a,o.b,o.r,24)));
     else if(id==='hh') P=hull(ring(add(o.c,[0,0,0.2]),o.a,o.b,o.r,24).concat(ring([o.c[0],o.c[1],o.c[2]-1.4],o.a,o.b,o.r,24)));
     else P=ring(o.c,o.a,o.b,o.r,32);
     HIT.push({id:id, poly:P});
   });
-  HIT.push({id:'kick', poly:pedalPoly(KICK_PEDAL)}, {id:'hhp', poly:pedalPoly(HH_PEDAL)});   // the feet are drawn last
+  HIT.push({id:'kick', poly:pedalPoly(KICK_PEDAL)}, {id:'hhp', poly:pedalPoly(HH_PEDAL)});
+  if(KICK_PEDAL2) HIT.push({id:'kick2', poly:pedalPoly(KICK_PEDAL2)});   // the feet are drawn last
 }
 function inPoly(x, y, P){ var inside=false;
   for(var i=0, j=P.length-1; i<P.length; j=i++){ var a=P[i], b=P[j];
@@ -655,6 +771,7 @@ function pick(clientX, clientY){
   for(i=HIT.length-1; i>=0; i--) if(inPoly(x,y,HIT[i].poly)){ id=HIT[i].id; break; }
   if(!id){ var bd=FINGER; HIT.forEach(function(h){ var d=polyDist(x,y,h.poly); if(d<bd){ bd=d; id=h.id; } }); }
   if(!id) return null;
+  if(id==='kick'||id==='kick2'){ TAP_KICK=id; tapKickAt=performance.now()/1000; id='kick'; }
   if(id==='hhp') return {id:id};
   // where on the head it landed (for the snare, ride and hi-hat zones): the ray through the finger meets the head's plane
   var d=ray(clientX,clientY), o=KIT[id], den=dot(d,o.n);
@@ -688,6 +805,8 @@ function setView(angle, silent){
   if(api.on){ requestAnimationFrame(function(){ layout(); layoutLane(); }); }
 }
 api.setView=setView;
+api.setTheme=function(id){ TH=THEMES[id]||THEMES.acoustic; arrange(!!TH.double); ready=false; };
+api._feet=feet;
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
   cv=$('kit3'); lane=$('lane'); if(!cv) return;
@@ -711,6 +830,7 @@ function init(){
   var nb=$('notesBtn'); if(nb) nb.addEventListener('click', function(){ setNotes(!api.notes); });
   var nm='lane'; try{ nm=localStorage.getItem('laneMode')||'lane'; }catch(e){}
   setNotes(nm==='notes', true);
+  api.setTheme(S.kit);
   var pref='angle'; try{ pref=localStorage.getItem('kitView')||'angle'; }catch(e){}
   setView(pref==='angle', true);
   var prevLang=window.onLangChange;

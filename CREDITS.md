@@ -33,6 +33,7 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
   - `rock`: the same Sonic Pi recordings plus `drum_heavy_kick` (recorded by Zajo on freesound.org, CC0), saturated, compressed and with a room.
   - `e808`, `d909`: made from scratch in code (sine and noise synthesis); nothing recorded.
   - `lofi`: the acoustic kit above, filtered, crushed and saturated.
+  - `eighties`: synthesized in code together with the acoustic kit above, with a gated reverb.
   - All CC0 like their sources. Commercial use: **allowed**.
 
 ## Drum kit picture

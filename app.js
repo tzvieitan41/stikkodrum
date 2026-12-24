@@ -1522,9 +1522,9 @@ function localOk(r){ return r.ok || (r.status===0 && r.type!=='opaque'); }
 // Real drum recordings (Sonic Pi samples, CC0 public domain) — fetched early so the first tap is ready.
 // If a file can't be loaded, that drum falls back to the synthesized sound above.
 var PAD_KEYS=['kick','snare','hh','hho','hhp','t1','t2','ft','ride','ride-edge','c1','c2'];   // hho = open hi-hat, hhp = hi-hat pedal
-// The drum kit the pads play: the acoustic one (sounds/), or heavy rock, 808, 909, lo-fi (sounds/kits/<kit>/, made by
+// The drum kit the pads play: the acoustic one (sounds/), or heavy rock, 80s, 808, 909, lo-fi (sounds/kits/<kit>/, made by
 // tools/make_kits.py). Kept between visits (localStorage drumKit). The other kits are cached when first used.
-var KITS=['acoustic','rock','e808','d909','lofi'];
+var KITS=['acoustic','rock','eighties','e808','d909','lofi'];
 S.kit='acoustic'; try{ var _k=localStorage.getItem('drumKit'); if(KITS.indexOf(_k)>=0) S.kit=_k; }catch(e){}
 function kitPath(k){ return S.kit==='acoustic' ? 'sounds/'+k+'.wav' : 'sounds/kits/'+S.kit+'/'+k+'.wav'; }
 var PAD_RAW={}, PAD_WHY={};
@@ -1732,7 +1732,7 @@ function kitSnare(c, buf, art, vel, when){
 function setKit(id){
   if(KITS.indexOf(id)<0) return;
   S.kit=id; try{ localStorage.setItem('drumKit', id); }catch(e){}
-  fetchPads(); PADS=null;
+  fetchPads(); PADS=null; if(window.K3 && K3.setTheme) K3.setTheme(id);
   document.querySelectorAll('#kitPick button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.kit===id ? 'true' : 'false'); });
   var c=ensureCtx(); if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   loadPads().then(function(b){ if(S.kit!==id) return; var t0=c.currentTime+0.06, q=0.18;
@@ -2265,7 +2265,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.32.0';
+var APP_VERSION = '0.33.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
