@@ -51,8 +51,10 @@ public domain / CC0-1.0. The top, bottom and overhead microphones were mixed to 
 one file; `SNK_IDX` in `app.js` lists where each take starts.
 
 ## Demo song (`demo/demo.mp3`, `demo/demo.json`)
-- Drums: one performance from the **Expanded Groove MIDI Dataset (E-GMD)** by Google Magenta (drummer9, session 1, rock, 100 bpm, kit "Acoustic Kit"), https://magenta.tensorflow.org/datasets/e-gmd
-- Licence: **CC BY 4.0**. Commercial use: **allowed** with attribution (shown in the app's About screen). Changes: cut to 50 s, faded out, mixed with a band part.
-- The hits in `demo/demo.json` are the drummer's own recorded MIDI notes, aligned to the audio.
-- Band part (bass, chords, guitar, electric piano): generated from scratch by `tools/demo/make_demo.py`; no samples, no third-party recordings.
+- Made by the project owner in **GarageBand** for Mac (December 2026): the GarageBand Drummer ("SoCal" kit) with Apple Loops for the guitars and bass, 110 bpm, E minor.
+- Licence: Apple allows using GarageBand's sounds and loops royalty-free in your own compositions, also commercially, as long as the loops are not distributed on their own (https://support.apple.com/en-us/102034). No attribution is required.
+- Changes made here: the drum track was added once more on top to bring the drums forward, one beat of silence at the start, a fade-out at the end.
+- The hits in `demo/demo.json` were read from the drum track alone by `tools/demo/from_garageband.py`.
 
+## Training data
+- The hit detection was trained on the **Expanded Groove MIDI Dataset (E-GMD)** by Google Magenta, https://magenta.tensorflow.org/datasets/e-gmd, **CC BY 4.0** (credited in the app's About screen). No recordings from it are in the app.

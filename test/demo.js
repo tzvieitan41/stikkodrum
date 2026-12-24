@@ -8,7 +8,7 @@ const {chromium}=require('playwright');
   const t0=Date.now(); await p.click('#demoBtn');
   await p.waitForFunction(()=>__drum.hits.length>0&&document.getElementById('overlay').hidden,{timeout:120000});
   const r=await p.evaluate(()=>({hits:__drum.hits.length, beats:__drum.beats.length, bpm:__drum.bpm, name:document.getElementById('fname').textContent, listen:!document.getElementById('listen').hidden}));
-  ok(r.hits===333 && r.beats>80 && r.bpm===100, 'opened with the drummer\'s notes '+JSON.stringify(r)+' in '+((Date.now()-t0)/1000).toFixed(1)+' s');
+  ok(r.hits===413 && r.beats===96 && r.bpm===110, 'opened with its own hits '+JSON.stringify(r)+' in '+((Date.now()-t0)/1000).toFixed(1)+' s');
   ok(r.listen, 'drums only / no drums available (separation ran)');
   ok(!(await p.$eval('#demoBtn',e=>!!e.offsetHeight)), 'demo button hidden once a song is open');
   await p.waitForTimeout(500); ok(await p.evaluate(()=>document.querySelectorAll('#songList > *').length)===0, 'demo not added to My songs');

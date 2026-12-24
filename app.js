@@ -300,7 +300,7 @@ function loadFile(file, fromList){
       if(token!==S.fileToken) return;
       var src = stem || buf;
       if(stem){ S.stem=stem; S.sepOk=true; listenReady(100); if(S.htdEarly) setMsg(t('htdLast')); }
-      if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null; return file.demo; }   // the demo song comes with its drummer's own notes
+      if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null; return file.demo; }   // the demo song comes with its own hits
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
       if(!S.htdEarly) overlay(true,t('analyzing'),0.05);
@@ -1141,7 +1141,7 @@ $('playBtn').addEventListener('click', function(){
   S.playing?pause():play();
 });
 $('stopBtn').addEventListener('click', function(){ stopAll(); });
-// the demo song: a real drummer (E-GMD, CC BY 4.0) with a band part made for the app; opens like any song
+// the demo song: made in GarageBand (tools/demo/from_garageband.py), with its own hits; opens like any song
 $('demoBtn').addEventListener('click', function(){
   ensureCtx();
   function get(u, how){ return fetch(u).then(function(r){ if(!localOk(r)) throw new Error(r.status); return r[how](); }); }
@@ -2294,7 +2294,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.36.1';
+var APP_VERSION = '0.37.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
