@@ -38,6 +38,7 @@ var KIT_PHOTOS = {
   eighties:{src:'kits/eighties.jpg', dk:['snare'], snare:[[136.5,169.2],[135.5,172.5],[133.8,173.5],[134.6,180.8],[136.2,184.6],[165.4,214.6],[169.2,215.8],[217.9,203.5],[220.4,200.8],[232.5,164.2],[232.4,158.3],[230.8,153.3],[227.7,150.4],[201.7,128.3],[195.8,126.8],[157.5,132.9],[152.5,136.7],[150.4,140.0]]},
   e808:{src:'kits/e808.jpg', dk:['snare','ride']},
   d909:{src:'kits/d909.jpg', dk:['ride']},
+  lofi:{src:'kits/lofi.jpg'},
   rock:{src:'kits/rock.jpg', zl:'#12161d', k2:[[86,99],[96,89],[112,86],[160,87],[171,95],[177,108],[177,121],[165,125],[142,134],[134,113],[116,104],[98,102]]}
 };
 var K2=null, K2_TAP=false;   // the second bass drum on screen now, and whether the last kick tapped was that one
@@ -2293,7 +2294,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.36.0';
+var APP_VERSION = '0.36.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
