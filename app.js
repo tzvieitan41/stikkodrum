@@ -2265,7 +2265,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.34.1';
+var APP_VERSION = '0.34.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2300,23 +2300,45 @@ function rebuildAudio(){
   ensureCtx(); unlockAudio();
 }
 // coming back from Spotify (or a call): reconnect our audio
-function wake(){ if(S.ctx && S.ctx.state!=='running'){ try{ S.ctx.resume(); }catch(e){} } }
+function wake(){ if(S.ctx && S.ctx.state!=='running' && S.ctx.state!=='closed'){ try{ S.ctx.resume(); }catch(e){} } }
 // Leaving the app (for another app or the home screen) pauses the song where it is: iOS silences us in the
 // background anyway. Coming back, WebKit can hand back an audio context that says "running" but stays silent
-// until the app is reopened (Zvi, 0.30.0; WebKit bugs 276016, 291892). So the first tap after coming back
-// (play, a pad) closes it and makes a fresh one inside the tap, the only place iOS surely lets new sound start
-// (made right on return, 0.30.1, it stayed silent in Safari). Not while a song loads (its decoding runs on the
-// context), while recording, or for the live video fallback: there the old one is only resumed.
+// until the app is reopened (Zvi, 0.30.0 and again 0.34.1; WebKit bugs 240646, 263627, 281955). A new context alone
+// did not help (0.30.2): WebKit still believed the phone's audio session was active, so it never asked iOS for it
+// again. It forgets that only when the page holds no audio at all. So on leaving the context is closed and the
+// session type goes back to "auto"; the first tap after coming back (play, a pad) sets the type again and makes a
+// fresh context inside the tap, the only place iOS surely lets new sound start, and plays a moment of silence
+// through a media element, which asks iOS for the audio session by another road. Not while a song loads (its
+// decoding runs on the context), while recording, or for the live video fallback: then it waits until that is over.
 var AWAY=false;
-function goAway(){ if(AWAY) return; AWAY=true; if(S.playing && S.mode==='buffer') pause(); }
-function comeBack(){ if(!AWAY) return; AWAY=false; if(S.ctx) S.fresh=true; wake(); }
-function freshCtx(){
-  S.fresh=false;
-  var old=S.ctx; if(!old) return;
+function canRetire(){ return !S.loading && !REC.on && S.mode!=='live'; }
+function retireCtx(){
+  var old=S.ctx; if(!old || old.state==='closed' || !canRetire()) return;
   if(S.playing) pause();
+  S.fresh=true;   // S.ctx stays (closed) until the tap: it still makes and holds the song's buffers
+  try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){}
+  try{ var p=old.close(); if(p && p.catch) p.catch(function(){}); old.resume=function(){ return Promise.resolve(); }; }catch(e){}
+}
+function goAway(){ if(AWAY) return; AWAY=true; if(S.playing && S.mode==='buffer') pause(); retireCtx(); }
+function comeBack(){ if(!AWAY) return; AWAY=false; if(S.ctx) S.fresh=true; wake(); lateRetire(); }
+// it could not be closed on leaving (a song was loading): close it as soon as it can be, before the next tap
+function lateRetire(){ if(!S.fresh || AWAY || !S.ctx || S.ctx.state==='closed' || S.mode==='live') return;
+  if(canRetire()) retireCtx(); else setTimeout(lateRetire, 400); }
+function freshCtx(){
+  retireCtx(); S.fresh=false;
+  if(!S.ctx) return;
   S.ctx=null; S.padBus=null; PADS=null; S.unlocked=false; S.clkOff=null;
-  try{ old.close(); }catch(e){}
-  ensureCtx(); loadPads();
+  ensureCtx(); silentClip(); loadPads();
+}
+function silentClip(){
+  try{
+    var n=2205, b=new ArrayBuffer(44+n*2), v=new DataView(b), str=function(o,x){ for(var i=0;i<x.length;i++) v.setUint8(o+i,x.charCodeAt(i)); };
+    str(0,'RIFF'); v.setUint32(4,36+n*2,true); str(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,22050,true); v.setUint32(28,44100,true); v.setUint16(32,2,true); v.setUint16(34,16,true); str(36,'data'); v.setUint32(40,n*2,true);
+    var url=URL.createObjectURL(new Blob([b],{type:'audio/wav'})), a=new Audio(), done=function(){ if(!url) return; URL.revokeObjectURL(url); url=null; a.removeAttribute('src'); };
+    a.setAttribute('playsinline',''); a.onended=done; a.src=url;
+    var p=a.play(); if(p && p.catch) p.catch(done);
+  }catch(e){}
 }
 document.addEventListener('visibilitychange', function(){ if(document.hidden) goAway(); else comeBack(); });
 window.addEventListener('pagehide', goAway);
