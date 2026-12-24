@@ -31,20 +31,28 @@ var EL3Z={1:'snare',7:'ride'};
 var STROKE_AT={ rim:{L:[-0.45,0.86],R:[0.45,0.86]}, side:{L:[-0.3,0.6],R:[-0.3,0.6]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
 var KPEDAL = {x:247, y:231}, HPEDAL = {x:142.5, y:244, rot:-32};
 // Each drum kit's own photo for the view from above (Zvi's, edited from kit.jpg so that every drum stays in its place:
-// GEOM fits them all). A kit without one shows kit.jpg. k2: what is seen of a second bass drum (double bass).
-// zl: the color of the words on the snare, to read well on that kit's drumhead.
+// GEOM fits them all). The acoustic kit is kit.jpg, which also stands in for a kit without a photo.
+// k2: what is seen of a second bass drum (double bass). zl: the color of the words on the snare, to read well on that
+// kit's drumhead. dk: the snare / ride are dark, so what is drawn on them is light. snare: its outline, when not round.
 var KIT_PHOTOS = {
+  eighties:{src:'kits/eighties.jpg', dk:['snare'], snare:[[136.5,169.2],[135.5,172.5],[133.8,173.5],[134.6,180.8],[136.2,184.6],[165.4,214.6],[169.2,215.8],[217.9,203.5],[220.4,200.8],[232.5,164.2],[232.4,158.3],[230.8,153.3],[227.7,150.4],[201.7,128.3],[195.8,126.8],[157.5,132.9],[152.5,136.7],[150.4,140.0]]},
+  e808:{src:'kits/e808.jpg', dk:['snare','ride']},
+  d909:{src:'kits/d909.jpg', dk:['ride']},
   rock:{src:'kits/rock.jpg', zl:'#12161d', k2:[[86,99],[96,89],[112,86],[160,87],[171,95],[177,108],[177,121],[165,125],[142,134],[134,113],[116,104],[98,102]]}
 };
 var K2=null, K2_TAP=false;   // the second bass drum on screen now, and whether the last kick tapped was that one
 function setKitPhoto(id){
   var p=KIT_PHOTOS[id]||{src:'kit.jpg'}, im=new Image(), svg=$('kit');
   svg._want=p.src;
-  function show(src, k2, zl){ if(svg._want!==p.src) return; $('photo').setAttribute('href', src); K2=k2||null; K2_TAP=false;
-    if(zl) svg.style.setProperty('--zl', zl); else svg.style.removeProperty('--zl');
-    $('k2fl').setAttribute('d', K2 ? 'M'+K2.map(function(q){ return q.join(' '); }).join('L')+'Z' : ''); }
-  im.onload=function(){ show(p.src, p.k2, p.zl); }; im.onerror=function(){ show('kit.jpg'); }; im.src=p.src;
+  function path(P){ return P ? 'M'+P.map(function(q){ return q.join(' '); }).join('L')+'Z' : ''; }
+  function show(q){ if(svg._want!==p.src) return; $('photo').setAttribute('href', q.src); K2=q.k2||null; K2_TAP=false;
+    if(q.zl) svg.style.setProperty('--zl', q.zl); else svg.style.removeProperty('--zl');
+    ['snare','ride'].forEach(function(d){ svg.classList.toggle('dk-'+d, !!q.dk && q.dk.indexOf(d)>=0); });
+    $('clip-snare').innerHTML = q.snare ? '<path d="'+path(q.snare)+'"/>' : clipOval(GEOM.snare); svg.classList.toggle('hex', !!q.snare);
+    $('k2fl').setAttribute('d', path(K2)); }
+  im.onload=function(){ show(p); }; im.onerror=function(){ show({src:'kit.jpg'}); }; im.src=p.src;
 }
+function clipOval(g){ return '<ellipse cx="'+g.cx+'" cy="'+g.cy+'" rx="'+(g.rx+1.5)+'" ry="'+(g.ry+1.5)+'"/>'; }
 function inPoly(P, x, y){ for(var c=false, i=0, j=P.length-1;i<P.length;j=i++) if((P[i][1]>y)!==(P[j][1]>y) && x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0]) c=!c; return c; }
 
 // ---------------- SVG kit built on the photo ----------------
@@ -61,7 +69,7 @@ function buildKit(){
     '<radialGradient id="gSpark"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".4" stop-color="#fff4d6" stop-opacity=".7"/><stop offset="1" stop-color="#ffd36b" stop-opacity="0"/></radialGradient>'+
     '<linearGradient id="gShoe" x1="0" x2="1"><stop offset="0" stop-color="#0b0c0f"/><stop offset=".5" stop-color="#2a2e37"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>');
   ORDER.forEach(function(id){ var g=GEOM[id];
-    h.push('<clipPath id="clip-'+id+'" clipPathUnits="userSpaceOnUse"><ellipse cx="'+g.cx+'" cy="'+g.cy+'" rx="'+(g.rx+1.5)+'" ry="'+(g.ry+1.5)+'"/></clipPath>'); });
+    h.push('<clipPath id="clip-'+id+'" clipPathUnits="userSpaceOnUse">'+clipOval(g)+'</clipPath>'); });
   h.push('</defs>');
   h.push('<use href="#photo"/><path id="k2fl" fill="#ffb48a" opacity="0" style="mix-blend-mode:screen"/>');
   ORDER.forEach(function(id){ var g=GEOM[id], sc=g.sc||1, rx=g.rx*sc, ry=g.ry*sc;
@@ -2285,7 +2293,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.35.0';
+var APP_VERSION = '0.36.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

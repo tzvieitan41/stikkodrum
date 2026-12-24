@@ -403,7 +403,8 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
 /* ---------- zones inside the snare and the ride (top view) ---------- */
 .zl text{fill:var(--zl,rgba(52,60,74,.8));font-weight:600;font-family:inherit;pointer-events:none}
 .zl.pill rect{fill:rgba(12,14,19,.55)} .zl.pill text{fill:#eef0f5}
-.zl.on text{fill:#1d6fd1;font-weight:800} .zl.pill.on rect{fill:rgba(12,14,19,.92)} .zl.pill.on text{fill:#ffd36b}
+#kit.dk-snare{--zl:#eef0f5} #kit.dk-snare #p-snare ellipse[stroke-dasharray],#kit.dk-ride #p-ride ellipse[stroke-dasharray]{stroke:rgba(255,255,255,.38)}
+.zl.on text{fill:#1d6fd1;font-weight:800} #kit.dk-snare .zl.on:not(.pill) text{fill:#5aa9ff} #kit.hex #p-snare .ring{display:none} .zl.pill.on rect{fill:rgba(12,14,19,.92)} .zl.pill.on text{fill:#ffd36b}
 /* ---------- big snare: one drum filling the screen, with zones for every snare sound ---------- */
 #bigBtns{position:absolute;bottom:8px;inset-inline-start:8px;display:flex;gap:6px;z-index:2}
 #bigSnareBtn,#bigRideBtn{display:flex;align-items:center;gap:5px;background:rgba(12,14,19,.72);color:var(--accent2);
