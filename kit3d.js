@@ -91,9 +91,9 @@ function feet(){
 }
 function footPress(key, arr, v){
   var i=adv(key,arr,v), p=0;
-  if(i<arr.length){ var dt=arr[i].t-v; if(dt<0.07) p=Math.max(p,1-dt/0.07); }
-  if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,1-da/0.13); }
-  return ease(p);
+  if(i<arr.length){ var dt=arr[i].t-v; if(dt<0.07) p=Math.max(p,pedalIn(1-dt/0.07)); }
+  if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,ease(1-da/0.13)); }
+  return p;
 }
 var TAP_KICK='kick', tapKickAt=-9;
 function leftOnKick(v){ // is the left foot on its kick pedal now? (during a fast run, or just tapped there)

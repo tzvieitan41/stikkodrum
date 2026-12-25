@@ -85,8 +85,11 @@ def main():
     limiter = 'aresample=176400,alimiter=limit=0.87:attack=3:release=70:level=false,aresample=44100'    # delays by 3 ms: both files go through it
     write(full + a.lift * drums, 'demo.mp3', 'volume=3dB,' + limiter)
     write(drums, 'drums.mp3', 'volume=5dB,' + limiter)
+    # where the sound starts in the finished file: app.js (demoInTime) compares it with what the browser decodes
+    x = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(a.out, 'demo.mp3'), '-f', 'f32le', '-ac', '2', '-ar', '44100', '-'], capture_output=True, check=True).stdout, np.float32).reshape(-1, 2)
+    first = round(float(np.argmax(np.abs(x.sum(1)) >= .1)) / 44100, 4)
     json.dump({'about': 'StikkoDrum demo song, made in GarageBand by the project owner (December 2026). The hits were read from the drum track alone by tools/demo/from_garageband.py.',
-               'bpm': a.bpm, 'beats': [round(lead + i * 60 / a.bpm, 4) for i in range(a.bars * 4)], 'hits': hits}, open(os.path.join(a.out, 'demo.json'), 'w'), separators=(',', ':'))
+               'bpm': a.bpm, 'first': first, 'beats': [round(lead + i * 60 / a.bpm, 4) for i in range(a.bars * 4)], 'hits': hits}, open(os.path.join(a.out, 'demo.json'), 'w'), separators=(',', ':'))
     print(len(hits), 'hits', dict(collections.Counter(h[1] for h in hits)))
 
 if __name__ == '__main__': main()

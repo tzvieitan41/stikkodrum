@@ -328,7 +328,7 @@ function loadFile(file, fromList){
       var src = stem || buf;
       if(stem){ S.stem=stem; S.sepOk=true; listenReady(100); if(S.htdEarly) setMsg(t('htdLast')); }
       if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null;   // the demo song comes with its own hits and drum track
-        return file.demo.drums.then(function(ab){ return ab && decode(ab); }).then(function(b){ if(b && token===S.fileToken) S.ownDrums=b; }, function(){}).then(function(){ return file.demo; }); }
+        return file.demo.drums.then(function(ab){ return ab && decode(ab); }).then(function(b){ if(b && token===S.fileToken) S.ownDrums=b; }, function(){}).then(function(){ return demoInTime(file.demo, buf); }); }
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
       if(!S.htdEarly) overlay(true,t('analyzing'),0.05);
@@ -1173,6 +1173,15 @@ $('playBtn').addEventListener('click', function(){
 });
 $('stopBtn').addEventListener('click', function(){ stopAll(); });
 // the demo song: made in GarageBand (tools/demo/from_garageband.py), with its own hits; opens like any song
+// Its hits were read outside the browser, and Safari leaves the MP3 encoder's silence (25 ms) at the start of what it
+// decodes, so there every hit was shown before its sound. Where the song really starts here is compared with where it
+// starts in the file (first), and the hits and the beats move by the difference (and 4 ms, from the start of an attack to where it is heard).
+function demoInTime(d, buf){
+  var a=buf.getChannelData(0), b=buf.numberOfChannels>1?buf.getChannelData(1):a, sr=buf.sampleRate, n=Math.min(buf.length, 2*sr), i=0;
+  while(i<n && Math.abs(a[i]+b[i])<0.1) i++;
+  var off=i/sr-d.first+0.004; if(!d.first || i>=n || Math.abs(off)>0.2) return d;
+  return {hits:d.hits.map(function(h){ var o={}; for(var k in h) o[k]=h[k]; o.t=h.t+off; return o; }), bpm:d.bpm, beats:d.beats.map(function(t){ return t+off; }), off:off};
+}
 $('demoBtn').addEventListener('click', function(){
   ensureCtx();
   function get(u, how){ return fetch(u).then(function(r){ if(!localOk(r)) throw new Error(r.status); return r[how](); }); }
@@ -1180,7 +1189,7 @@ $('demoBtn').addEventListener('click', function(){
   var alone=get('demo/drums.mp3','arrayBuffer').catch(function(){ return null; });
   Promise.all([get('demo/demo.mp3','blob'), get('demo/demo.json','json')]).then(function(x){
     var b=x[0], d=x[1], f; try{ f=new File([b], t('demoName'), {type:'audio/mpeg'}); }catch(e){ f=b; f.name=t('demoName'); }
-    f.demo={hits:d.hits.map(function(h){ var o={t:h[0], d:h[1], v:h[2]}; if(h[3]) o.a=h[3]; return o; }), bpm:d.bpm, beats:d.beats, drums:alone};
+    f.demo={hits:d.hits.map(function(h){ var o={t:h[0], d:h[1], v:h[2]}; if(h[3]) o.a=h[3]; return o; }), bpm:d.bpm, beats:d.beats, first:d.first, drums:alone};
     loadFile(f);
   }).catch(function(){ setMsg(t('demoFail')); });
 });
@@ -1434,11 +1443,14 @@ function drawHand(k, pose){
   else q.spark.setAttribute('opacity', 0);
 }
 function setLine(el,a,b){ el.setAttribute('x1',a[0]); el.setAttribute('y1',a[1]); el.setAttribute('x2',b[0]); el.setAttribute('y2',b[1]); }
+// how far down the kick pedal is, u = 1 at the stroke: before it the beater speeds up and meets the head at full speed exactly
+// on time (slowing down first, it seemed to arrive before the sound), and after it it falls back softly
+function pedalIn(u){ return u*u; }
 function kickPress(v, right){   // right: only the strokes of the right foot (double bass)
   var arr=right||S.kicks, i=adv(right?'kickR':'kick',arr,v), p=0;
-  if(i<arr.length){ var dt=arr[i].t-v; if(dt<0.07) p=Math.max(p,1-dt/0.07); }
-  if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,1-da/0.13); }
-  return ease(p);
+  if(i<arr.length){ var dt=arr[i].t-v; if(dt<0.07) p=Math.max(p,pedalIn(1-dt/0.07)); }
+  if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,ease(1-da/0.13)); }
+  return p;
 }
 // The hi-hat over time: an open hit opens it, and a closed hit closes it. So does the left foot (the "chick"): after
 // an open hit the foot closes the hi-hat on the next beat, or halfway to the next open hit (disco: open on the
@@ -2342,7 +2354,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.40.2';
+var APP_VERSION = '0.40.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
