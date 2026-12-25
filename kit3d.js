@@ -50,11 +50,12 @@ var SHOULDER = {L:[-58.1,-34,100], R:[47.7,-36,100]};
 var EL3 = ['kick','snare','hh','hh','t1','t2','ft','ride','c1','c2'];
 
 // head basis: a = across (to the right), b = in the head's plane away from the drummer (up, for the kick)
-IDS.forEach(function(id){ var o=KIT[id], ref=Math.abs(o.n[2])>0.5?[0,1,0]:[0,0,1];
+function headBasis(o){ var ref=Math.abs(o.n[2])>0.5?[0,1,0]:[0,0,1];
   o.a = Math.abs(o.n[2])>0.5 ? unit(cross(ref,o.n)) : unit(cross(o.n,ref));
   if(o.a[0]<0) o.a=mul(o.a,-1);
   o.b = unit(cross(o.n,o.a)); if(Math.abs(o.n[2])>0.5 && o.b[1]<0) o.b=mul(o.b,-1); if(Math.abs(o.n[2])<=0.5 && o.b[2]<0) o.b=mul(o.b,-1);
-});
+}
+IDS.forEach(function(id){ headBasis(KIT[id]); });
 function onHead(id, x, y, up){ var o=KIT[id]; return add(add(add(o.c, mul(o.a,x)), mul(o.b,y)), mul(o.n, up||0)); }
 function hitPoint(k, d, a){
   var id=EL3[d], s=STRIKE[k][d]||[0,0], up=0.6;
@@ -69,12 +70,11 @@ function restPoint(k){ return k==='L' ? add(hitPoint('L',1),[2,-4,9]) : add(hitP
 var POSE3 = {hit:hitPoint, rest:restPoint};
 
 // ---------- double bass (heavy rock): two kick drums, the left foot takes every other stroke of a fast run ----------
-var ONE_KICK={c:KIT.kick.c, r:KIT.kick.r}, KICK_PEDAL2=null;
+var KICK_PEDAL2=null;
 function pedalAt(x){ return {heel:[x,-2,2], toe:[x,26,10], pivot:[x,35,10], beat:[x,37.2,35.5]}; }
 function arrange(two){
-  var k=KIT.kick, P=pedalAt(two?32:4);
-  k.c = two ? [36,46,31.5] : ONE_KICK.c; k.r = two ? 31 : ONE_KICK.r;
-  Object.keys(P).forEach(function(q){ KICK_PEDAL[q]=P[q]; });
+  var k=KIT.kick, P=pedalAt(32);
+  if(two){ k.c=[36,46,31.5]; k.r=31; Object.keys(P).forEach(function(q){ KICK_PEDAL[q]=P[q]; }); }   // otherwise: where useGeom() put them
   var i=IDS.indexOf('kick2'); if(i>=0) IDS.splice(i,1);
   if(two){ KIT.kick2={kind:'kick', c:[-58,46,31.5], r:31, depth:k.depth, n:k.n, a:k.a, b:k.b}; IDS.unshift('kick2'); KICK_PEDAL2=pedalAt(-52); }
   else { delete KIT.kick2; KICK_PEDAL2=null; }
@@ -106,7 +106,46 @@ function leftOnKick(v){ // is the left foot on its kick pedal now? (during a fas
 // ---------- camera ----------
 var CAM = {pos:[2,-128,176], at:[4,40,54]};
 var fw, rt, upv, VW={s:1, ox:0, oy:0};
-(function(){ fw=unit(sub(CAM.at,CAM.pos)); rt=unit(cross(fw,[0,0,1])); upv=cross(rt,fw); })();
+function aim(){ fw=unit(sub(CAM.at,CAM.pos)); rt=unit(cross(fw,[0,0,1])); upv=cross(rt,fw); }
+aim();
+
+// ---------- a real photo instead of the drawing ----------
+// A kit listed in ANGLE_PHOTOS is shown as a photo: kits/angle/<kit>.jpg (without the cymbals) and <kit>-cym.jpg (the
+// cymbals, drawn over it so they still swing). Both are made by tools/angle_photo.py. The sticks, the glow, the zones and
+// the taps are the same code as in the drawing: PHOTO holds the camera and the place of every drum in space, measured
+// from the photo, so they land on the drums in the picture. Until the photo is in, or if it can't be loaded, the kit is drawn.
+var ANGLE_PHOTOS={acoustic:1};
+var PHOTO={w:2576, h:1191, f:1087.17, cx:1312.83, cy:861.57, pos:[4.14,-58.9,157.62], at:[3.37,21.29,30.86],
+  kick:{heel:[-0.44,-6.72,2], toe:[-0.15,27.89,9], pivot:[1,30,9], beat:[1,32,30]}, hat:{heel:[-74.62,-13.32,2], toe:[-89.76,9.71,9]},
+  kit:{ kick:{c:[2.13,33.03,29.88], r:28, depth:36, n:[0,-1,0]}, snare:{c:[-36.61,10.19,72.07], r:23.28, depth:22, n:[0.0991,-0.1251,0.9872]},
+    t1:{c:[-18.8,40.14,93.35], r:15, depth:18, n:[0.1156,-0.3282,0.9375]}, t2:{c:[22.53,39.85,92.94], r:16, depth:20, n:[0.007,-0.3439,0.939]},
+    ft:{c:[43.71,6.66,72.05], r:21, depth:42, n:[-0.0966,-0.1171,0.9884]}, hh:{c:[-81.84,22.25,81.77], r:20, n:[0.0696,-0.1522,0.9859]},
+    c1:{c:[-56.69,53.81,100.76], r:23, n:[0.0858,-0.1838,0.9792]}, ride:{c:[89.46,26.59,75.53], r:26, n:[-0.1023,-0.2038,0.9737]},
+    c2:{c:[59.7,53.89,100.73], r:23, n:[-0.0688,-0.194,0.9786]} },
+  cut:{ hh:[218,412,462,346,0,0], c1:[456,48,502,346,480,0], ride:[1862,398,558,436,0,362], c2:[1640,52,500,350,576,362] }};   // x, y, w, h in the photo; x, y in -cym.jpg
+var DRAWN={pos:CAM.pos, at:CAM.at, kick:{heel:KICK_PEDAL.heel, toe:KICK_PEDAL.toe, pivot:KICK_PEDAL.pivot, beat:KICK_PEDAL.beat}, hat:{heel:HH_PEDAL.heel, toe:HH_PEDAL.toe}, kit:{}};
+IDS.forEach(function(id){ var o=KIT[id]; DRAWN.kit[id]={c:o.c, r:o.r, depth:o.depth, n:o.n}; });
+var PHO=null, PICS={}, LOOK='acoustic', PCYM={};   // PHO: the photo on show now (null: the drawn kit)
+function useGeom(g){
+  CAM.pos=g.pos; CAM.at=g.at; aim();
+  Object.keys(g.kick).forEach(function(q){ KICK_PEDAL[q]=g.kick[q]; }); HH_PEDAL.heel=g.hat.heel; HH_PEDAL.toe=g.hat.toe;
+  Object.keys(g.kit).forEach(function(id){ var o=KIT[id], q=g.kit[id]; o.c=q.c; o.r=q.r; o.depth=q.depth; o.n=q.n; headBasis(o); });
+}
+function pics(id){
+  if(!ANGLE_PHOTOS[id]) return null; if(PICS[id]) return PICS[id];
+  var p=PICS[id]={back:new Image(), cym:new Image(), left:2, wait:true};
+  function done(){ if(--p.left) return; p.ok=true; if(LOOK===id) dress(); }
+  function bad(){ if(PICS[id]===p) delete PICS[id]; p.wait=false; p.bad=true; if(LOOK===id) dress(true); }   // tried again the next time this kit is chosen
+  p.back.onload=p.cym.onload=done; p.back.onerror=p.cym.onerror=bad;
+  p.back.src='kits/angle/'+id+'.jpg'; p.cym.src='kits/angle/'+id+'-cym.jpg';
+  setTimeout(function(){ if(!p.ok && !p.bad){ p.wait=false; if(LOOK===id) dress(); } }, 2500);   // a slow network: draw the kit meanwhile
+  return p;
+}
+function dress(drawn){ // put on the look of the chosen kit
+  var p=drawn ? null : pics(LOOK); PHO = p && (p.ok || p.wait) ? p : null;
+  useGeom(PHO ? PHOTO : DRAWN); arrange(!!TH.double); ready=false;
+}
+function photoAt(c, img, x, y, w, h, sx, sy){ var k=VW.s/PHOTO.f; c.drawImage(img, sx, sy, w, h, VW.ox+k*(x-PHOTO.cx), VW.oy+k*(y-PHOTO.cy), k*w, k*h); }
 function proj(p){ var d=sub(p,CAM.pos), zc=dot(d,fw); return [VW.ox+VW.s*dot(d,rt)/zc, VW.oy-VW.s*dot(d,upv)/zc, zc]; }
 function ring(c, a, b, r, n, a0, a1){ var out=[]; a0=a0||0; a1=a1===undefined?2*Math.PI:a1;
   for(var i=0;i<=n;i++){ var f=a0+(a1-a0)*i/n; out.push(proj(add(c, add(mul(a,r*Math.cos(f)), mul(b,r*Math.sin(f)))))); } return out; }
@@ -185,6 +224,10 @@ var cv, ctx, lane, lctx, W=0, H=0, LW=0, LH=0, SH=0, DPR=1, BG=null, SPR={}, rea
 function makeCanvas(w,h){ var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*DPR)); c.height=Math.max(1,Math.round(h*DPR)); var x=c.getContext('2d'); x.setTransform(DPR,0,0,DPR,0,0); return {c:c, x:x}; }
 
 function fit(){
+  if(PHO){ // the whole kit in the photo (x 228-2414, y 56-1191), centered; the photo's edges fade into the background
+    var k=Math.min(W/2250, H/1165), cx=1321, spare=H-k*PHOTO.h;
+    if(k*PHOTO.w>W) cx=Math.min(cx, PHOTO.w-W/2/k);
+    VW={s:k*PHOTO.f, ox:W/2+k*(PHOTO.cx-cx), oy:spare*(spare>0?0.62:0.5)+k*PHOTO.cy}; return; }
   // project with a unit scale, then scale and center the kit in the canvas (room at the top for the name)
   VW={s:1, ox:0, oy:0};
   var pts=[];
@@ -228,6 +271,7 @@ function drawFloor(c){
 }
 function drawBG(){
   var b=makeCanvas(W,H), c=b.x;
+  if(PHO){ c.fillStyle='#08090c'; c.fillRect(0,0,W,H); c.imageSmoothingQuality='high'; if(PHO.ok) photoAt(c, PHO.back, 0, 0, PHOTO.w, PHOTO.h, 0, 0); PCYM={}; BG=b.c; return; }
   var g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,TH.bg[0]); g.addColorStop(0.35,TH.bg[1]); g.addColorStop(1,TH.bg[2]); c.fillStyle=g; c.fillRect(0,0,W,H);
   // a soft spotlight on the kit
   var cc=proj([6,40,0]); var sg=c.createRadialGradient(cc[0],cc[1]-H*0.15,10,cc[0],cc[1]-H*0.1,Math.max(W,H)*0.75);
@@ -262,6 +306,10 @@ function pedalBase(c, P){
 // ---------- drums: drawn once into their own little images ----------
 function drumSprite(id){
   var o=KIT[id], N=56, top=o.c, kind=o.kind==='kick';
+  if(PHO){ // the drum is in the photo: only the outlines, for its glow (for the kick, also the drums that hide part of it)
+    SPR[id]={img:null, head:ring(o.c,o.a,o.b,o.r-1.2,N), hoop:ring(o.c,o.a,o.b,o.r,N), tr:discT(o.c,o.a,o.b,o.r),
+      over: kind ? ['snare','t1','t2','ft'].map(function(q){ var d=KIT[q]; return hull(ring(d.c,d.a,d.b,d.r+0.6,40).concat(ring(sub(d.c,mul(d.n,d.depth)),d.a,d.b,d.r+0.6,40))); }) : null};
+    return; }
   if(TH.flat || TH.big){ var k=TH.big||1; o={kind:o.kind, c:o.c, a:o.a, b:o.b, n:o.n, r:o.r*k, depth:o.depth*(kind?0.8:(TH.flat||1)), lugs:o.lugs, metal:o.metal}; }
   var bot=sub(o.c,mul(o.n,o.depth));
   var T=dring(top,o.a,o.b,o.r+0.6,N), B=dring(bot,o.a,o.b,o.r+0.6,N), Hd=dring(top,o.a,o.b,o.r-0.4,N);
@@ -355,6 +403,16 @@ function drawVisibleArc(c, o, at, pts, visible){
 // ---------- cymbals (drawn every frame: they swing when hit) ----------
 var CONIC = !!(window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype.createConicGradient);
 function cymBasis(n){ var a=unit(cross([0,1,0],n)); if(a[0]<0) a=mul(a,-1); var b=unit(cross(n,a)); if(b[1]<0) b=mul(b,-1); return [a,b]; }
+function photoCym(c, id, cen, n, glow){ // a cymbal cut out of the photo, moved from its place at rest to where it swings now
+  var o=KIT[id], p=PCYM[id], b0=cymBasis(o.n), q=PHOTO.cut[id];
+  if(!p){ var e=ring(o.c,b0[0],b0[1],o.r,72), k=VW.s/PHOTO.f, x=Math.floor(VW.ox+k*(q[0]-PHOTO.cx))-1, y=Math.floor(VW.oy+k*(q[1]-PHOTO.cy))-1, w=Math.ceil(k*q[2])+3, h=Math.ceil(k*q[3])+3, s=makeCanvas(w,h);
+    s.x.translate(-x,-y); s.x.imageSmoothingQuality='high'; poly(s.x,e,true); s.x.clip(); photoAt(s.x, PHO.cym, q[0], q[1], q[2], q[3], q[4], q[5]);
+    p=PCYM[id]={img:s.c, x:x, y:y, w:w, h:h, inv:new DOMMatrix(discT(o.c,b0[0],b0[1],o.r)).inverse()}; }
+  c.save();
+  if(cen!==o.c || n!==o.n){ var b=cymBasis(n), M=new DOMMatrix(discT(cen,b[0],b[1],o.r)).multiply(p.inv); c.transform(M.a,M.b,M.c,M.d,M.e,M.f); }
+  c.drawImage(p.img,p.x,p.y,p.w,p.h); c.restore();
+  if(glow>0.02) cymGlow(c, cen, n, o.r, glow, ACC[id]);
+}
 function cymbal(c, cen, n, r, glow, accent){
   var ab=cymBasis(n), a=ab[0], b=ab[1];
   var ppc=pxPerCm(cen);
@@ -415,7 +473,7 @@ function shoe(c, P, press, label, glow){
   var heel=P.heel, toe=add(P.toe,[0,0,-6.5*press]), dir=unit(sub(toe,heel)), side=[1,0,0], up=unit(cross(side,dir));
   // footboard
   var fb=[add(heel,[-4,0,0]),add(heel,[4,0,0]),add(toe,[4,0,0]),add(toe,[-4,0,0])].map(proj);
-  poly(c,fb,true); c.fillStyle=lin(c,fb[0][0],0,fb[1][0],0,CHROME); c.fill(); c.strokeStyle='#30343a'; c.lineWidth=0.8; c.stroke();
+  if(!PHO){ poly(c,fb,true); c.fillStyle=lin(c,fb[0][0],0,fb[1][0],0,CHROME); c.fill(); c.strokeStyle='#30343a'; c.lineWidth=0.8; c.stroke(); }
   if(glow>0.02){ var gp=[add(heel,[-7,-3,0]),add(heel,[7,-3,0]),add(toe,[7,4,0]),add(toe,[-7,4,0])].map(proj);   // the pedal lights up as the foot closes the hi-hat
     c.save(); c.shadowColor=ACC.hh; c.shadowBlur=14*glow; poly(c,gp,true); c.strokeStyle=hexA(ACC.hh,0.9*glow); c.lineWidth=2.2; c.stroke(); c.fillStyle=hexA(ACC.hh,0.16*glow); c.fill(); c.restore(); }
   // shoe: a dark sole and upper resting on the board
@@ -513,6 +571,7 @@ function lastHit(id, v){
 }
 function drumFlash(c, id, lh){
   var s=SPR[id], dur=0.45; if(!s || !(lh.age>=0) || lh.age>dur) return;
+  if(s.over){ c.save(); s.over.forEach(function(P){ poly(c,P,true); c.rect(0,0,W,H); c.clip('evenodd'); }); }
   var a=lh.age/dur, vel=lh.v, m=s.tr, col=ACC[id==='kick2'?'kick':id];
   if(id==='snare' && (lh.a==='rim' || lh.a==='side')){ zoneFlash(c, 'snare', lh, m, s); return; }
   c.save(); poly(c,s.head,true); c.clip(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
@@ -522,6 +581,7 @@ function drumFlash(c, id, lh){
   c.restore();
   var gl=Math.max(0,1-lh.age/0.3)*Math.min(1,vel+0.25);
   if(gl>0.02) glowRing(c, s.hoop, col, gl);
+  if(s.over) c.restore();
 }
 function swing(id, lh, strength){ // cymbal swing after a hit: the edge nearest the drummer dips, then it rocks
   var o=KIT[id]; if(!(lh.age>=0) || lh.age>3) return null;
@@ -546,17 +606,23 @@ function render(v){
   var nowMs=performance.now();
   if(IOS && nowMs-lastCheck>2000){ lastCheck=nowMs; if(cachesLost()){ console.warn('kit pictures lost: drawing them again'); layout(); if(!ready) return; } }
   var c=ctx; c.setTransform(DPR,0,0,DPR,0,0); c.drawImage(BG,0,0,W,H);
+  if(PHO && !PHO.ok){ renderLane(v); return; }   // the photo is still loading
   var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), two=!!KICK_PEDAL2, kp=two ? footPress('footR',feet().R,v) : kickPress(v);
   var onKick=leftOnKick(v), kp2=two ? footPress('footL2',feet().L,v) : 0;
   if(two && TAP_KICK==='kick2' && performance.now()/1000-tapKickAt<0.13) kp2=Math.max(kp2,1-(performance.now()/1000-tapKickAt)/0.13);
   var lhs={}; IDS.forEach(function(id){ lhs[id]=lastHit(id,v); });
   var footAge=hatFootAge(v); if(footAge<lhs.hh.age) lhs.hh={age:footAge, v:0.45, a:null};   // the foot closed the hi-hat: a soft "chick"
   ORDER3.forEach(function(id){
-    if(id==='kpedal'){ kickPedal(c,kp,KICK_PEDAL); return; }
+    if(id==='kpedal'){ if(!PHO) kickPedal(c,kp,KICK_PEDAL); return; }
     if(id==='kpedal2'){ kickPedal(c,kp2,KICK_PEDAL2); return; }
     var o=KIT[id], lh=lhs[id];
-    if(SPR[id]){ var s=SPR[id]; c.drawImage(s.img,s.x,s.y,s.w,s.h); drumFlash(c,id,lh); if(id==='snare') zones(c,'snare',s.tr,lh); return; }
+    if(SPR[id]){ var s=SPR[id]; if(s.img) c.drawImage(s.img,s.x,s.y,s.w,s.h); drumFlash(c,id,lh); if(id==='snare') zones(c,'snare',s.tr,lh); return; }
     var glow = lh.age>=0 && lh.age<0.7 ? Math.max(0,1-lh.age/0.7)*Math.min(1,lh.v+0.2) : 0;
+    if(PHO){ // cymbals from the photo
+      var sp = id==='hh' ? (hatOpen>0.05 ? swing('hh',lh,3*hatOpen) : null) : swing(id,lh,id==='ride'?2.2:6);
+      photoCym(c, id, id==='hh' && hatOpen>=0.01 ? add(o.c,[0,0,4.6*hatOpen]) : o.c, sp||o.n, id==='ride'?0:glow);
+      if(id==='ride'){ var rp=cymBasis(sp||o.n); zones(c, 'ride', discT(o.c, rp[0], rp[1], o.r), lh, glow); }
+      return; }
     if(id==='hh'){ // closed, the two cymbals are clamped together; open, the top one rings and rocks
       var bot=[o.c[0],o.c[1],o.c[2]-1.4], top=add(o.c,[0,0,0.2+4.6*hatOpen]);   // the gap is a little wider than real, so it reads on a phone
       cymCached(c, 'hhBot', bot, o.n, o.r, 0, ACC.hh);
@@ -585,10 +651,10 @@ function render(v){
 // Each zone is labelled, and lights up when it is struck (a hit in the song, or a tap). In the disc's own
 // coordinates: x across, y away from the drummer (negative = the side nearest the drummer), 1 = the edge.
 var ZONES = {
-  snare:[{k:'center', at:[0,0.06]}, {k:'edge', at:[0,0.76]}, {k:'rim', at:[0.8,-0.6], out:1}, {k:'side', at:[0,-1.2], out:1}],
+  snare:[{k:'center', at:[0,0.06]}, {k:'edge', at:[0,0.76], pho:[0,-0.76]}, {k:'rim', at:[0.8,-0.6], out:1}, {k:'side', at:[0,-1.2], out:1}],
   ride: [{k:'bow', at:[-0.56,0.05]}, {k:'edge', at:[0.42,-0.86]}]
 };
-var ZFONT=null;
+var ZFONT=null;   // (pho in ZONES: the word's place in the photo, clear of the logo on the head)
 function zoneKey(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='edge' ? 'edge' : 'bow'; }
 function tx(m, x, y){ return [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]]; }
 function zoneFlash(c, id, lh, m, s){ // rimshot and cross-stick on the snare: the rim lights up, the head only a little
@@ -622,7 +688,7 @@ function zones(c, id, m, lh, glow){
   if(!ZFONT){ try{ ZFONT=getComputedStyle(document.body).fontFamily; }catch(e){ ZFONT='sans-serif'; } }
   c.save(); c.textAlign='center'; c.textBaseline='middle';
   ZONES[id].forEach(function(z){
-    var p=tx(m, z.at[0], z.at[1]), on = zk===z.k, txt=zoneWord(id, z.k);
+    var q = PHO && z.pho || z.at, p=tx(m, q[0], q[1]), on = zk===z.k, txt=zoneWord(id, z.k);
     c.font=(on?'700 ':'600 ')+(on?12:10.5)+'px '+ZFONT;
     if(z.out || id==='ride'){ // on the dark floor or on the gold: a small dark pill under the word
       var w=c.measureText(txt).width+8; c.fillStyle= on ? 'rgba(12,14,19,.85)' : 'rgba(12,14,19,.5)';
@@ -818,7 +884,8 @@ function setView(angle, silent){
   if(api.on){ requestAnimationFrame(function(){ layout(); layoutLane(); }); }
 }
 api.setView=setView;
-api.setTheme=function(id){ TH=THEMES[id]||THEMES.acoustic; arrange(!!TH.double); ready=false; };
+api.setTheme=function(id){ TH=THEMES[id]||THEMES.acoustic; LOOK=id; dress(); };
+api.photo=function(){ return PHO ? (PHO.ok?'shown':'loading') : null; };
 api.feet=api._feet=feet;
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
