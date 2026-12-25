@@ -34,6 +34,7 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
   - `e808`, `d909`: made from scratch in code (sine and noise synthesis); nothing recorded.
   - `lofi`: the acoustic kit above, filtered, crushed and saturated.
   - `eighties`: synthesized in code together with the acoustic kit above, with a gated reverb.
+  - `jazz`: a kit played with brushes, recordings of **Swirly Drums** by Karoryfer Samples ([sfzinstruments/karoryfer.swirly-drums](https://github.com/sfzinstruments/karoryfer.swirly-drums), listed as CC0 1.0 on https://sfzinstruments.github.io/drums/), trimmed, levelled and with a little room.
   - All CC0 like their sources. Commercial use: **allowed**.
 
 ## Drum kit picture

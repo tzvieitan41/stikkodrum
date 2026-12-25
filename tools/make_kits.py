@@ -8,10 +8,13 @@
   lofi   the acoustic kit as on an old sampler: dull, crushed to 10 bits, saturated, a little slower
   eighties  a 1980s kit made here from scratch and from the acoustic kit: gated reverb on kick, snare and toms,
          synth toms that fall in pitch, bright electronic hats and long cymbals
+  jazz   a kit played with brushes: recordings of Karoryfer's Swirly Drums (CC0), and one more sound, sweep.wav, a
+         brush swept over the snare's head (the app plays it at the snare's edge)
 
 Every file: 16-bit mono 44.1 kHz WAV, as the app reads them (wavBuffer in app.js); each pad's level matched to the
 acoustic kit's, so PAD_MIX keeps the balance. Usage: python3 tools/make_kits.py SONIC_PI_SAMPLES_DIR
 (the 1980s kit alone, without the samples: python3 tools/make_kits.py --eighties)
+(the jazz kit alone: python3 tools/make_kits.py --jazz SWIRLY_DRUMS_DIR, github.com/sfzinstruments/karoryfer.swirly-drums)
 """
 import os, subprocess, sys
 import numpy as np
@@ -185,10 +188,40 @@ def eighties(ref):
     print('eighties done')
 
 
+def jazz(ref, d):
+    s = lambda name: read(os.path.join(d, 'Samples', name + '.wav'))
+    def both(a, b, g):                            # two microphones of one hit, the second turned over if it cancels the first
+        n = min(len(a), len(b)); a, b = a[:n], b[:n]
+        return a + g * b * (1 if np.dot(lp(a, 400), lp(b, 400)) >= 0 else -1)
+    air = lambda x: room(x, 0.8, 0.2, 0.14)       # a small club
+    def quiet(x, f, tau):                         # the soft recordings are turned up a lot: their hiss dies away with the hit
+        a = np.abs(x); i = int(np.argmax(a > 0.05 * a.max())); g = np.ones(len(x)); g[i:] = np.exp(-np.arange(len(x) - i) / SR / tau)
+        lo = lp(lp(x, f), f); return lo + (x - lo) * g
+    kit = {
+        'kick': air(quiet(both(s('marching_kick/marching_kick_vl16_rr1_beater'), s('marching_kick/marching_kick_vl16_rr1_reso'), 0.8), 300, 0.08)),
+        'snare': air(both(s('snare_main/snare_hit_vl9_rr2_top'), s('snare_main/snare_hit_vl9_rr2_btm'), 0.9)),
+        'hh': s('hat_closed/hh_closed_vl8_rr1'), 'hho': s('hat_open/hh_open_vl9_rr1'), 'hhp': s('hat_foot/hh_foot_vl7_rr1'),
+        't1': air(quiet(s('tom_vhi/tom_vhi_vl8_rr1'), 700, 0.09)), 't2': air(quiet(s('tom_xmed/tom_xmed_vl8_rr1'), 550, 0.1)), 'ft': air(quiet(s('tom_floor/tom_floor_vl8_rr1'), 400, 0.12)),
+        'ride': s('ride/ride_vl9_rr1'), 'ride-edge': s('ride/ride_vl13_rr1'), 'c1': s('crash/crash_vl9_rr1'), 'c2': s('splash/splash_vl9_rr1'),
+    }
+    for k in PADS:
+        x = kit[k] if k in ('kick', 'ft') else hp(kit[k], 250 if k[0] in 'hrc' else 60)      # cymbals: no rumble
+        a = np.abs(x); x = x[max(0, int(np.argmax(a > 0.05 * a.max())) - int(0.002 * SR)):]      # start at the hit
+        save('jazz', k, x, ref[k])
+    x = hp(s('snare_stir/stir_dl4_rr2')[int(3.72 * SR):int(4.27 * SR)], 120); t = np.arange(len(x)) / len(x)
+    x = x * np.sin(np.pi * t ** 0.7) ** 1.3                                                      # one stroke of the stir
+    e = np.sqrt(np.convolve(x ** 2, np.ones(int(0.08 * SR)) / int(0.08 * SR), 'same')).max()
+    x = np.clip(x * 0.45 * loud(ref['snare']) / e, -0.98, 0.98)
+    wavfile.write(os.path.join(ROOT, 'sounds', 'kits', 'jazz', 'sweep.wav'), SR, (x * 32767).astype(np.int16))
+    print('jazz done')
+
+
 def main(sp):
     ref = {k: wavfile.read(os.path.join(ROOT, 'sounds', k + '.wav'))[1].astype(np.float64) / 32768 for k in PADS}
     if sp == '--eighties':
         return eighties(ref)
+    if sp == '--jazz':
+        return jazz(ref, sys.argv[2])
     s = lambda name: read(os.path.join(sp, name + '.flac'))
 
     # ---- heavy rock: the recordings, bigger

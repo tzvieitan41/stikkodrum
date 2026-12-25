@@ -153,7 +153,11 @@ var THEMES = {
   lofi:{shell:stops(['#56462d','#bda877','#efe3bf','#a9915f','#3d3120'],[0,0.3,0.45,0.66,1]), art:'pearl', gloss:'255,246,220', snare:stops(['#4a3b28','#c9b183','#8a744f','#e8d7ad','#6b5737','#33281a'],[0,0.2,0.4,0.5,0.8,1]),
     head:['#f1e4c0','#d9c596','#b49b6c'], headRing:'rgba(90,60,30,.3)', hoop:stops(['#4d453a','#cfc6b0','#80765f','#e6dec9','#5e5646','#b8ae97','#3b342a']), kickHoop:'#6e4526', kickHi:'rgba(255,220,170,.3)',
     cym:{under:'#3a2d14', disc:['#cdb57c','#8d7a49','#a78f5d','#7b693e','#665432','#453921'], shine:'255,226,170', dark:'45,34,10', light:'230,214,160', edge:'rgba(40,30,8,.8)', bell:['#e2cd96','#a08a55','#5c4c28']},
-    bg:['#130d07','#2a1c10','#100a06'], spot:'255,184,96', floor:'planks', hw:['#2c271f','#a29a86','rgba(255,248,228,.6)']}
+    bg:['#130d07','#2a1c10','#100a06'], spot:'255,184,96', floor:'planks', hw:['#2c271f','#a29a86','rgba(255,248,228,.6)']},
+  jazz:{shell:stops(['#03120c','#0c3a27','#1c6a48','#7fc9a0','#15543a','#0a2c1e','#020c08'],[0,0.2,0.4,0.45,0.52,0.8,1]), gloss:'225,255,235', snare:stops(['#4a3510','#c99a3e','#f3d98c','#a97c2c','#e0b860','#5b421a'],[0,0.2,0.4,0.5,0.8,1]),
+    head:['#f7f4ea','#e6e0d0','#c2baa4'], headRing:'rgba(110,98,80,.28)', hoop:stops(['#4a3510','#e6c46c','#8d6b2a','#fbeab0','#7a581d','#d7a948','#3a290c']), kickHoop:'#0f3d29', kickHi:'rgba(240,210,130,.6)', big:0.95,
+    cym:{under:'#2a1e0c', disc:['#d9b56a','#94713a','#b58f4e','#80602f','#614823','#3c2c14'], shine:'255,226,160', dark:'35,22,6', light:'255,226,170', edge:'rgba(28,18,4,.85)', bell:['#ecd08c','#a88444','#54401e']},
+    bg:['#070817','#171a3a','#05060f'], spot:'255,186,104', floor:'rug', rug:['#3a1220','#260b16','#13060c'], hw:['#3a2c10','#c9a552','rgba(255,240,190,.75)'], brush:1}
 };
 var TH = THEMES.acoustic;
 function rad(f){ // a hexagonal pad: the radius at angle f (corners left and right, flat toward the drummer)
@@ -453,6 +457,14 @@ function stick(c, k, pose){
   var sn=[-(st[1]-sb[1]), st[0]-sb[0]], sl=Math.hypot(sn[0],sn[1])||1; sn=[sn[0]/sl,sn[1]/sl];
   var shg=c.createLinearGradient(st[0],st[1],sb[0],sb[1]); shg.addColorStop(0,'rgba(0,0,0,'+(0.45*(1-0.7*Math.min(1,h)))+')'); shg.addColorStop(0.55,'rgba(0,0,0,0)');
   c.fillStyle=shg; c.beginPath(); c.moveTo(st[0]+sn[0]*wn*0.6,st[1]+sn[1]*wn*0.6); c.lineTo(sb[0]+sn[0]*wb*0.6,sb[1]+sn[1]*wb*0.6); c.lineTo(sb[0]-sn[0]*wb*0.6,sb[1]-sn[1]*wb*0.6); c.lineTo(st[0]-sn[0]*wn*0.6,st[1]-sn[1]*wn*0.6); c.fill();
+  if(TH.brush){ // a brush: a rubber handle and a fan of steel wires, which opens when it meets the head
+    var fan=(3.1+1.5*(1-Math.min(1,h*2.2)))*kt, wr=brushWires(pb, pt, n, wb*0.3, fan, 0.5), wp=new Path2D(wr);
+    c.lineCap='round'; c.strokeStyle='rgba(12,14,20,.5)'; c.lineWidth=Math.max(1.3,0.34*kt); c.stroke(wp);
+    c.strokeStyle='#eef2f7'; c.lineWidth=Math.max(0.6,0.15*kt); c.stroke(wp);
+    var hd=new Path2D(stickPoly(pb, pt, n, wb*1.05, wb*0.9, 0, 0.54)); c.fillStyle='#22252c'; c.strokeStyle='#07080a'; c.lineWidth=0.8; c.fill(hd); c.stroke(hd);
+    var sd2=(n[0]*-0.6+n[1]*-0.8)>0?1:-1; c.fillStyle='rgba(190,200,215,.6)'; c.fill(new Path2D(stickPoly(pb, pt, n, wb, wb*0.86, 0.03, 0.5, sd2>0?0.35:-0.8, sd2>0?0.8:-0.35)));
+    c.fillStyle='#d7a948'; c.fill(new Path2D(stickPoly(pb, pt, n, wb*1.1, wb*0.95, 0.5, 0.55)));
+  } else {
   // the hickory stick (same outline as in the top view)
   c.fillStyle=TH.stick||'#dcb27a'; c.strokeStyle=TH.stick?'#3a3d46':'#5a3a1c'; c.lineWidth=0.8; c.lineJoin='round';   // light hickory, so it stands out against the wood shells
   var path=new Path2D(stickPoly(pb, pt, n, wb, wn, 0, 1)); c.fill(path); c.stroke(path);
@@ -462,6 +474,7 @@ function stick(c, k, pose){
   var bR=Math.max(1.8,0.75*kt);
   var bgd=c.createRadialGradient(pt[0]-bR*0.3,pt[1]-bR*0.3,bR*0.1,pt[0],pt[1],bR); bgd.addColorStop(0,'#fff8e8'); bgd.addColorStop(0.55,'#e9cf9f'); bgd.addColorStop(1,'#a77a45');
   c.save(); c.translate(pt[0],pt[1]); c.rotate(Math.atan2(uy,ux)); c.beginPath(); c.ellipse(0,0,bR*1.15,bR,0,0,2*Math.PI); c.fillStyle=bgd; c.fill(); c.strokeStyle='#7a5228'; c.lineWidth=0.5; c.stroke(); c.restore();
+  }
   // a small burst where the stick lands
   var a=pose.age; if(a>=0 && a<0.14 && pose.d>=0){ var u=a/0.14, hp=proj(P), rr=(6+10*u)*(0.5+0.5*(pose.vel||0.7));
     var sg=c.createRadialGradient(hp[0],hp[1],0,hp[0],hp[1],rr); sg.addColorStop(0,'rgba(255,255,255,'+(0.9*(1-u))+')'); sg.addColorStop(1,'rgba(255,230,170,0)');
@@ -609,7 +622,7 @@ function zones(c, id, m, lh, glow){
   if(!ZFONT){ try{ ZFONT=getComputedStyle(document.body).fontFamily; }catch(e){ ZFONT='sans-serif'; } }
   c.save(); c.textAlign='center'; c.textBaseline='middle';
   ZONES[id].forEach(function(z){
-    var p=tx(m, z.at[0], z.at[1]), on = zk===z.k, txt=t('zn_'+id+'_'+z.k);
+    var p=tx(m, z.at[0], z.at[1]), on = zk===z.k, txt=zoneWord(id, z.k);
     c.font=(on?'700 ':'600 ')+(on?12:10.5)+'px '+ZFONT;
     if(z.out || id==='ride'){ // on the dark floor or on the gold: a small dark pill under the word
       var w=c.measureText(txt).width+8; c.fillStyle= on ? 'rgba(12,14,19,.85)' : 'rgba(12,14,19,.5)';
