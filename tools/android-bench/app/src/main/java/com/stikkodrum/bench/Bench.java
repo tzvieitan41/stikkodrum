@@ -26,8 +26,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * One piece of sound through each network, a few times, on the phone's processor. The sound is made up (the time does
- * not depend on what is in it) and always the same, so the answers can be compared with a server's (ref.json).
+ * One piece of sound through each network, a few times, on the phone's processor: always the same piece (for SCNet, 5.6 s
+ * of StikkoDrum's own demo song; for HTDemucs, made-up numbers), so the answers can be compared with a server's (ref.json).
  * The small network goes first: if the big one is too much for the phone's memory and Android closes the app, the
  * small one's times are already in the log.
  */
@@ -99,6 +99,11 @@ final class Bench {
         for (int i = 0; i < n; i++) { seed = seed * 1103515245 + 12345; f.put(i, (float) (gain * ((seed & 0xffffffffL) / 4294967296.0 - 0.5))); }
         return f;
     }
+    static FloatBuffer floats(File f) throws Exception {
+        ByteBuffer b = ByteBuffer.allocateDirect((int) f.length()).order(ByteOrder.LITTLE_ENDIAN);
+        try (java.io.FileInputStream i = new java.io.FileInputStream(f)) { while (b.hasRemaining() && i.getChannel().read(b) > 0) { /* on */ } }
+        b.flip(); return b.asFloatBuffer();
+    }
     /** signal to error against the server's answer, in dB */
     static double match(OrtSession.Result r, JSONObject ref, String[] names, String[] keys, int[] strides) throws Exception {
         double se = 0, sr = 0;
@@ -140,11 +145,10 @@ final class Bench {
         int cores = Runtime.getRuntime().availableProcessors(), more = Math.max(2, Math.min(6, cores - 1));
         // SCNet: 240 frames of 1024 samples; pieces overlap by 24 frames
         File sc = copy(c, "scnet-drums-q8.onnx"); JSONObject rs = ref.getJSONObject("scnet"); int st = rs.getInt("stride");
-        seed = 12345; Map<String, OnnxTensor> si = new HashMap<>(); si.put("x", OnnxTensor.createTensor(env, noise(4 * 2049 * 240, 8f), new long[]{1, 4, 2049, 240}));
+        widen(c, "scnet-in.f16", "scnet-in.data"); Map<String, OnnxTensor> si = new HashMap<>(); si.put("x", OnnxTensor.createTensor(env, floats(new File(c.getFilesDir(), "scnet-in.data")), new long[]{1, 4, 2049, 240}));
         Check cs = r -> match(r, rs, new String[]{"y"}, new String[]{"ref"}, new int[]{st}); double sh = 215 * 1024 / 44100.0;
         one(env, "SCNet", sc, si, sh, 4, false, 4, 5, cs);
         one(env, "SCNet", sc, si, sh, more, false, 3, 10, cs);
-        one(env, "SCNet", sc, si, sh, 4, true, 3, 10, cs);
         // HTDemucs: 7.8 s, pieces overlap by a quarter
         int L = ref.getInt("L"), F = ref.getInt("F"), T = ref.getInt("T"); File hm = copy(c, "htd.onnx"); widen(c, "htd.f16", "htd.data");
         seed = 12345; Map<String, OnnxTensor> hi = new HashMap<>(); hi.put("mix", OnnxTensor.createTensor(env, noise(2 * L, .2f), new long[]{1, 2, L})); hi.put("mag", OnnxTensor.createTensor(env, noise(4 * F * T, 1f), new long[]{1, 4, F, T}));
@@ -152,9 +156,11 @@ final class Bench {
         Check ch = r -> match(r, rh, new String[]{"time", "freq"}, new String[]{"time", "freq"}, new int[]{a, b}); double hh = L / 44100.0 * 0.75;
         one(env, "HTDemucs", hm, hi, hh, 4, false, 3, 20, ch);
         one(env, "HTDemucs", hm, hi, hh, more, false, 2, 40, ch);
-        one(env, "HTDemucs", hm, hi, hh, 4, true, 2, 50, ch);
         // does it slow down when it gets warm? the small network again, for as long as a song would take
         if (since(t0) < LIMIT - 45) one(env, "SCNet, warm phone", sc, si, sh, 4, false, 12, 30, cs);
+        // another way to do the sums; it keeps more memory, so it goes last
+        one(env, "SCNet", sc, si, sh, 4, true, 3, 15, cs);
+        one(env, "HTDemucs", hm, hi, hh, 4, true, 2, 50, ch);
         String[] k = median.keySet().toArray(new String[0]); java.util.Arrays.sort(k); say("\n4-MINUTE SONG"); for (String s : k) say(String.format(Locale.US, "  %-20s %4.0f s", s, median.get(s)));
     }
 }
