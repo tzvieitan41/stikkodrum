@@ -16,6 +16,6 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setTextColor(Color.WHITE); t.setBackgroundColor(Color.BLACK); t.setTextSize(13); t.setTypeface(Typeface.MONOSPACE); t.setPadding(28, 90, 20, 40);
         ScrollView s = new ScrollView(this); s.setBackgroundColor(Color.BLACK); s.addView(t); setContentView(s);
-        Bench.start(getApplicationContext(), text -> runOnUiThread(() -> { t.setText(text); s.post(() -> s.fullScroll(ScrollView.FOCUS_DOWN)); }));
+        Bench.start(getApplicationContext(), text -> runOnUiThread(() -> { t.setText(text); if (text.startsWith("RESULTS")) t.setTextSize(19); s.post(() -> s.fullScroll(ScrollView.FOCUS_DOWN)); }));
     }
 }

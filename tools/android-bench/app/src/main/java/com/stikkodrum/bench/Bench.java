@@ -40,13 +40,20 @@ final class Bench {
     private static final StringBuilder out = new StringBuilder();
     private static Consumer<String> show;
     private static long t0;
+    private static String head = "";
+    private static final java.util.List<String> failed = new java.util.ArrayList<>();
 
     static synchronized void start(Context c, Consumer<String> s) {
         show = s; if (started) { s.accept(out.toString()); return; }
         started = true; t0 = System.nanoTime();
         Thread t = new Thread(() -> {
             try { run(c); ok = true; } catch (Throwable e) { Log.e(TAG, "failed", e); say("FAILED " + e); }
-            say(String.format(Locale.US, "\nDONE after %.0f s", since(t0))); done = true;
+            say(String.format(Locale.US, "\nDONE after %.0f s", since(t0)));
+            // the last picture of the recording: only what matters, on one screen
+            StringBuilder e = new StringBuilder("RESULTS\n" + head + "\nseconds for a 4-minute song:\n"); String[] k = median.keySet().toArray(new String[0]); java.util.Arrays.sort(k);
+            for (String n : k) e.append(String.format(Locale.US, "%4.0f  %s\n", median.get(n), n));
+            e.append(String.format(Locale.US, "\npeak memory %d MB\n", kb("VmHWM") / 1024)); for (String f : failed) e.append("FAILED ").append(f).append('\n');
+            show.accept(e.toString()); done = true;
         }, "bench");
         t.setPriority(Thread.MAX_PRIORITY); t.start();
     }
@@ -64,6 +71,7 @@ final class Bench {
         StringBuilder f = new StringBuilder(); int n = Runtime.getRuntime().availableProcessors();
         for (int i = 0; i < n; i++) { String v = line("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq", null); f.append(i > 0 ? " " : "").append(v.isEmpty() ? "?" : String.format(Locale.US, "%.1f", Long.parseLong(v) / 1e6)); }
         say("StikkoDrum speed test 1");
+        head = Build.MANUFACTURER + " " + Build.MODEL + "\n" + (Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : Build.HARDWARE) + String.format(Locale.US, ", %.0f GB\n", m.totalMem / 1e9);
         say(Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE);
         say("chip " + (Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : Build.HARDWARE) + ", " + n + " cores: " + f + " GHz");
         say(String.format(Locale.US, "memory %.1f GB, free %.1f GB", m.totalMem / 1e9, m.availMem / 1e9));
@@ -136,7 +144,7 @@ final class Bench {
                 double song = med * Math.ceil(SONG / hop); say(String.format(Locale.US, "  => 4-minute song: %.0f s", song));
                 String k = name + " " + threads + (xnn ? "x" : ""); median.put(k, song);
             }
-        } catch (Throwable e) { Log.e(TAG, name, e); say("  FAILED " + String.valueOf(e.getMessage()).split("\n")[0]); }
+        } catch (Throwable e) { Log.e(TAG, name, e); failed.add(name + " " + threads); say("  FAILED " + String.valueOf(e.getMessage()).split("\n")[0]); }
     }
 
     static void run(Context c) throws Exception {
