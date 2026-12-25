@@ -37,11 +37,37 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(StikkoReviewPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }
 JAVA
+# Google's own window for rating the app (Play In-App Review). When to ask is decided in app.js (rateTick); whether it is
+# shown is decided by Google Play (it has a quota), and it doesn't tell
+cat > $PKG_DIR/StikkoReviewPlugin.java <<JAVA
+package ${APP_ID};
+
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.play.core.review.ReviewManager;
+import com.google.android.play.core.review.ReviewManagerFactory;
+
+@CapacitorPlugin(name = "StikkoReview")
+public class StikkoReviewPlugin extends Plugin {
+    @PluginMethod
+    public void request(PluginCall call) {
+        ReviewManager manager = ReviewManagerFactory.create(getContext());
+        manager.requestReviewFlow().addOnCompleteListener(task -> {
+            if (!task.isSuccessful() || getActivity() == null) { call.reject("no review window"); return; }
+            manager.launchReviewFlow(getActivity(), task.getResult()).addOnCompleteListener(done -> call.resolve());
+        });
+    }
+}
+JAVA
+printf '\ndependencies {\n    implementation "com.google.android.play:review:2.0.2"\n}\n' >> android/app/build.gradle
 # release signing, only when a keystore is provided
 if [ -n "${DRUMSIGHT_KEYSTORE_FILE:-}" ]; then
 cat >> android/app/build.gradle <<GRADLE

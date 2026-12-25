@@ -306,7 +306,7 @@ function loadFile(file, fromList){
     S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false;
     S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?'htd1-':null);
     S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
-    S.songName=file.name;
+    S.songName=file.name; S.isDemo=!!file.demo;
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
     if(trimmed) setMsg(t('trimmed'));
     // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
@@ -1123,7 +1123,7 @@ function heardPos(perfMs){
 }
 
 // ---------------- playback ----------------
-function enableControls(on){ ['playBtn','stopBtn','seek','backBtn','fwdBtn'].forEach(function(id){ $(id).disabled=!on; }); $('editBtn').disabled=!on || S.mode!=='buffer'; $('practice').hidden=!on || S.mode!=='buffer';
+function enableControls(on){ ['playBtn','stopBtn','seek','backBtn','fwdBtn'].forEach(function(id){ $(id).disabled=!on; }); $('editBtn').disabled=!on || S.mode!=='buffer'; $('practice').hidden=!on || S.mode!=='buffer'; $('expBtn').hidden=!on || S.mode!=='buffer';
   // once a song is open, the player moves up under the kit and the song picker becomes a small "another song" button
   document.querySelector('.wrap').classList.toggle('has-song', !!on);
   var pk=document.querySelector('.file [data-i18n]'); if(pk){ pk.setAttribute('data-i18n', on?'pickOther':'pick'); pk.textContent=t(on?'pickOther':'pick'); } }
@@ -2355,7 +2355,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.41.1';
+var APP_VERSION = '0.42.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2539,6 +2539,31 @@ function setupMusicLibrary(){
   $('srcMusic').addEventListener('click', function(){ $('srcSheet').hidden=true; pickFromMusic(); });
   $('srcDone').addEventListener('click', function(){ $('srcSheet').hidden=true; });
 }
+// ---------------- asking for a rating in the store (Zvi, 25 Dec 2026) ----------------
+// Only in the apps, with the phone's own rating window (Apple's or Google's; native code: StikkoReview). It is never a button
+// and never comes with a question of ours before it: both stores forbid that. They also decide whether to show it (Apple: at
+// most three times a year), and don't tell us, so we only choose the moment: the user has just stopped, or reached the end of,
+// a song of their own that they listened to properly, for the second time or later, with nothing on the screen to disturb.
+var RATE={need:2, everyDays:120, heard:0, song:null, counted:false, was:false, due:false};
+function rateState(){ try{ return JSON.parse(localStorage.getItem('rating'))||{}; }catch(e){ return {}; } }
+function rateSave(o){ try{ localStorage.setItem('rating', JSON.stringify(o)); }catch(e){} }
+function rateQuiet(){ // nothing open, nothing went wrong in this visit, and not drumming on the full screen
+  return !S.playing && !S.fix && !S.loading && !document.hidden && $('overlay').hidden && !document.body.classList.contains('drumMode') && !$('problemCard') &&
+    ['editSheet','expSheet','setSheet','srcSheet','shareBox','bigSnare','bigRide','about','intro','cal','recPanel'].every(function(id){ return !$(id) || $(id).hidden; }); }
+function rateTick(){ // once a second
+  if(S.songId!==RATE.song){ RATE.song=S.songId; RATE.heard=0; RATE.counted=false; }
+  if(S.playing){ RATE.was=true; if(S.mode==='buffer' && !S.isDemo) RATE.heard++; return; }
+  var stopped=RATE.was; RATE.was=false;
+  if(stopped && !RATE.counted && S.mode==='buffer' && !S.isDemo && RATE.heard>=Math.min(90, 0.6*(S.duration||0))){
+    RATE.counted=true; var st=rateState(); st.n=(st.n||0)+1; rateSave(st); }
+  if(!stopped && !RATE.due) return;        // (due: the moment came with a window open; ask when it closes)
+  var s=rateState(); if(!RATE.counted || (s.n||0)<RATE.need || s.ver===APP_VERSION || (s.at && Date.now()-s.at<RATE.everyDays*864e5)){ RATE.due=false; return; }
+  if(!rateQuiet()){ RATE.due=true; return; }
+  RATE.due=false; s.at=Date.now(); s.ver=APP_VERSION; rateSave(s);
+  var P=Capacitor.Plugins, R=P && (P.StikkoReview || (Capacitor.registerPlugin && Capacitor.registerPlugin('StikkoReview')));
+  if(R) R.request().catch(function(e){ console.warn('rating: '+(e && e.message)); });
+}
+if(NATIVE) setInterval(rateTick, 1000);
 if(NATIVE){
   document.documentElement.classList.add('native');
   setupMusicLibrary();
@@ -2556,6 +2581,7 @@ if(NATIVE){
     if(pc && pc.style.display!=='none'){ pc.style.display='none'; return; }
     if(!$('cal').hidden){ endCal(); return; }
     if(!$('bigSnare').hidden){ closeBigSnare(); return; }
+    if(!$('expSheet').hidden){ closeExport(); return; }
     if(!$('editSheet').hidden){ closeEdit(); return; }
     if(S.fix){ endFix(); return; }
     if(!$('setSheet').hidden){ closeSettings(); return; }

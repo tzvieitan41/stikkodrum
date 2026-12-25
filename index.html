@@ -119,7 +119,7 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 .file svg{width:22px;height:22px}
 .padhint{font-size:12.5px;color:var(--muted);text-align:center;margin-top:-4px}
 .mixRow{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer}
-.mixRow input{position:absolute;opacity:0;width:1px;height:1px}
+.mixRow[hidden]{display:none} .mixRow input{position:absolute;opacity:0;width:1px;height:1px}
 .mixRow .sw{flex:0 0 auto;width:40px;height:24px;border-radius:12px;background:#2b3242;position:relative;transition:background .2s}
 .mixRow .sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
 .mixRow input:checked+.sw{background:var(--accent)}
@@ -203,6 +203,16 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .sheetHead .nav{display:flex;align-items:center;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;color:var(--muted)}
 .sheetHead .nav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:20px}
 .sheetHead .done{border:0;border-radius:10px;background:var(--accent);color:#1b1205;font:inherit;font-weight:700;padding:8px 14px}
+.expBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:15px;font-weight:700}
+.expBtn svg{width:19px;height:19px;color:var(--accent2)} .expBtn[hidden]{display:none}
+.wrap.has-song .expBtn{order:5}
+.expPages{max-height:min(34vh,330px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#d9dbe0;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:8px;flex:0 1 auto;min-height:110px}
+.expPages canvas{display:block;border-radius:3px;flex:0 0 auto}
+.expName{display:flex;align-items:center;gap:10px;font-size:13.5px} .expName span{flex:0 0 auto}
+.expName input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:16px;padding:0 12px}
+.expKinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.expKinds button{min-height:62px;border-radius:14px;border:1px solid rgba(245,165,36,.45);background:var(--panel2);color:var(--text);font:inherit;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.expKinds b{font-size:17px;color:var(--accent2)} .expKinds small{font-size:12px;color:var(--muted);line-height:1.2} .expKinds button:disabled{opacity:.4} .expKinds button.busy{opacity:.6}
 .hitList{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;direction:ltr}
 .hitList button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:6px 8px;font:inherit;font-size:12.5px;text-align:center;min-width:74px}
 .hitList button .tm{display:block;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
@@ -282,6 +292,7 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
   .demoBtn{grid-column:2;grid-row:2;min-height:38px;font-size:12.5px;padding:0 6px}
   .recBtn{grid-row:3}
   .wrap.has-song .recBtn{display:none}
+  .expBtn{display:none}
   .transport{grid-column:2;grid-row:2;display:flex;justify-content:space-between;align-items:center;gap:4px}
   .round{width:44px;height:44px} .round svg{width:20px;height:20px}
   .round.big{width:58px;height:58px} .round.big svg{width:26px;height:26px}
@@ -515,6 +526,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
     <button type="button" data-mode="drums" aria-pressed="false" data-i18n="drums">רק תופים</button>
     <button type="button" data-mode="rest" aria-pressed="false" data-i18n="rest">בלי תופים</button>
   </div>
+  <button type="button" id="expBtn" class="expBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5M5 13v6a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6"/></svg><span data-i18n="expBtn">ייצוא תווים</span></button>
 
   </div>
 </div>
@@ -542,6 +554,20 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
   <div id="info" class="setInfo"></div>
   <button type="button" id="setFeedback" class="feedbackBtn"><span aria-hidden="true">✉</span> <span data-i18n="feedback">שלח משוב</span></button>
   <button type="button" id="setAbout" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>
+</div>
+
+<div id="expSheet" class="sheet expSheet" hidden role="dialog" data-i18n-aria="expTitle" aria-label="ייצוא תווים">
+  <div class="sheetHead"><strong data-i18n="expTitle">ייצוא תווים</strong><button type="button" id="expDone" class="done" data-i18n="done">סיום</button></div>
+  <div id="expPages" class="expPages" role="img" tabindex="0"></div>
+  <label class="expName"><span data-i18n="expName">שם השיר</span><input type="text" id="expName" maxlength="80" dir="auto" autocomplete="off" enterkeyhint="done"></label>
+  <label class="mixRow"><input type="checkbox" id="expHands" checked><span class="sw" aria-hidden="true"></span><span data-i18n="expHands">להוסיף באיזו יד מכים (R ימין, L שמאל)</span></label>
+  <label class="mixRow" id="expLoopRow" hidden><input type="checkbox" id="expLoop"><span class="sw" aria-hidden="true"></span><span data-i18n="expLoop">רק הקטע שבלופ</span></label>
+  <div class="expKinds">
+    <button type="button" id="expPdf"><b dir="ltr">PDF</b><small data-i18n="expPdfD">להדפסה ולשיעור</small></button>
+    <button type="button" id="expImg"><b data-i18n="expImg">תמונה</b><small data-i18n="expImgD">לשליחה בצ׳אט</small></button>
+    <button type="button" id="expMidi"><b dir="ltr">MIDI</b><small data-i18n="expMidiD">לתוכנות מוזיקה</small></button>
+  </div>
+  <div id="expNote" class="edHint" aria-live="polite"></div>
 </div>
 
 <div id="editSheet" class="sheet" hidden role="dialog" data-i18n-aria="editTitle" aria-label="תיקון מכות">
@@ -1240,6 +1266,7 @@ function snapToGrid(hits, beats){
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="notation.js"></script>
+<script src="sheet.js"></script>
 <script src="kit3d.js"></script>
 </body>
 </html>

@@ -101,6 +101,24 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
 //   parts({from})          -> {parts: [{from, to, url}]}: the drums files from sample `from` on
 //   end()                   stops and frees the song and its files (the model stays loaded)
 // While the app is not in front (another app, the screen locked) the separation waits: the GPU is not ours then.
+// StikkoReview: Apple's own window for rating the app. When to ask is decided in app.js (rateTick); whether it is shown
+// is decided by iOS (at most three times a year for each person, never in TestFlight), and it doesn't tell.
+@objc(StikkoReviewPlugin)
+public class StikkoReviewPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "StikkoReviewPlugin"
+    public let jsName = "StikkoReview"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)]
+
+    @objc func request(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if #available(iOS 16.0, *), let scene = self.bridge?.viewController?.view.window?.windowScene {
+                AppStore.requestReview(in: scene)
+            }
+            call.resolve()
+        }
+    }
+}
+
 @objc(HtdSepPlugin)
 public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "HtdSepPlugin"

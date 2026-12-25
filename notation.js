@@ -211,5 +211,24 @@ var NOTA=(function(){
     c.fillStyle='rgba(255,255,255,.9)'; c.fillRect(nowX-0.75,2,1.5,LH-4);
     return true;
   }
-  return {prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
+  // ---- one bar for the printed sheet (sheet.js): the same notes, in black, standing still ----
+  // o: {g: staff space, x, y: the top left of the bar (the staff's bottom line is 9.4 g below), w: width of a beat, k0: its first beat, hands}
+  var BLACK=['#111','#111','#111','#111','#111','#111','#111','#111','#111','#111'];
+  function empty(k){ var b=M.beats[k], s; if(!b) return true; for(s=0;s<b.g;s++) if((b.up[s]&&b.up[s].length)||(b.dn[s]&&b.dn[s].length)) return false; return true; }
+  function quarterRest(x){ var y=Y(4); c.strokeStyle=ink; c.lineCap='round'; c.lineJoin='round'; c.lineWidth=g*0.34; c.beginPath(); c.moveTo(x-g*0.3,y-g*1.35); c.lineTo(x+g*0.3,y-g*0.6); c.lineTo(x-g*0.22,y+g*0.05); c.lineTo(x+g*0.36,y+g*0.8); c.stroke();
+    c.lineWidth=g*0.2; c.beginPath(); c.moveTo(x+g*0.36,y+g*0.8); c.bezierCurveTo(x-g*0.5,y+g*0.45, x-g*0.6,y+g*1.1, x,y+g*1.5); c.stroke(); }
+  function printBar(ctx, o){
+    c=ctx; g=o.g; yB=9.4*g; LHS=yB+8*g; cols=BLACK; ink='#111'; now=-1e9; fbNow=o.k0; nowX=0; Wb=o.w;
+    c.save(); c.translate(o.x,o.y);
+    for(var k=o.k0;k<o.k0+4;k++){ if(empty(k)){ quarterRest(X(k)+g*0.2); continue; }
+      group(k,M.beats[k],true); group(k,M.beats[k],false);
+      if(o.hands) for(var s=0;s<M.beats[k].g;s++){ var ns=M.beats[k].up[s]; if(!ns) continue;
+        ['R','L'].forEach(function(hd,row){ if(!ns.some(function(q){ return q.hand===hd; })) return;
+          c.fillStyle='#555'; c.font='700 '+(g*1.15).toFixed(1)+'px Helvetica,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(hd, X(k+s/M.beats[k].g), yB+g*(4.2+row*1.25)); }); }
+    }
+    c.restore();
+  }
+  function printHead(ctx, o){ c=ctx; g=o.g; yB=9.4*g; ink='#111'; cols=BLACK; c.save(); c.translate(o.x,o.y); notehead(o.d, 0, Y(STEP[o.d]), 0.9, false, 1, null);
+    if(o.d===3){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.arc(0,Y(STEP[3])-g*1.3,g*0.38,0,2*Math.PI); c.stroke(); } c.restore(); }
+  return {empty:empty, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
 })();
