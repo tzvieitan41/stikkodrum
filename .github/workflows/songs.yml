@@ -1,102 +1,25 @@
-# The whole app on song-like material: real E-GMD drumming (Google, CC BY 4.0) plus a generated
-# accompaniment, analysed in a headless browser exactly as on a phone (separation, then detection).
-#  - test: scores the current model and the candidates in tools/bench/models -> branch bench-results (songs.md)
-#  - rows: training rows (and audience numbers) from the train split, with separation, in 12 parallel parts
-#    -> branch train-songs5 (only when started by hand or with [rows] in the commit message)
-name: Song benchmark
-on:
-  workflow_dispatch:
-    inputs:
-      rows: { description: 'Also make training rows (12 parts, about 20 minutes)', type: boolean, default: false }
-  push:
-    branches: [main]
-    paths: ['tools/bench/models/**', 'tools/bench/songs_eval.js', 'tools/bench/egmd_songs.py', 'tools/bench/crowd.py', '.github/workflows/songs.yml']
-permissions:
-  contents: write
+# (branch hat-ride only) one question: does keeping time on one cymbal help? The song benchmark with four settings.
+name: Song benchmark hat-ride
+on: { push: { branches: [hat-ride] } }
+permissions: { contents: read }
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { include: [ { dir: songs, args: '--seed 3' }, { dir: songs-perc, args: '--seed 5 --perc 1' }, { dir: songs-fills, args: '--seed 9 --perc 0.3 --fills 1' }, { dir: songs-room, args: '--seed 11 --perc 0.2 --fills 0.5 --room 1' } ] } }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install --quiet remotezip numpy scipy
-      - uses: actions/cache@v4
-        with: { path: songs, key: "songs-test-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py') }}" }
-      - run: python3 tools/bench/egmd_songs.py songs --split test --n 60 --seed 3 --max-dur 30
-      - uses: actions/cache@v4
-        with: { path: songs-perc, key: "songs-perc-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py') }}" }
-      # a second set where every song also has claps, tambourine or shaker (not drums: they must not be drawn)
-      - run: python3 tools/bench/egmd_songs.py songs-perc --split test --n 60 --seed 5 --max-dur 30 --perc 1
-      - uses: actions/cache@v4
-        with: { path: songs-live, key: "songs-live-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py', 'tools/bench/crowd.py') }}" }
-      # a third set: concert recordings, applause before and after the music (none of it may be drawn)
-      - run: python3 tools/bench/egmd_songs.py songs-live --split test --n 60 --seed 7 --max-dur 30 --perc 0.3 --live 1
-      - uses: actions/cache@v4
-        with: { path: songs-fills, key: "songs-fills-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py') }}" }
-      # a fourth set: every song has 1-3 drum fills spliced in (toms and crashes, which grooves alone rarely have)
-      - run: python3 tools/bench/egmd_songs.py songs-fills --split test --n 60 --seed 9 --max-dur 30 --perc 0.3 --fills 1
-      - uses: actions/cache@v4
-        with: { path: songs-room, key: "songs-room-60-${{ hashFiles('tools/bench/egmd_songs.py', 'tools/bench/egmd_fetch.py', 'tools/bench/crowd.py') }}" }
-      # a fifth set: every song heard by a phone from a speaker across a room ("listen to a song")
-      - run: python3 tools/bench/egmd_songs.py songs-room --split test --n 60 --seed 11 --max-dur 30 --perc 0.2 --fills 0.5 --room 1
+      - run: python3 tools/bench/egmd_songs.py ${{ matrix.dir }} --split test --n 60 --max-dur 30 ${{ matrix.args }}
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - name: Score
         run: |
+          node -e "
+          const fs=require('fs'), s=fs.readFileSync('index.html','utf8'), j=JSON.parse(s.match(/\/\/ <model>[^\n]*\nvar MODEL=([\s\S]*?);\n\/\/ <\/model>/)[1]);
+          for(const [n,k] of [['w4-3-3',{w:4,hat:.3,ride:.3}],['w4-5-3',{w:4,hat:.5,ride:.3}],['w25-4-6',{w:2.5,hat:.4,ride:.6}]]){ j.keep=k; fs.writeFileSync('keep-'+n+'.json',JSON.stringify(j)); }"
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          M=current; for f in tools/bench/models/mix-*.json; do M="$M,$f"; done   # hit models only (art.json is the strokes model)
-          mkdir -p results && node tools/bench/songs_eval.js songs results/songs --models "$M"
-          node tools/bench/songs_eval.js songs-perc results/songs-perc --models "$M"
-          node tools/bench/songs_eval.js songs-live results/songs-live --models "$M"
-          node tools/bench/songs_eval.js songs-fills results/songs-fills --models "$M"
-          node tools/bench/songs_eval.js songs-room results/songs-room --models "$M"
-      - name: Add to branch bench-results
-        run: |
-          mkdir -p pub
-          if git fetch -q origin bench-results; then for f in bench.md bench.json; do git show FETCH_HEAD:$f > pub/$f 2>/dev/null || rm -f pub/$f; done; fi
-          cp results/songs.md results/songs.json results/songs-perc.md results/songs-perc.json results/songs-live.md results/songs-live.json results/songs-fills.md results/songs-fills.json results/songs-room.md results/songs-room.json pub/
-          for f in pub/songs.md pub/songs-perc.md pub/songs-live.md pub/songs-fills.md pub/songs-room.md; do printf '\nCommit: %s\n' "$(git rev-parse --short HEAD)" >> $f; done
-          cd pub && git init -q && git checkout -q -b bench-results
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "song benchmark ${{ github.run_number }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bench-results
-  rows:
-    if: inputs.rows || contains(github.event.head_commit.message, '[rows]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    strategy:
-      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install --quiet remotezip numpy scipy
-      # new seeds (earlier sets used 101-104, 201-208, 301-308 and 401-412); 60% of the songs with drum fills spliced in
-      # (toms, crashes), 40% with claps / tambourine / shaker, 20% made into concert recordings, 40% heard by a phone
-      # from a speaker across a room
-      - run: python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $((500 + ${{ matrix.part }})) --max-dur 30 --perc 0.4 --live 0.2 --fills 0.6 --room 0.4
-      - uses: actions/setup-node@v5
-        with: { node-version: 22 }
-      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
-      - name: Rows (attacks found on the separated drum track)
-        run: |
-          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/rows-${{ matrix.part }}.csv --crowd out/crowd-${{ matrix.part }}.csv
-      - uses: actions/upload-artifact@v4
-        with: { name: 'rows-${{ matrix.part }}', path: 'out/*-${{ matrix.part }}.csv', retention-days: 7 }
-  publish-rows:
-    needs: rows
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: parts, pattern: 'rows-*', merge-multiple: true }
-      - run: |
-          mkdir -p out && cat parts/rows-*.csv | gzip -9 > out/songs5.csv.gz && cat parts/crowd-*.csv | gzip -9 > out/crowd5.csv.gz && ls -la out
-          cd out && printf 'Rows from E-GMD train-split drumming with generated accompaniment (60%% with drum fills spliced in, 40%% also with claps, tambourine or shaker; 20%% as concert recordings with applause; 40%% heard by a phone from a speaker across a room), after drum separation in the app. Seeds 501-512. crowd5: the audience numbers per half second.\n' > README.txt
-          git init -q && git checkout -q -b train-songs5
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "song training rows"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-songs5
+          node tools/bench/songs_eval.js ${{ matrix.dir }} res --models current,keep-w4-3-3.json,keep-w4-5-3.json,keep-w25-4-6.json

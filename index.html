@@ -728,7 +728,7 @@ function analyze(input, inSr){
   var frames = detectEvents(env);     progress(0.76); self.__frames=frames;
   var hits = classify(frames, spec, Sp, env); progress(0.82);
   var crowd = (STEM || LIVE) ? null : crowdFeatures(spec, Sp, env, frames);
-  refineTimes(hits, x); hits=dedupe(hits); articulate(hits); progress(0.88);
+  refineTimes(hits, x); hits=dedupe(hits); if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
   var gshift = LIVE ? 0 : (snapToGrid(hits, tempo.beats) || 0);
@@ -1011,7 +1011,7 @@ function classify(frames, spec, Sp, env){
       tom = tb>0; tomCls=tb;
       // in a drum fill a half-heard tom wins over a snare the network is not much surer of
       if(e.runTom && pr[1]/th[1] < tv/MODEL.tomRun.a) snare = snare && pr[1]>0.85;
-      cyms=[];
+      cyms=[]; e.pc=[pr[2]/th[2], pr[3]/th[3], pr[7]/th[7]];   // how sure: closed hi-hat, open hi-hat, ride
       if(pr[2]>th[2] || pr[3]>th[3]) cyms.push(pr[3]/th[3] > pr[2]/th[2] ? 3 : 2);
       if(pr[7]>th[7] || pr[8]>th[8]) cyms.push(pr[8]/th[8] > pr[7]/th[7] ? 8 : 7);
       cymbal = cyms.length>0;
@@ -1028,7 +1028,7 @@ function classify(frames, spec, Sp, env){
     if(tom){ var h={t:tS, d:tomCls>0?tomCls:5, v:vel(Math.max(lmid,mid,low)), lp:false, pitch:e.pitch, fixed:tomCls>0}; hits.push(h); if(!h.fixed) toms.push(h); }
     if(STEM) for(var hx=n0;hx<hits.length;hx++) hits[hx].x=e.x;
     if(LIVE) for(var hl=n0;hl<hits.length;hl++) hits[hl].lv=e.ax[20];
-    if(cymbal) (cyms || [cymCls]).forEach(function(cc){ var c={t:tS, d:cc>0?cc:2, v:vel(hi), lp:false, tau:e.tau, r60:e.r60, hi:hi, ring:e.dec[4], fixed:cc>0, ax:e.ax, xa:e.x, lv:e.ax[20]}; if(STEM) c.x=e.x; hits.push(c); if(!c.fixed) cymIdx.push(c); else if(c.d===8) crashFixed.push(c); });
+    if(cymbal) (cyms || [cymCls]).forEach(function(cc){ var c={t:tS, d:cc>0?cc:2, v:vel(hi), lp:false, tau:e.tau, r60:e.r60, hi:hi, ring:e.dec[4], fixed:cc>0, ax:e.ax, xa:e.x, lv:e.ax[20]}; if(STEM) c.x=e.x; c.pc=e.pc; hits.push(c); if(!c.fixed) cymIdx.push(c); else if(c.d===8) crashFixed.push(c); });
   });
   // toms -> high / mid / floor by relative pitch
   if(toms.length){
@@ -1095,6 +1095,19 @@ function tomRun(ev, PRS, th, R){
     while(j<sure.length-1 && sure[j+1]<=t) j++;
     var d=Math.min(Math.abs(sure[j]-t), j+1<sure.length ? Math.abs(sure[j+1]-t) : 9);
     if(d<=R.w) e.runTom=true; });
+}
+// A drummer keeps time on one cymbal for a while: the hi-hat or the ride, not one hit here and one there. After a weak
+// separation a hi-hat under a kick often reads as a ride. So each one is heard with its neighbours (K.w seconds to
+// each side, the near ones more): where they lean to the hi-hat by K.hat, a ride becomes a hi-hat, and the other way by K.ride.
+function timeKeep(hits, K){
+  var q=hits.filter(function(h){ return h.pc && (h.d===2 || h.d===3 || h.d===7); }).sort(function(a,b){ return a.t-b.t; }), lim=function(v){ return Math.max(-1.5, Math.min(1.5, v)); };
+  var e=q.map(function(h){ return lim(Math.log(h.pc[2]+0.05)-Math.log(Math.max(h.pc[0],h.pc[1])+0.05)); }), lo=0, to=[];
+  q.forEach(function(h,i){ while(q[lo].t<h.t-K.w) lo++;
+    for(var j=lo,s=0,w=0;j<q.length && q[j].t<h.t+K.w;j++){ var a=1-Math.abs(q[j].t-h.t)/K.w; s+=a*e[j]; w+=a; }
+    var m=s/w; to.push(h.d===7 && m<-K.hat ? (h.pc[1]>h.pc[0]?3:2) : h.d!==7 && m>K.ride ? 7 : h.d); });
+  var moved=[]; q.forEach(function(h,i){ if(to[i]!==h.d){ h.d=to[i]; moved.push(h); } });
+  // one that now doubles the same cymbal at the same moment goes
+  return hits.filter(function(h){ return moved.indexOf(h)<0 || !hits.some(function(o){ return o!==h && moved.indexOf(o)<0 && Math.abs(o.t-h.t)<0.03 && (h.d===7 ? o.d===7 : (o.d===2 || o.d===3)); }); });
 }
 function mlp(x, net){
   var M=net||MODEL, a=x.map(function(v,i){ return (v-M.mean[i])/(M.scale[i]||1); });
