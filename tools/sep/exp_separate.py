@@ -30,6 +30,29 @@ elif model_name == 'roformer18':
         y = y.detach().cpu().float().numpy() if torch.is_tensor(y) else np.asarray(y, np.float32)
         y = y.reshape(-1, *y.shape[-2:])   # stems first: bass, drums, other, vocals
         return y[1] if y.shape[0] >= 2 else y[0]
+elif model_name == 'scnet-q8':        # the 17 MB file of lab/scnet-speed.html, cut up the same way (240 frames, 24 of them shared)
+    import onnxruntime as ort
+    sess = ort.InferenceSession(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scnet-drums-q8.onnx'), providers=['CPUExecutionProvider'])
+    N, H, T, OV = 4096, 1024, 240, 24
+    L, step = (T - 1) * H, (T - 1 - OV) * H
+    ramp = np.minimum(1, np.minimum(np.arange(1, L + 1), np.arange(L, 0, -1)) / (OV * H))
+    idx = np.arange(N)[None] + H * np.arange(T)[:, None]
+    class model:                       # for the count below
+        parameters = staticmethod(lambda: [torch.zeros(10_080_000)])
+    def separate(x):
+        n = x.shape[1]; out = np.zeros((2, n)); wt = np.zeros(n); i = 0
+        while True:
+            p = x[:, i:i + L]; k = p.shape[1]; p = np.pad(np.pad(p, ((0, 0), (0, L - k))), ((0, 0), (N // 2, N // 2)), mode='reflect')
+            X = (np.fft.rfft(p[:, idx], axis=2) / 64).transpose(0, 2, 1)
+            y = sess.run(None, {'x': np.stack([X[0].real, X[0].imag, X[1].real, X[1].imag])[None].astype('f4')})[0][0]
+            fr = np.fft.irfft(np.stack([y[0] + 1j * y[1], y[2] + 1j * y[3]]).transpose(0, 2, 1) * 64, axis=2)
+            o = np.zeros((2, N + H * (T - 1))); c = np.zeros(N + H * (T - 1))
+            for f in range(T): o[:, f * H:f * H + N] += fr[:, f]; c[f * H:f * H + N] += 1
+            o = (o / c)[:, N // 2:N // 2 + L]
+            out[:, i:i + k] += o[:, :k] * ramp[:k]; wt[i:i + k] += ramp[:k]
+            if i + L >= n: break
+            i += step
+        return (out / wt).astype(np.float32)
 else:
     sys.exit('unknown model ' + model_name)
 

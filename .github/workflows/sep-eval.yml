@@ -1,10 +1,9 @@
 # Hit models retrained for HTDemucs drum tracks (tools/bench/models/htd/*.json), scored on the five song sets of
 # songs.yml with the drum track from HTDemucs (branch sep-exp only). "current" is the app's model on the same track.
-name: HTDemucs model scores
+name: SCNet drum track scores
 on:
   push:
-    branches: [sep-exp]
-    paths: ['.github/workflows/sep-eval.yml', 'tools/bench/models/htd/**']
+    branches: [sep-scnet]
   workflow_dispatch:
     inputs:
       only: { description: 'only these sets (e.g. songs-prod); empty: all', default: '' }
@@ -38,8 +37,8 @@ jobs:
           pip install --quiet remotezip "numpy<2" scipy
           python3 tools/bench/egmd_songs.py data --split test --n 60 --max-dur 30 ${{ matrix.args }}
           pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install --quiet demucs==4.0.1 soundfile
-          python tools/sep/exp_separate.py htdemucs data stems
+          pip install --quiet onnxruntime soundfile
+          python tools/sep/exp_separate.py scnet-q8 data stems
       - if: env.RUN == 'true'
         uses: actions/setup-node@v5
         with: { node-version: 22 }
@@ -49,6 +48,6 @@ jobs:
         name: Score
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          M=current; for f in tools/bench/models/htd/*.json; do M="$M,$f"; done
+          M=current,tools/bench/models/htd/mix-d3ra.json
           if [ -n "${{ github.event.inputs.models }}" ]; then M=""; for n in $(echo "${{ github.event.inputs.models }}" | tr ',' ' '); do M="$M${M:+,}tools/bench/models/htd/$n"; done; fi
           mkdir -p res && node tools/bench/songs_eval.js data res/${{ matrix.set }} --stem stems --models "$M"
