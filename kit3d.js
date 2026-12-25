@@ -116,13 +116,17 @@ aim();
 // from the photo, so they land on the drums in the picture. Until the photo is in, or if it can't be loaded, the kit is drawn.
 var ANGLE_PHOTOS={acoustic:1};
 var PHOTO={w:2576, h:1191, f:1087.17, cx:1312.83, cy:861.57, pos:[4.14,-58.9,157.62], at:[3.37,21.29,30.86],
-  kick:{heel:[-0.44,-6.72,2], toe:[-0.15,27.89,9], pivot:[1,30,9], beat:[1,32,30]}, hat:{heel:[-74.62,-13.32,2], toe:[-89.76,9.71,9]},
+  kick:{heel:[-0.44,-6.72,2], toe:[-0.15,27.89,9], pivot:[1,18,28], beat:[1,32,30]}, hat:{heel:[-74.62,-13.32,2], toe:[-89.76,9.71,9]},
   kit:{ kick:{c:[2.13,33.03,29.88], r:28, depth:36, n:[0,-1,0]}, snare:{c:[-36.61,10.19,72.07], r:23.28, depth:22, n:[0.0991,-0.1251,0.9872]},
     t1:{c:[-18.8,40.14,93.35], r:15, depth:18, n:[0.1156,-0.3282,0.9375]}, t2:{c:[22.53,39.85,92.94], r:16, depth:20, n:[0.007,-0.3439,0.939]},
     ft:{c:[43.71,6.66,72.05], r:21, depth:42, n:[-0.0966,-0.1171,0.9884]}, hh:{c:[-81.84,22.25,81.77], r:20, n:[0.0696,-0.1522,0.9859]},
     c1:{c:[-56.69,53.81,100.76], r:23, n:[0.0858,-0.1838,0.9792]}, ride:{c:[89.46,26.59,75.53], r:26, n:[-0.1023,-0.2038,0.9737]},
     c2:{c:[59.7,53.89,100.73], r:23, n:[-0.0688,-0.194,0.9786]} },
-  cut:{ hh:[218,412,462,346,0,0], c1:[456,48,502,346,480,0], ride:[1862,398,558,436,0,362], c2:[1640,52,500,350,576,362] }};   // x, y, w, h in the photo; x, y in -cym.jpg
+  // the kick pedal: the footboard turns on its hinge (y), the beater swings on the axle. Outlines in the photo's pixels
+  hinge:1090, axle:[1304.5,853], board:[1275,874,1281,874,1282,880,1294,880,1296,874,1302,874,1304,890,1310,905,1319,922,1323,945,1322,975,1317,1010,1311,1040,1311,1062,1317,1084,1318,1096,
+    1304,1096,1304,1085,1272,1085,1272,1096,1257,1096,1257,1084,1264,1065,1267,1040,1261,1005,1254,975,1252,945,1255,920,1265,900,1271,888],
+  beater:[1284,838,1287,828,1296,825,1313,825,1322,830,1325,840,1325,862,1322,869,1310,872,1296,872,1287,868,1284,860],
+  cut:{ board:[1248,870,78,230,990,0], beater:[1280,820,50,56,990,240], hh:[218,412,462,346,0,0], c1:[456,48,502,346,480,0], ride:[1862,398,558,436,0,362], c2:[1640,52,500,350,576,362] }};   // x, y, w, h in the photo; x, y in -cym.jpg
 var DRAWN={pos:CAM.pos, at:CAM.at, kick:{heel:KICK_PEDAL.heel, toe:KICK_PEDAL.toe, pivot:KICK_PEDAL.pivot, beat:KICK_PEDAL.beat}, hat:{heel:HH_PEDAL.heel, toe:HH_PEDAL.toe}, kit:{}};
 IDS.forEach(function(id){ var o=KIT[id]; DRAWN.kit[id]={c:o.c, r:o.r, depth:o.depth, n:o.n}; });
 var PHO=null, PICS={}, LOOK='acoustic', PCYM={};   // PHO: the photo on show now (null: the drawn kit)
@@ -413,6 +417,24 @@ function photoCym(c, id, cen, n, glow){ // a cymbal cut out of the photo, moved 
   c.drawImage(p.img,p.x,p.y,p.w,p.h); c.restore();
   if(glow>0.02) cymGlow(c, cen, n, o.r, glow, ACC[id]);
 }
+function photoPart(c, id, m){ // a part of the pedal, cut along its outline and moved by m (a matrix in the photo's pixels)
+  var q=PHOTO.cut[id], P=PHOTO[id];
+  c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]); c.beginPath(); for(var i=0;i<P.length;i+=2) c.lineTo(P[i],P[i+1]); c.closePath(); c.clip();
+  c.drawImage(PHO.cym, q[4],q[5],q[2],q[3], q[0],q[1],q[2],q[3]); c.restore();
+}
+function photoPedal(c, press){
+  var k=VW.s/PHOTO.f, A=PHOTO.axle, b=1-0.15*press, x=1288;
+  c.save(); c.translate(VW.ox-k*PHOTO.cx, VW.oy-k*PHOTO.cy); c.scale(k,k); c.imageSmoothingQuality='high';
+  // pressed: the toe end goes down, so from above the board looks shorter
+  photoPart(c, 'board', [1-0.03*press,0,0,b, x*0.03*press, PHOTO.hinge*(1-b)]);
+  // the beater leans 32 degrees back, straight at the camera, and swings upright, onto the head
+  var th=(32-30*press)*D2R, up=160*(0.534*Math.cos(th)-0.845*Math.sin(th)), y=A[1]-up;
+  if(up>4){ var g=c.createLinearGradient(A[0]-4,0,A[0]+4,0); g.addColorStop(0,'#3c4046'); g.addColorStop(0.4,'#f2f4f7'); g.addColorStop(1,'#4a4e55');
+    c.strokeStyle='rgba(0,0,0,.45)'; c.lineWidth=11; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(A[0],y); c.stroke();
+    c.strokeStyle=g; c.lineWidth=7; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(A[0]+0.01,y); c.stroke(); }
+  photoPart(c, 'beater', [1,0,0,1,0,-up]);
+  c.restore();
+}
 function cymbal(c, cen, n, r, glow, accent){
   var ab=cymBasis(n), a=ab[0], b=ab[1];
   var ppc=pxPerCm(cen);
@@ -609,11 +631,12 @@ function render(v){
   if(PHO && !PHO.ok){ renderLane(v); return; }   // the photo is still loading
   var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), two=!!KICK_PEDAL2, kp=two ? footPress('footR',feet().R,v) : kickPress(v);
   var onKick=leftOnKick(v), kp2=two ? footPress('footL2',feet().L,v) : 0;
-  if(two && TAP_KICK==='kick2' && performance.now()/1000-tapKickAt<0.13) kp2=Math.max(kp2,1-(performance.now()/1000-tapKickAt)/0.13);
+  var tapAgo=performance.now()/1000-tapKickAt;   // a tap on the kick moves its pedal too
+  if(tapAgo<0.16){ if(two && TAP_KICK==='kick2') kp2=Math.max(kp2,1-tapAgo/0.16); else kp=Math.max(kp,1-tapAgo/0.16); }
   var lhs={}; IDS.forEach(function(id){ lhs[id]=lastHit(id,v); });
   var footAge=hatFootAge(v); if(footAge<lhs.hh.age) lhs.hh={age:footAge, v:0.45, a:null};   // the foot closed the hi-hat: a soft "chick"
   ORDER3.forEach(function(id){
-    if(id==='kpedal'){ if(!PHO) kickPedal(c,kp,KICK_PEDAL); return; }
+    if(id==='kpedal'){ if(PHO) photoPedal(c,kp); else kickPedal(c,kp,KICK_PEDAL); return; }
     if(id==='kpedal2'){ kickPedal(c,kp2,KICK_PEDAL2); return; }
     var o=KIT[id], lh=lhs[id];
     if(SPR[id]){ var s=SPR[id]; if(s.img) c.drawImage(s.img,s.x,s.y,s.w,s.h); drumFlash(c,id,lh); if(id==='snare') zones(c,'snare',s.tr,lh); return; }
