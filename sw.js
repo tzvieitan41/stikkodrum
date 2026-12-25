@@ -1,6 +1,6 @@
 // Offline cache for the drum app. Network first (so updates arrive), cache as fallback.
 // The 9 MB separation model is cached by separator-worker.js itself (cache "drum-models-v2"), not here.
-const CACHE = 'drummer-v100';
+const CACHE = 'drummer-v101';
 const ASSETS = ['./', './index.html', './report.js', './i18n.js', './app.js', './notation.js', './sheet.js', './kit3d.js', './kit.jpg', './kits/pedals.jpg', './kits/angle/acoustic.jpg', './kits/angle/acoustic-cym.jpg', './separator-worker.js',
   './vendor/ort.wasm.min.js', './manifest.webmanifest',
   './sounds/kick.wav', './sounds/snare.wav', './sounds/snare-kit.wav', './demo/demo.mp3', './demo/demo.json', './sounds/hh.wav', './sounds/hho.wav', './sounds/hhp.wav', './sounds/t1.wav', './sounds/t2.wav', './sounds/ft.wav',
