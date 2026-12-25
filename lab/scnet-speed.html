@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>StikkoDrum: בדיקת הפרדה חדשה</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#14161b;color:#eef0f4;font:17px/1.5 system-ui,sans-serif;padding:20px 16px 48px;max-width:560px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 6px}p{margin:0 0 14px;color:#b9c0cc}button,.file{display:block;width:100%;min-height:50px;border-radius:12px;border:1px solid #3a4150;background:#222732;color:#fff;font:inherit;font-weight:600;margin:0 0 10px;cursor:pointer;text-align:center;padding:12px}
+button.main{background:#ff9a3d;color:#1b1206;border-color:#ff9a3d}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{outline:3px solid #ff9a3d}
+.file input{position:absolute;opacity:0;width:1px;height:1px}#out{white-space:pre-line;background:#1b1f28;border-radius:12px;padding:14px;margin:0 0 14px;min-height:56px}#cmp{display:none}h2{font-size:18px;margin:18px 0 8px}
+</style></head><body>
+<h1>בדיקת הפרדה חדשה</h1>
+<p>הדף מפריד 20 שניות של שיר במודל של היום ובמודל החדש (SCNet), מודד זמן, ונותן להשוות באוזן. בפעם הראשונה הוא מוריד כ-17MB. השיר לא יוצא מהטלפון.</p>
+<button class="main" id="demo">בדיקה עם השיר לדוגמה</button>
+<label class="file">בדיקה עם שיר שלך<input type="file" id="f" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.mp4,.mov"></label>
+<div id="out" role="status">מוכן.</div>
+<div id="cmp"><h2>להשוות</h2>
+<button data-k="mix">השיר המקורי</button><button data-k="old">תופים: המודל של היום</button><button data-k="neu">תופים: המודל החדש</button><button id="stop">עצור</button></div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);}, SR=44100, H=1024, L=239*H, OV=24*H, STEP=L-OV, NP=4, LEN=L+(NP-1)*STEP, ctx, src, buf={}, lines=[], busy=false;
+function say(s,last){ if(last) lines.pop(); lines.push(s); $('out').textContent=lines.join('\n'); }
+function ac(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state!=='running') ctx.resume(); return ctx; }
+function stop(){ if(src){ try{src.stop();}catch(e){} src=null; } document.querySelectorAll('[data-k]').forEach(function(b){ b.setAttribute('aria-pressed','false'); }); }
+function play(k){ stop(); var c=ac(); src=c.createBufferSource(); src.buffer=buf[k]; src.connect(c.destination); src.start(); document.querySelector('[data-k='+k+']').setAttribute('aria-pressed','true'); src.onended=function(){ stop(); }; }
+document.querySelectorAll('[data-k]').forEach(function(b){ b.onclick=function(){ play(b.dataset.k); }; }); $('stop').onclick=stop;
+function mk(l,r){ var b=ac().createBuffer(2,l.length,SR); b.getChannelData(0).set(l); b.getChannelData(1).set(r); return b; }
+function wk(url){ var w=new Worker(url), q=[]; w.onmessage=function(e){ var m=e.data; if(m.type==='progress') return; var p=q.shift(); if(!p) return; m.type==='error'?p[1](new Error(m.message)):p[0](m); }; w.onerror=function(e){ var p=q.shift(); if(p) p[1](new Error(e.message||'worker')); };
+  return {ask:function(m,t){ return new Promise(function(a,b){ q.push([a,b]); w.postMessage(m,t||[]); }); }, end:function(){ w.terminate(); }}; }
+async function run(ab){
+  if(busy) return; busy=true; stop(); $('cmp').style.display='none'; lines=[]; $('demo').disabled=true;
+  try{
+    ac(); say('פותח את השיר...'); var d=await new Promise(function(a,b){ var p=ctx.decodeAudioData(ab,a,b); if(p&&p.then) p.then(a,b); });
+    var off=new OfflineAudioContext(2,LEN,SR), s=off.createBufferSource(), from=d.duration>50?Math.min(20,d.duration-25):0; s.buffer=d; s.connect(off.destination); s.start(0,from); var m=await off.startRendering(), ml=m.getChannelData(0), mr=m.getChannelData(1); buf.mix=m;
+    // today's model
+    say('מפריד במודל של היום...',true); var u=wk('../separator-worker.js'), t0=performance.now(), a=[new Float32Array(LEN),new Float32Array(LEN)], C=H*280, UO=H*40;
+    await u.ask({type:'chunk',idx:-1,l:new Float32Array(C),r:new Float32Array(C)}); t0=performance.now();
+    var wt=new Float32Array(LEN); for(var i=0;i<LEN;i+=C-UO){ var n=Math.min(C,LEN-i), l=new Float32Array(C), r=new Float32Array(C); l.set(ml.subarray(i,i+n)); r.set(mr.subarray(i,i+n)); var o=await u.ask({type:'chunk',idx:i,l:l,r:r}); for(var j=0;j<n;j++){ var g=Math.min(1,(j+1)/UO,(C-j)/UO); a[0][i+j]+=o.yL[j]*g; a[1][i+j]+=o.yR[j]*g; wt[i+j]+=g; } if(i+C>=LEN) break; }
+    for(i=0;i<LEN;i++){ a[0][i]/=wt[i]||1; a[1][i]/=wt[i]||1; } var tu=(performance.now()-t0)/1000; u.end(); buf.old=mk(a[0],a[1]); say('המודל של היום: '+tu.toFixed(1)+' שניות ל-20 שניות של שיר.',true);
+    // the new one: the first piece alone, the rest in two workers
+    say('טוען את המודל החדש...'); var model=new URL('models/scnet-drums-q8.onnx',location.href).href, w=[wk('scnet-worker.js')], rd=await w[0].ask({type:'load',model:model}), y=[new Float32Array(LEN),new Float32Array(LEN)], ow=new Float32Array(LEN);
+    var put=function(m2){ var p=m2.i*STEP; for(var j=0;j<L;j++){ var g=Math.min(1,(j+1)/OV,(L-j)/OV); y[0][p+j]+=m2.yL[j]*g; y[1][p+j]+=m2.yR[j]*g; ow[p+j]+=g; } };
+    var one=function(k,x){ var p=x*STEP, l=ml.slice(p,p+L), r=mr.slice(p,p+L); return w[k].ask({type:'piece',i:x,l:l,r:r},[l.buffer,r.buffer]).then(put); };
+    say('המודל החדש נטען ('+(rd.ms/1000).toFixed(1)+' שניות). מפריד קטע 1 מ-4...',true); t0=performance.now(); await one(0,0); var t1=(performance.now()-t0)/1000;
+    say('המודל החדש: '+t1.toFixed(1)+' שניות לקטע של 5 שניות.',true);
+    var t2=0; try{ say('בודק שני קטעים במקביל...'); w.push(wk('scnet-worker.js')); await w[1].ask({type:'load',model:model}); t0=performance.now(); await Promise.all([one(0,1),one(1,2)]); t2=(performance.now()-t0)/1000; say('שני קטעים במקביל: '+t2.toFixed(1)+' שניות.',true); }
+    catch(e){ say('במקביל לא עבד: '+e.message,true); y=null; }
+    if(y){ say('קטע אחרון...'); await one(0,3); lines.pop(); for(i=0;i<LEN;i++){ y[0][i]/=ow[i]||1; y[1][i]/=ow[i]||1; } buf.neu=mk(y[0],y[1]); }
+    w.forEach(function(v){ v.end(); }); var np=Math.ceil(240*SR/STEP), best=Math.min(t1,t2?t2/2:1e9)*np/60;
+    say('הערכה לשיר של 4 דקות: '+best.toFixed(1)+' דקות.'); say('סיימתי. אפשר להשוות למטה, ולשלוח צילום של המסך הזה.'); $('cmp').style.display='block'; document.querySelector('[data-k=neu]').disabled=!buf.neu;
+  }catch(e){ say('שגיאה: '+(e&&e.message||e)); }
+  busy=false; $('demo').disabled=false;
+}
+$('demo').onclick=function(){ ac(); fetch('../demo/demo.mp3').then(function(r){ return r.arrayBuffer(); }).then(run); };
+$('f').onchange=function(){ var f=this.files[0]; this.value=''; if(f){ ac(); f.arrayBuffer().then(run); } };
+window.__lab={buf:buf};
+})();
+</script></body></html>
