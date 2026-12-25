@@ -28,12 +28,27 @@ cp native/res/values/styles.xml $A/res/values/styles.xml
 perl -0pi -e 's#(\s*<uses-permission android:name="android.permission.INTERNET" />)#$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />#' $A/AndroidManifest.xml
 grep -c "RECORD_AUDIO" $A/AndroidManifest.xml
 grep -c "android.hardware.microphone" $A/AndroidManifest.xml
-# Native Android activity & plugins (dark edge-to-edge, keep screen on, media volume, fullscreen drum mode)
+# Native Android activity & plugins (dark edge-to-edge, keep screen on, media volume, fullscreen drum mode, HTDemucs)
 PKG_DIR=$A/java/$(echo "$APP_ID" | tr . /)
 mkdir -p "$PKG_DIR"
 for f in native/android/*.java; do
     sed "s/^package com\.stikkodrum\.app;/package ${APP_ID};/" "$f" > "$PKG_DIR/$(basename "$f")"
 done
+# ONNX Runtime Android for native HTDemucs separation (16 KB page aligned) + uncompressed jniLibs for API 35/36
+cat >> android/app/build.gradle <<'GRADLE'
+
+android {
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
+}
+GRADLE
 # release signing, only when a keystore is provided
 if [ -n "${DRUMSIGHT_KEYSTORE_FILE:-}" ]; then
 cat >> android/app/build.gradle <<GRADLE
@@ -52,7 +67,11 @@ android {
 GRADLE
 fi
 npx cap sync android
+# Bundle HTDemucs ONNX model (graph + fp16 weights) and hit model into Android assets (not in web www/)
+mkdir -p "$A/assets/htd" "$A/assets/public/models/htd"
+cp lab/models/htd.onnx lab/models/htd.f16 "$A/assets/htd/"
+cp models/htd/hits.json "$A/assets/public/models/htd/"
 cd android
 chmod +x gradlew
-./gradlew --no-daemon assembleDebug bundleRelease
+./gradlew --no-daemon ${GRADLE_EXTRA_ARGS:-} assembleDebug bundleRelease
 ls -la app/build/outputs/apk/debug/ app/build/outputs/bundle/release/

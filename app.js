@@ -486,15 +486,15 @@ function separateDrums(buf, token){
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
 }
-// ---------------- the bigger drum separation: HTDemucs (Meta, MIT) on Core ML, iPhone app only ----------------
-// HtdSep in native/ios (HtdCore.swift does what demucs does). It separates better than Open-Unmix (hit F1 74->84 on
-// the song tests, with the hit model trained on its drum tracks, models/htd/hits.json) but takes about 9 s of
-// phone time per minute of song, so the song can be played once its start is done (earlyPlay below).
+// ---------------- the bigger drum separation: HTDemucs (Meta, MIT) on Core ML (iPhone) / ONNX Runtime (Android) ----------------
+// HtdSep in native/ios (HtdCore.swift) and native/android (HtdCore.java). It separates better than Open-Unmix
+// (hit F1 74->84 on the song tests, with the hit model trained on its drum tracks, models/htd/hits.json) but takes
+// several seconds per minute of song, so the song can be played once its start is done (earlyPlay below).
 // Elsewhere, or if it fails, Open-Unmix as before.
 var HTD=null;
 (function(){
-  var C=window.Capacitor;
-  if(!(C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform()==='ios' && C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return;
+  var C=window.Capacitor, plat=C && C.getPlatform && C.getPlatform();
+  if(!(C && C.isNativePlatform && C.isNativePlatform() && (plat==='ios' || plat==='android') && C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return;
   HTD=C.Plugins.HtdSep||C.registerPlugin('HtdSep');
   S.htdReady=HTD.available().then(function(r){
     if(!r || !r.ok){ console.warn('HTDemucs not used:', r && r.why); return false; }

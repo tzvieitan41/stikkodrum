@@ -174,4 +174,9 @@
   - **Edge-to-Edge כהה מלא:** `EdgeToEdge.enable` עם `SystemBarStyle.dark` ב-`native/android/MainActivity.java`, ערכת נושא כהה `#0c0e13` ב-`native/res/values/styles.xml`, ו-`SystemBars` (`style: DARK`, `initialViewportFitValueHint: cover`) ב-`capacitor.config.json` — מבטל את הפסים הלבנים בסטטוס ובניווט.
   - **מסך מלא, שמע ו-Manifest:** תוסף `native/android/StikkoAndroidPlugin.java` למסך מלא אמיתי + נעילת רוחב בטלפונים בלבד (`< 600dp`, בהתאם ל-API 36), `STREAM_MUSIC` לכפתורי הווליום, ו-`uses-feature android.hardware.microphone required="false"` כדי לא לסנן מכשירים בלי מיקרופון.
   - **בדיקת אמולטור (`scripts/emulator-check.sh`):** תוקנו קואורדינטות הלחיצה על מסך הפתיחה, נוספה בדיקת טעינת שיר הדוגמה, אימות טעינת 12 קובצי הפדים וכישלון אוטומטי בקריסה. נבנו ואומתו `app-debug.apk` (33MB) ו-`app-release.aab` (28MB) עם `targetSdk 36` ו-`lintVitalRelease` נקי.
+- [x] **HTDemucs באנדרואיד** (ענף `android-play-readiness`):
+  - `native/android/HtdCore.java` + `native/android/HtdSepPlugin.java` מממשים את אותו ממשק `HtdSep` כמו באייפון (עם ONNX Runtime Android `1.31.1` ו-XNNPACK, STFT/ISTFT ב-Java ללא הקצאות זיכרון, והרחבה חד-פעמית של `htd.f16` ל-`htd.data` באחסון האפליקציה).
+  - נבדק ישירות על JVM מול `lab/models/htd.onnx` + `htd.f16`: שגיאת `STFT+ISTFT` פנימית `1.6e-6`, והפרדת שיר מלאה עם callbacks תקינים.
+  - משולב ישירות ב-AAB (`app-release.aab` בגודל 155MB, מתחת למגבלת 200MB של Google Play; כל ספריות ה-`.so` מיושרות `0x4000` = 16KB). במכשירים עם פחות מ-5.5GB RAM או 32-ביט חוזר אוטומטית ל-Open-Unmix.
+
 
