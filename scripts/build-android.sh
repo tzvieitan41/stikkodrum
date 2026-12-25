@@ -22,26 +22,18 @@ find $A/res -name 'splash.png' -delete
 for d in native/res/mipmap-*; do cp $d/*.png $A/res/$(basename $d)/; done
 cp native/res/drawable/splash.png $A/res/drawable/splash.png
 cp native/res/values-ic_launcher_background.xml $A/res/values/ic_launcher_background.xml
-# "Record a song": the microphone, only while the app is open and the user taps Record (no background recording)
-perl -0pi -e 's#(\s*<uses-permission android:name="android.permission.INTERNET" />)#$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' $A/AndroidManifest.xml
+cp native/res/values/styles.xml $A/res/values/styles.xml
+# "Record a song": the microphone, only while the app is open and the user taps Record (no background recording).
+# Mark microphone hardware as optional so Google Play does not exclude tablets or Chromebooks without one.
+perl -0pi -e 's#(\s*<uses-permission android:name="android.permission.INTERNET" />)#$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />#' $A/AndroidManifest.xml
 grep -c "RECORD_AUDIO" $A/AndroidManifest.xml
-# keep the screen on while the app is open (it is used while playing drums)
+grep -c "android.hardware.microphone" $A/AndroidManifest.xml
+# Native Android activity & plugins (dark edge-to-edge, keep screen on, media volume, fullscreen drum mode)
 PKG_DIR=$A/java/$(echo "$APP_ID" | tr . /)
-cat > $PKG_DIR/MainActivity.java <<JAVA
-package ${APP_ID};
-
-import android.os.Bundle;
-import android.view.WindowManager;
-import com.getcapacitor.BridgeActivity;
-
-public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    }
-}
-JAVA
+mkdir -p "$PKG_DIR"
+for f in native/android/*.java; do
+    sed "s/^package com\.stikkodrum\.app;/package ${APP_ID};/" "$f" > "$PKG_DIR/$(basename "$f")"
+done
 # release signing, only when a keystore is provided
 if [ -n "${DRUMSIGHT_KEYSTORE_FILE:-}" ]; then
 cat >> android/app/build.gradle <<GRADLE

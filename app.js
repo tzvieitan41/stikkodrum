@@ -2460,6 +2460,10 @@ function setDrumMode(on){
       var pr=de.requestFullscreen({navigationUI:'hide'});
       if(pr && pr.then) pr.then(function(){ try{ var q=screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if(q && q.catch) q.catch(function(){}); }catch(e){} }).catch(function(){});
     } else if(!on && document.fullscreenElement && document.exitFullscreen){ var x=document.exitFullscreen(); if(x && x.catch) x.catch(function(){}); }
+    if(window.NATIVE && Capacitor.getPlatform && Capacitor.getPlatform()==='android'){
+      var SA=Capacitor.Plugins && Capacitor.Plugins.StikkoAndroid;
+      if(SA && SA.setDrumMode) SA.setDrumMode({on:on}).catch(function(){});
+    }
   }catch(e){}
   window.dispatchEvent(new Event('resize'));
 }

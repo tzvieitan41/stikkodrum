@@ -170,3 +170,8 @@
   - **רוק כבד:** בתמונה היה תוף בס אחד. השני הורכב מ-kits/rock.jpg (המבט מלמעלה), מאחורי הסנר וההיי-האט. הוא נדלק במכות של רגל שמאל, ואפשר להקיש עליו.
   - כשמחליפים ערכה, התמונה הקודמת נשארת עד שהחדשה נטענת.
   - עדיין חסרה תמונה של ג'אז למבט מלמעלה (פרומפט 7). ממתין לבדיקה של צבי באייפון.
+- [x] התאמה טכנית ל-Google Play (אנדרואיד 16 / API 36, ענף `android-play-readiness`):
+  - **Edge-to-Edge כהה מלא:** `EdgeToEdge.enable` עם `SystemBarStyle.dark` ב-`native/android/MainActivity.java`, ערכת נושא כהה `#0c0e13` ב-`native/res/values/styles.xml`, ו-`SystemBars` (`style: DARK`, `initialViewportFitValueHint: cover`) ב-`capacitor.config.json` — מבטל את הפסים הלבנים בסטטוס ובניווט.
+  - **מסך מלא, שמע ו-Manifest:** תוסף `native/android/StikkoAndroidPlugin.java` למסך מלא אמיתי + נעילת רוחב בטלפונים בלבד (`< 600dp`, בהתאם ל-API 36), `STREAM_MUSIC` לכפתורי הווליום, ו-`uses-feature android.hardware.microphone required="false"` כדי לא לסנן מכשירים בלי מיקרופון.
+  - **בדיקת אמולטור (`scripts/emulator-check.sh`):** תוקנו קואורדינטות הלחיצה על מסך הפתיחה, נוספה בדיקת טעינת שיר הדוגמה, אימות טעינת 12 קובצי הפדים וכישלון אוטומטי בקריסה. נבנו ואומתו `app-debug.apk` (33MB) ו-`app-release.aab` (28MB) עם `targetSdk 36` ו-`lintVitalRelease` נקי.
+

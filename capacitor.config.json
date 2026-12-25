@@ -13,5 +13,12 @@
     "backgroundColor": "#0c0e13",
     "contentInset": "never",
     "allowsLinkPreview": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
   }
 }
