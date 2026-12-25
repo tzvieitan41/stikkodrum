@@ -255,7 +255,7 @@ function loadFile(file, fromList){
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
   stopAll(); clearTimeline(); setMsg(''); setListen('mix', true); listenReady(-1); S.htdMono=null; S.htdProg=0;
-  S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
+  S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.ownDrums=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
   ensureCtx();
   $('fname').textContent = file.name;
   overlay(true,t(file.rec?'recProcessing':'loading'),0.02);
@@ -300,7 +300,8 @@ function loadFile(file, fromList){
       if(token!==S.fileToken) return;
       var src = stem || buf;
       if(stem){ S.stem=stem; S.sepOk=true; listenReady(100); if(S.htdEarly) setMsg(t('htdLast')); }
-      if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null; return file.demo; }   // the demo song comes with its own hits
+      if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null;   // the demo song comes with its own hits and drum track
+        return file.demo.drums.then(function(ab){ return ab && decode(ab); }).then(function(b){ if(b && token===S.fileToken) S.ownDrums=b; }, function(){}).then(function(){ return file.demo; }); }
       if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
       // 2) find every hit in the drum track
       if(!S.htdEarly) overlay(true,t('analyzing'),0.05);
@@ -704,13 +705,15 @@ function mergeStemAll(stemHits, mixHits, stemOnsets){
   return out;
 }
 // "drums only", cleaned: the separated drum track still carries a little of the voice, bass and instruments,
-// mostly audible between hits. Open the track at every attack the detector found, let it ring as long as that
-// drum rings, and turn it down by 20 dB in between.
+// mostly audible between hits. Open the track at every attack the detector found, let it ring twice as long as that
+// drum rings, and turn it down by 9 dB in between. (Until 0.37.0: once as long and 20 dB. Measured against known
+// drums, that and the full mask below also cut 4-6 dB of the drums' own ring, which made them choppy and metallic.)
 var RING={0:0.14, 1:0.18, 2:0.07, 3:0.45, 4:0.35, 5:0.35, 6:0.4, 7:0.8, 8:1.2, 9:1.2};
 // spectral re-mask, in a background worker: wherever the rest of the song is stronger than the drums at a given
-// frequency and moment, that spot of the drum track is turned down (Wiener mask |D|^2 / (|D|^2 + |R|^2))
+// frequency and moment, that spot of the drum track is turned down (Wiener mask |D|^2 / (|D|^2 + A |R|^2); A = 0.3:
+// softer than the plain mask, keeps the ring of the drums and still pushes the rest of the song down 3-6 dB)
 var REMASK_SRC = function(){
-  var N=2048, H=512, win=new Float32Array(N); for(var i=0;i<N;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
+  var A=0.3, N=2048, H=512, win=new Float32Array(N); for(var i=0;i<N;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
   var rev=new Uint32Array(N), bits=11; for(i=0;i<N;i++){ var r=0,v=i; for(var k=0;k<bits;k++){ r=(r<<1)|(v&1); v>>=1; } rev[i]=r; }
   var cs=new Float64Array(N/2), sn=new Float64Array(N/2); for(i=0;i<N/2;i++){ cs[i]=Math.cos(2*Math.PI*i/N); sn[i]=Math.sin(2*Math.PI*i/N); }
   function fft(re,im,inv){ for(var i=0;i<N;i++){ var j=rev[i]; if(j>i){ var t=re[i]; re[i]=re[j]; re[j]=t; t=im[i]; im[i]=im[j]; im[j]=t; } }
@@ -731,7 +734,7 @@ var REMASK_SRC = function(){
         var a1=ar[k], a2=ai[k], a3=ar[nk], a4=-ai[nk], b1=br[k], b2=bi[k], b3=br[nk], b4=-bi[nk];
         var DLr=0.5*(a1+a3), DLi=0.5*(a2+a4), DRr=0.5*(a2-a4), DRi=-0.5*(a1-a3);
         var RLr=0.5*(b1+b3), RLi=0.5*(b2+b4), RRr=0.5*(b2-b4), RRi=-0.5*(b1-b3);
-        var pdl=DLr*DLr+DLi*DLi, gl=pdl/(pdl+RLr*RLr+RLi*RLi+1e-12), pdr=DRr*DRr+DRi*DRi, gr=pdr/(pdr+RRr*RRr+RRi*RRi+1e-12);
+        var pdl=DLr*DLr+DLi*DLi, gl=pdl/(pdl+A*(RLr*RLr+RLi*RLi)+1e-12), pdr=DRr*DRr+DRi*DRi, gr=pdr/(pdr+A*(RRr*RRr+RRi*RRi)+1e-12);
         var lr=DLr*gl, li=DLi*gl, rr=DRr*gr, ri=DRi*gr;
         zr[k]=lr-ri; zi[k]=li+rr;
         if(k>0&&k<N/2){ zr[N-k]=lr+ri; zi[N-k]=rr-li; }
@@ -906,15 +909,15 @@ $('loopBtn').addEventListener('click', function(){
 try{ var sp=+localStorage.getItem('speed'); if(SPEEDS.indexOf(sp)>0){ S.rate=sp; $('speedVal').textContent=Math.round(sp*100)+'%'; $('speedBtn').classList.add('on'); } }catch(e){}
 
 function gateDrums(L,R,sr){
-  // open the track at every attack, let it ring as long as that drum rings, 20 dB down in between
-  var n=L.length, floor=0.1, env=new Float32Array(n).fill(floor);
+  // open the track at every attack, let it ring twice as long as that drum rings, 9 dB down in between
+  var n=L.length, floor=0.35, env=new Float32Array(n).fill(floor);
   var on=(S.stemOnsets||[]).slice(); S.hits.forEach(function(h){ on.push(h.t); }); on.sort(function(a,b){return a-b;});
   var hi=0;
   on.forEach(function(tt){
     while(hi<S.hits.length && S.hits[hi].t<tt-0.04) hi++;
     var dec=0, t0=null;
     for(var j=hi;j<S.hits.length && S.hits[j].t<=tt+0.04;j++){ dec=Math.max(dec,RING[S.hits[j].d]||0.18); if(t0===null||S.hits[j].t<t0) t0=S.hits[j].t; }
-    if(!dec) dec=0.18; if(t0===null) t0=tt-0.012;
+    if(!dec) dec=0.18; dec*=2; if(t0===null) t0=tt-0.012;
     var i0=Math.max(0,Math.round((t0-0.01)*sr)), att=Math.round(0.004*sr), tau=dec*sr, end=Math.min(n, i0+att+Math.round(dec*5*sr));
     for(var i=i0;i<end;i++){ var k=i-i0, g = k<att ? floor+(1-floor)*k/att : floor+(1-floor)*Math.exp(-(k-att)/tau); if(g>env[i]) env[i]=g; }
   });
@@ -922,6 +925,7 @@ function gateDrums(L,R,sr){
 }
 function cleanDrumBuffer(){
   if(S.clean) return Promise.resolve(S.clean);
+  if(S.ownDrums){ S.clean=S.ownDrums; return Promise.resolve(S.clean); }   // the demo song: its real drum track
   // HTDemucs' drum track is clean as it is: the clean-up below (made for Open-Unmix's, which lets the song through)
   // gates it to the detected hits, which cut the hi-hat and every ring between them (0.24.0: "not smooth")
   if(S.htd && S.stem){ S.clean=S.stem; return Promise.resolve(S.clean); }
@@ -1145,9 +1149,11 @@ $('stopBtn').addEventListener('click', function(){ stopAll(); });
 $('demoBtn').addEventListener('click', function(){
   ensureCtx();
   function get(u, how){ return fetch(u).then(function(r){ if(!localOk(r)) throw new Error(r.status); return r[how](); }); }
+  // its drum track alone, for "drums only" (not in sw.js ASSETS; without it the separated drums are used, as in any song)
+  var alone=get('demo/drums.mp3','arrayBuffer').catch(function(){ return null; });
   Promise.all([get('demo/demo.mp3','blob'), get('demo/demo.json','json')]).then(function(x){
     var b=x[0], d=x[1], f; try{ f=new File([b], t('demoName'), {type:'audio/mpeg'}); }catch(e){ f=b; f.name=t('demoName'); }
-    f.demo={hits:d.hits.map(function(h){ var o={t:h[0], d:h[1], v:h[2]}; if(h[3]) o.a=h[3]; return o; }), bpm:d.bpm, beats:d.beats};
+    f.demo={hits:d.hits.map(function(h){ var o={t:h[0], d:h[1], v:h[2]}; if(h[3]) o.a=h[3]; return o; }), bpm:d.bpm, beats:d.beats, drums:alone};
     loadFile(f);
   }).catch(function(){ setMsg(t('demoFail')); });
 });
@@ -2294,7 +2300,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.37.0';
+var APP_VERSION = '0.38.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

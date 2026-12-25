@@ -1,6 +1,6 @@
 """The app's demo song from two GarageBand exports of the same project (same start, WAVE):
   FULL.wav   the whole song        DRUMS.wav   the Drummer track alone (solo)
-Writes OUT_DIR/demo.mp3 and OUT_DIR/demo.json. The hits are read from DRUMS.wav, where every drum is clean.
+Writes OUT_DIR/demo.mp3, OUT_DIR/drums.mp3 (the drums alone, at the level they have in demo.mp3) and OUT_DIR/demo.json. The hits are read from DRUMS.wav, where every drum is clean.
 Usage: python3 from_garageband.py FULL.wav DRUMS.wav OUT_DIR [--bpm 110] [--bars 24] [--lift 0.7]
 BY EAR AND EYE for this song (check them on a spectrogram when the song changes): CRASH, TOM and SKIP below.
 """
@@ -76,12 +76,15 @@ def main():
         seen = t
         for c, v, art in out: hits.append([round(t + .0015 + lead, 4), c, round(v, 3)] + ([art] if art else []))
 
-    mix = full + a.lift * drums; n = int(.002 * sr); mix[:n] *= np.linspace(0, 1, n)[:, None]
-    n = int(2.6 * sr); mix[-n:] *= (np.cos(np.linspace(0, np.pi, n)) * .5 + .5)[:, None]
-    mix = np.concatenate([np.zeros((int(round(lead * sr)), 2)), mix]) * .5
-    tmp = os.path.join(a.out, 'mix.wav'); wavfile.write(tmp, sr, mix.astype(np.float32))
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-af', 'volume=3dB,aresample=176400,alimiter=limit=0.87:attack=3:release=70:level=false,aresample=44100',
-                    '-codec:a', 'libmp3lame', '-b:a', '160k', os.path.join(a.out, 'demo.mp3')], check=True); os.remove(tmp)
+    def write(x, name, fx):
+        x = x.copy(); n = int(.002 * sr); x[:n] *= np.linspace(0, 1, n)[:, None]
+        n = int(2.6 * sr); x[-n:] *= (np.cos(np.linspace(0, np.pi, n)) * .5 + .5)[:, None]
+        x = np.concatenate([np.zeros((int(round(lead * sr)), 2)), x]) * .5
+        tmp = os.path.join(a.out, 'mix.wav'); wavfile.write(tmp, sr, x.astype(np.float32))
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-af', fx, '-codec:a', 'libmp3lame', '-b:a', '160k', os.path.join(a.out, name)], check=True); os.remove(tmp)
+    limiter = 'aresample=176400,alimiter=limit=0.87:attack=3:release=70:level=false,aresample=44100'    # delays by 3 ms: both files go through it
+    write(full + a.lift * drums, 'demo.mp3', 'volume=3dB,' + limiter)
+    write(drums, 'drums.mp3', 'volume=5dB,' + limiter)
     json.dump({'about': 'StikkoDrum demo song, made in GarageBand by the project owner (December 2026). The hits were read from the drum track alone by tools/demo/from_garageband.py.',
                'bpm': a.bpm, 'beats': [round(lead + i * 60 / a.bpm, 4) for i in range(a.bars * 4)], 'hits': hits}, open(os.path.join(a.out, 'demo.json'), 'w'), separators=(',', ':'))
     print(len(hits), 'hits', dict(collections.Counter(h[1] for h in hits)))

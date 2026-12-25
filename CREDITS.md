@@ -50,7 +50,7 @@ Center hits, rimshots and cross-sticks of the 14x8" aluminum snare from **Franke
 public domain / CC0-1.0. The top, bottom and overhead microphones were mixed to mono, trimmed and packed into
 one file; `SNK_IDX` in `app.js` lists where each take starts.
 
-## Demo song (`demo/demo.mp3`, `demo/demo.json`)
+## Demo song (`demo/demo.mp3`, `demo/drums.mp3`, `demo/demo.json`)
 - Made by the project owner in **GarageBand** for Mac (December 2026): the GarageBand Drummer ("SoCal" kit) with Apple Loops for the guitars and bass, 110 bpm, E minor.
 - Licence: Apple allows using GarageBand's sounds and loops royalty-free in your own compositions, also commercially, as long as the loops are not distributed on their own (https://support.apple.com/en-us/102034). No attribution is required.
 - Changes made here: the drum track was added once more on top to bring the drums forward, one beat of silence at the start, a fade-out at the end.
