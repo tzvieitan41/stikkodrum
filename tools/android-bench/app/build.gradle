@@ -1,0 +1,22 @@
+plugins { id "com.android.application" }
+def abi = project.findProperty("abi") ?: "arm64-v8a"
+android {
+    namespace "com.stikkodrum.bench"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.stikkodrum.bench"
+        minSdk 26
+        targetSdk 35
+        versionCode((project.findProperty("build") ?: "1") as int)
+        versionName "1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters abi }
+    }
+    androidResources { noCompress "onnx", "f16" }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.27.0"
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+}
