@@ -10,7 +10,7 @@ import os
 import cv2, numpy as np
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
-KITS = ['kit.jpg', 'kits/rock.jpg', 'kits/eighties.jpg', 'kits/e808.jpg', 'kits/d909.jpg', 'kits/lofi.jpg']
+KITS = ['kit.jpg', 'kits/rock.jpg', 'kits/eighties.jpg', 'kits/e808.jpg', 'kits/d909.jpg', 'kits/lofi.jpg', 'kits/jazz.jpg']
 X, Y, W, H = 934, 722, 112, 256                    # the pedal's place in the photo
 BX, BY, BW, BH = 956, 764, 72, 202                 # the footboard's
 TX, TY, TW, TH = 982, 740, 42, 45                  # the beater's

@@ -39,15 +39,16 @@ var KIT_PHOTOS = {
   e808:{src:'kits/e808.jpg', dk:['snare','ride']},
   d909:{src:'kits/d909.jpg', dk:['ride']},
   lofi:{src:'kits/lofi.jpg'},
+  jazz:{src:'kits/jazz.jpg'},
   rock:{src:'kits/rock.jpg', zl:'#12161d', k2:[[86,99],[96,89],[112,86],[160,87],[171,95],[177,108],[177,121],[165,125],[142,134],[134,113],[116,104],[98,102]]}
 };
 // The kick pedal of the photo moves: kits/pedals.jpg (tools/top_pedals.py) holds, for each photo here, its place without the
 // footboard and the beater, and the two of them cut out. The outlines are in the photo's coordinates, the same in all the photos.
-var PEDAL_CELL=['kit.jpg','kits/rock.jpg','kits/eighties.jpg','kits/e808.jpg','kits/d909.jpg','kits/lofi.jpg'];
+var PEDAL_CELL=['kit.jpg','kits/rock.jpg','kits/eighties.jpg','kits/e808.jpg','kits/d909.jpg','kits/lofi.jpg','kits/jazz.jpg'];
 var PEDAL={ok:false, cell:0, hinge:241, axle:[250.8,190.4],
   board:'244.75,191.75 244.75,194.5 244.12,196.9 242.68,199.75 240.5,202.88 239.9,205.12 239.82,210 240.5,215.62 241.75,222 242.45,226.75 242.25,230.75 241.25,234.38 240.75,237.15 240.62,241 243.8,241 243.88,238 251.7,238 251.85,241 254.88,241 254.8,237.15 254.15,234.38 253.2,230.75 253.05,226.75 253.68,222 254.95,215.62 255.82,210 256,205.12 255.6,203 253.68,199.85 252.5,197.7 251.5,195.88 250.75,194.5 250.75,191.75',
   beater:'247.3,186.95 248.1,186.25 250.1,185.93 253.25,186.07 254.55,186.95 254.95,188.95 254.95,191.32 254.32,193.5 252.88,194.93 251.3,195.4 248.9,195.07 247.3,193.88 246.6,192.12 246.6,189.75 247,188.7'};
-function pedalImg(x, y){ return '<image class="pd" data-x="'+x+'" href="kits/pedals.jpg" x="'+x+'" y="'+y+'" width="288" height="64" preserveAspectRatio="none"/>'; }
+function pedalImg(x, y){ return '<image class="pd" data-x="'+x+'" href="kits/pedals.jpg" x="'+x+'" y="'+y+'" width="'+48*PEDAL_CELL.length+'" height="64" preserveAspectRatio="none"/>'; }
 function showPedal(){ var on=PEDAL.ok && PEDAL.cell>=0;   // an attribute and not a class: a <use> copies it too
   Array.prototype.forEach.call($('kit').querySelectorAll('.ped'), function(g){ g.setAttribute('display', on?'inline':'none'); }); }
 function movePedal(press){ // pressed: the toe end goes down, so from above the board looks shorter, and the beater swings up onto the head
@@ -2354,7 +2355,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.41.0';
+var APP_VERSION = '0.41.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
