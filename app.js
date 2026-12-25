@@ -41,12 +41,30 @@ var KIT_PHOTOS = {
   lofi:{src:'kits/lofi.jpg'},
   rock:{src:'kits/rock.jpg', zl:'#12161d', k2:[[86,99],[96,89],[112,86],[160,87],[171,95],[177,108],[177,121],[165,125],[142,134],[134,113],[116,104],[98,102]]}
 };
+// The kick pedal of the photo moves: kits/pedals.jpg (tools/top_pedals.py) holds, for each photo here, its place without the
+// footboard and the beater, and the two of them cut out. The outlines are in the photo's coordinates, the same in all the photos.
+var PEDAL_CELL=['kit.jpg','kits/rock.jpg','kits/eighties.jpg','kits/e808.jpg','kits/d909.jpg','kits/lofi.jpg'];
+var PEDAL={ok:false, cell:0, hinge:241, axle:[250.8,190.4],
+  board:'244.75,191.75 244.75,194.5 244.12,196.9 242.68,199.75 240.5,202.88 239.9,205.12 239.82,210 240.5,215.62 241.75,222 242.45,226.75 242.25,230.75 241.25,234.38 240.75,237.15 240.62,241 243.8,241 243.88,238 251.7,238 251.85,241 254.88,241 254.8,237.15 254.15,234.38 253.2,230.75 253.05,226.75 253.68,222 254.95,215.62 255.82,210 256,205.12 255.6,203 253.68,199.85 252.5,197.7 251.5,195.88 250.75,194.5 250.75,191.75',
+  beater:'247.3,186.95 248.1,186.25 250.1,185.93 253.25,186.07 254.55,186.95 254.95,188.95 254.95,191.32 254.32,193.5 252.88,194.93 251.3,195.4 248.9,195.07 247.3,193.88 246.6,192.12 246.6,189.75 247,188.7'};
+function pedalImg(x, y){ return '<image class="pd" data-x="'+x+'" href="kits/pedals.jpg" x="'+x+'" y="'+y+'" width="288" height="64" preserveAspectRatio="none"/>'; }
+function showPedal(){ var on=PEDAL.ok && PEDAL.cell>=0;   // an attribute and not a class: a <use> copies it too
+  Array.prototype.forEach.call($('kit').querySelectorAll('.ped'), function(g){ g.setAttribute('display', on?'inline':'none'); }); }
+function movePedal(press){ // pressed: the toe end goes down, so from above the board looks shorter, and the beater swings up onto the head
+  if(press===PEDAL.at) return; PEDAL.at=press;
+  var up=18.5*press, x=PEDAL.axle[0], y=PEDAL.axle[1], d='M'+x+' '+y+'V'+(y-up).toFixed(2);
+  $('kBoard').setAttribute('transform','translate(0 '+(PEDAL.hinge*0.15*press).toFixed(2)+') scale(1 '+(1-0.15*press).toFixed(4)+')');
+  $('kBeater').setAttribute('transform','translate(0 '+(-up).toFixed(2)+')');
+  $('kRod0').setAttribute('d',d); $('kRod1').setAttribute('d',d); $('kRod').setAttribute('opacity', up>0.8?1:0);
+}
 var K2=null, K2_TAP=false;   // the second bass drum on screen now, and whether the last kick tapped was that one
 function setKitPhoto(id){
   var p=KIT_PHOTOS[id]||{src:'kit.jpg'}, im=new Image(), svg=$('kit');
   svg._want=p.src;
   function path(P){ return P ? 'M'+P.map(function(q){ return q.join(' '); }).join('L')+'Z' : ''; }
   function show(q){ if(svg._want!==p.src) return; $('photo').setAttribute('href', q.src); K2=q.k2||null; K2_TAP=false;
+    var cell=PEDAL_CELL.indexOf(q.src); PEDAL.cell=cell; showPedal();
+    if(cell>=0) Array.prototype.forEach.call(svg.querySelectorAll('.pd'), function(m){ m.setAttribute('x', +m.getAttribute('data-x')-48*cell); });
     if(q.zl) svg.style.setProperty('--zl', q.zl); else svg.style.removeProperty('--zl');
     ['snare','ride'].forEach(function(d){ svg.classList.toggle('dk-'+d, !!q.dk && q.dk.indexOf(d)>=0); });
     $('clip-snare').innerHTML = q.snare ? '<path d="'+path(q.snare)+'"/>' : clipOval(GEOM.snare); svg.classList.toggle('hex', !!q.snare);
@@ -71,20 +89,25 @@ function buildKit(){
     '<linearGradient id="gShoe" x1="0" x2="1"><stop offset="0" stop-color="#0b0c0f"/><stop offset=".5" stop-color="#2a2e37"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>');
   ORDER.forEach(function(id){ var g=GEOM[id];
     h.push('<clipPath id="clip-'+id+'" clipPathUnits="userSpaceOnUse">'+clipOval(g)+'</clipPath>'); });
+  h.push('<clipPath id="clip-pb"><rect x="235" y="181" width="25" height="63"/></clipPath><clipPath id="clip-board"><polygon points="'+PEDAL.board+'"/></clipPath><clipPath id="clip-beater"><polygon points="'+PEDAL.beater+'"/></clipPath>'+
+    '<g id="photoK"><use href="#photo"/><g class="ped" clip-path="url(#clip-pb)">'+pedalImg(233.5,180.5)+'</g></g>');   // the photo without the moving parts of the pedal
   h.push('</defs>');
-  h.push('<use href="#photo"/><path id="k2fl" fill="#ffb48a" opacity="0" style="mix-blend-mode:screen"/>');
+  h.push('<use href="#photoK"/><path id="k2fl" fill="#ffb48a" opacity="0" style="mix-blend-mode:screen"/>');
   ORDER.forEach(function(id){ var g=GEOM[id], sc=g.sc||1, rx=g.rx*sc, ry=g.ry*sc;
     h.push('<g id="p-'+id+'">'+
       (sc>1 ? '<ellipse cx="'+(g.cx+2)+'" cy="'+(g.cy+5)+'" rx="'+(rx+3)+'" ry="'+(ry+3)+'" fill="#000" opacity=".55" filter="url(#fStickSh)"/>' : '')+
       (id==='hh' ? '<ellipse id="hhGap" cx="'+(g.cx+1)+'" cy="'+(g.cy+2)+'" rx="'+g.rx+'" ry="'+g.ry+'" fill="#000" opacity="0"/>' : '')+
-      '<use href="#photo" class="cp" clip-path="url(#clip-'+id+')"/>'+
+      '<use href="#photo'+(id==='kick'?'K':'')+'" class="cp" clip-path="url(#clip-'+id+')"/>'+
       '<ellipse class="fl" cx="'+g.cx+'" cy="'+g.cy+'" rx="'+rx+'" ry="'+ry+'" fill="url(#'+(g.cym?'gFlashC':'gFlash')+')" opacity="0" style="mix-blend-mode:screen"/>'+
       '<ellipse class="ring" cx="'+g.cx+'" cy="'+g.cy+'" rx="'+rx+'" ry="'+ry+'" fill="none" stroke="'+(g.cym?'#ffe9a8':'#ffffff')+'" opacity="0"/>'+
       (id==='snare'||id==='ride' ? zoneSVG(id,g) : '')+
-    '</g>'); });
+    '</g>'+(id==='kick' ? '<g class="ped"><g id="kBoard"><g clip-path="url(#clip-board)">'+pedalImg(211,191)+'</g></g>'+
+      '<g id="kRod" fill="none" opacity="0"><path id="kRod0" stroke="#22252b" stroke-width="2.4"/><path id="kRod1" stroke="#dfe4ea" stroke-width="1.3"/></g>'+
+      '<g id="kBeater"><g clip-path="url(#clip-beater)">'+pedalImg(217.5,133)+'</g></g></g>' : '')); });
   h.push(shoeSVG('footR')+shoeSVG('footL'));
   h.push(handSVG('L')+handSVG('R'));
   svg.innerHTML=h.join('');
+  showPedal(); var pj=new Image(); pj.onload=function(){ PEDAL.ok=true; showPedal(); }; pj.src='kits/pedals.jpg';   // until its picture is in, the pedal of the photo itself is seen
   ORDER.forEach(function(id){ var g=GEOM[id], n=$('p-'+id); g.cp=n.querySelector('.cp'); g.fl=n.querySelector('.fl'); g.ring=n.querySelector('.ring');
     g.zn=n.querySelector('.zn'); if(g.zn){ g.zh={}; g.zl={}; Array.prototype.forEach.call(g.zn.querySelectorAll('[data-zh]'), function(el){ g.zh[el.getAttribute('data-zh')]=el; });
       Array.prototype.forEach.call(g.zn.querySelectorAll('[data-zl]'), function(el){ g.zl[el.getAttribute('data-zl')]=el; }); } });
@@ -1411,8 +1434,8 @@ function drawHand(k, pose){
   else q.spark.setAttribute('opacity', 0);
 }
 function setLine(el,a,b){ el.setAttribute('x1',a[0]); el.setAttribute('y1',a[1]); el.setAttribute('x2',b[0]); el.setAttribute('y2',b[1]); }
-function kickPress(v){
-  var arr=S.kicks, i=adv('kick',arr,v), p=0;
+function kickPress(v, right){   // right: only the strokes of the right foot (double bass)
+  var arr=right||S.kicks, i=adv(right?'kickR':'kick',arr,v), p=0;
   if(i<arr.length){ var dt=arr[i].t-v; if(dt<0.07) p=Math.max(p,1-dt/0.07); }
   if(i>0){ var da=v-arr[i-1].t; if(da<0.13) p=Math.max(p,1-da/0.13); }
   return ease(p);
@@ -1489,8 +1512,10 @@ function render(v){
   if(FT){ var kl=FT.L, ki=adv('ekL',kl,v), ka=ki>0?v-kl[ki-1].t:99, kt=K2_TAP&&GEOM.kick.tapT?performance.now()/1000-GEOM.kick.tapT:99;
     ka=ka>=0?Math.min(ka,kt):kt; $('k2fl').setAttribute('opacity', ka<0.4 ? (0.6*Math.exp(-ka/0.09)).toFixed(3) : 0); }
   // feet: right on the kick pedal, left on the hi-hat pedal (down = closed)
-  var kp=kickPress(v), closed=1-hatOpen;
-  $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y-3.5*kp)+') scale(1 '+(1-0.09*kp)+')');
+  var kp=kickPress(v, FT?FT.R:null), closed=1-hatOpen, tapAgo=GEOM.kick.tapT && !K2_TAP ? performance.now()/1000-GEOM.kick.tapT : 99;
+  if(tapAgo<0.16) kp=Math.max(kp, 1-tapAgo/0.16);   // a tap on the kick moves its pedal too
+  movePedal(kp);
+  $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y+1.9*kp)+') scale(1 '+(1-0.1*kp)+')');   // the heel stays, the toes go down with the board
   $('footL').setAttribute('transform','translate('+HPEDAL.x+' '+HPEDAL.y+') rotate('+HPEDAL.rot+') translate(0 '+(-5*closed)+') scale(1 '+(1-0.1*closed)+')');
   var fl=$('footL').querySelector('.glow'), fa2=hatFootAge(v); if(fl) fl.setAttribute('opacity', fa2<0.35 ? (0.9*(1-fa2/0.35)).toFixed(2) : 0);
   drawHand('L', handPose('L',v)); drawHand('R', handPose('R',v));
@@ -2317,7 +2342,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.40.1';
+var APP_VERSION = '0.40.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
