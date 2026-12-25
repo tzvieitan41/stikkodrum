@@ -255,6 +255,25 @@ function crowdGate(hits, crowd){
   S.crowdDropped=hits.length-keep.length;
   return keep;
 }
+// hits where the band plays or sings and the drums rest: the drum track then holds only a faint trace of the voice, and an
+// "s" or a slide in it looks like a cymbal or a tom. A hit goes only when all three hold: for half a second on each side
+// the drum track is far below the song (22 dB; with drums playing it is 4-14 below), at the attack itself it is also
+// quieter than the song in the high range, where drums are otherwise nearly all there is (this keeps a hi-hat playing
+// alone), and it is far below this song's own kicks and snares. Measured on 18 mixes of real drumming with a sung backing: of
+// 152 false hits in the rests 95 go, and about 1% of the true ones (very quiet drums under a loud band).
+var REST_GATE={wide:22, high:5, low:20};
+function blockLevels(buf){ // energy of every 10 ms, all of it and above 5 kHz
+  var sr=buf.sampleRate, n=Math.floor(buf.length/sr*100), all=new Float64Array(n), hi=new Float64Array(n), a=buf.getChannelData(0), b=buf.numberOfChannels>1?buf.getChannelData(1):a;
+  var w=2*Math.PI*5000/sr, c=Math.cos(w), q=Math.sin(w)/1.4142, a0=1+q, b0=(1+c)/2/a0, b1=-(1+c)/a0, a1=-2*c/a0, a2=(1-q)/a0, x1=0,x2=0,y1=0,y2=0;
+  for(var i=0;i<n;i++){ var e=0, h=0, to=Math.floor((i+1)*sr/100); for(var j=Math.floor(i*sr/100);j<to;j++){ var x=(a[j]+b[j])/2, y=b0*x+b1*x1+b0*x2-a1*y1-a2*y2; x2=x1; x1=x; y2=y1; y1=y; e+=x*x; h+=y*y; } all[i]=e*100/sr; hi[i]=h*100/sr; }
+  return {all:all, hi:hi, n:n}; }
+function restGate(hits, stem, buf){
+  S.restDropped=0; if(!hits || !hits.length || !stem || !buf) return hits;
+  var A=blockLevels(stem), B=blockLevels(buf), db=function(L,t,from,to){ var i=Math.max(0,Math.round((t+from)*100)), e=Math.min(L.length,Math.round((t+to)*100)), s=0, k=0; for(;i<e;i++){ s+=L[i]; k++; } return 10*Math.log10((k?s/k:0)+1e-12); };
+  var ks=hits.filter(function(h){ return h.d<2; }).map(function(h){ return db(A.all,h.t,0,0.05); }).sort(function(a,b){ return a-b; }); if(ks.length<4) return hits;
+  var ref=ks[ks.length>>1];
+  var keep=hits.filter(function(h){ return !(db(A.all,h.t,-0.5,0.5)<db(B.all,h.t,-0.5,0.5)-REST_GATE.wide && db(A.hi,h.t,0,0.05)<db(B.hi,h.t,0,0.05)-REST_GATE.high && db(A.all,h.t,0,0.05)<ref-REST_GATE.low); });
+  S.restDropped=hits.length-keep.length; return keep; }
 var BIG_FILE=300*1024*1024, MAX_SONG_SEC=600, LONG_SONG_SEC=360;
 function trimBuffer(buf, sec){
   var n=Math.floor(sec*buf.sampleRate), b=S.ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
@@ -354,6 +373,7 @@ function loadFile(file, fromList){
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
       if(S.htdEarly){ S.htdEarly=false; setMsg(''); }
+      if(S.stem && !file.demo) try{ res.hits=restGate(res.hits, S.stem, buf); }catch(e){ console.warn('rest gate', e); }
       S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[]; loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
       if(file.rec) setMsg(t('recReady'));
     });
@@ -2355,7 +2375,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.42.1';
+var APP_VERSION = '0.42.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
