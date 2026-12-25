@@ -47,6 +47,7 @@ android {
 
 dependencies {
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.1'
+    implementation 'com.android.billingclient:billing:8.3.0'
 }
 GRADLE
 # release signing, only when a keystore is provided

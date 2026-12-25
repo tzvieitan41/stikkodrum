@@ -540,6 +540,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
       <button type="button" data-kit="acoustic" aria-pressed="true" data-i18n="kitAcoustic">אקוסטית</button><button type="button" data-kit="jazz" aria-pressed="false" data-i18n="kitJazz">ג׳אז (מברשות)</button><button type="button" data-kit="rock" aria-pressed="false" data-i18n="kitRock">רוק כבד</button><button type="button" data-kit="eighties" aria-pressed="false" data-i18n="kit80s">שנות ה־80</button><button type="button" data-kit="e808" aria-pressed="false" data-i18n="kit808">אלקטרונית 808</button><button type="button" data-kit="d909" aria-pressed="false" data-i18n="kit909">דאנס 909</button><button type="button" data-kit="lofi" aria-pressed="false" data-i18n="kitLofi">לו-פיי</button>
     </div></div>
   <div id="info" class="setInfo"></div>
+  <button type="button" id="proSetBtn" class="feedbackBtn" hidden><span aria-hidden="true">★</span> <span id="proSetLbl" data-i18n="proTitle">StikkoDrum Pro</span></button>
   <button type="button" id="setFeedback" class="feedbackBtn"><span aria-hidden="true">✉</span> <span data-i18n="feedback">שלח משוב</span></button>
   <button type="button" id="setAbout" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>
 </div>
@@ -639,6 +640,23 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</pre></details>
     <p class="small" data-i18n="aboutSongs"></p>
     <button type="button" id="aboutOk" class="btn introOk" data-i18n="close2">סגור</button>
+  </div>
+</div>
+
+<div id="proSheet" class="intro" hidden role="dialog" data-i18n-aria="proTitle" aria-label="StikkoDrum Pro">
+  <div class="introCard aboutCard">
+    <h2 data-i18n="proTitle">StikkoDrum Pro</h2>
+    <p class="sub" data-i18n="proSub">תשלום חד-פעמי אחד — בלי מנוי</p>
+    <p id="proLimitMsg" class="small" hidden></p>
+    <ul>
+      <li data-i18n="proFeat1">שירים והקלטות ללא הגבלה מהטלפון</li>
+      <li data-i18n="proFeat2">הפרדת תופים מלאה ונגינה אופליין</li>
+      <li data-i18n="proFeat3">תשלום חד-פעמי בלבד, כולל עדכונים וערכות תופים</li>
+    </ul>
+    <p id="proStatus" class="small" hidden></p>
+    <button type="button" id="proBuyBtn" class="btn primary introOk" data-i18n="proBuy">פתח הכול</button>
+    <button type="button" id="proRestoreBtn" class="btn introOk" data-i18n="proRestore">שחזור רכישה</button>
+    <button type="button" id="proCloseBtn" class="aboutLink" data-i18n="proLater">לא עכשיו</button>
   </div>
 </div>
 

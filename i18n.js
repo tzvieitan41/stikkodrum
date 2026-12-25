@@ -97,7 +97,13 @@ var STR = {
     kitLabel:'ערכת תופים (צליל ומראה)', kitAcoustic:'אקוסטית', kitRock:'רוק כבד', kit80s:'שנות ה־80', kit808:'אלקטרונית 808', kit909:'דאנס 909', kitLofi:'לו-פיי', kitJazz:'ג׳אז (מברשות)', artSweep:'ליטוף במברשת',
     names:['תוף בס','סנר','היי-האט סגור','היי-האט פתוח','טום גבוה','טום אמצעי','טום רצפה','רייד','קראש','קראש 2'],
     edNames:['בס','סנר','היי-האט סגור','היי-האט פתוח','טום גבוה','טום אמצעי','טום רצפה','רייד','קראש'],
-    edShort:['בס','סנר','HH','HH פתוח','טום 1','טום 2','טום רצפה','רייד','קראש']
+    edShort:['בס','סנר','HH','HH פתוח','טום 1','טום 2','טום רצפה','רייד','קראש'],
+    proTitle:'StikkoDrum Pro', proSub:'תשלום חד-פעמי אחד — בלי מנוי', proLimit:'ניצלת את {n} השירים החינמיים בניסיון. השיר לדוגמה, הפדים והשירים שכבר פתחת נשארים פתוחים תמיד.',
+    proFeat1:'שירים והקלטות ללא הגבלה מהטלפון', proFeat2:'הפרדת תופים מלאה ונגינה אופליין', proFeat3:'תשלום חד-פעמי בלבד, כולל עדכונים וערכות תופים',
+    proBuy:'פתח הכול', proRestore:'שחזור רכישה', proLater:'לא עכשיו', proActive:'StikkoDrum Pro · פתוח ✓', proLeft:'שדרוג ל-Pro · נותרו {n} שירים חינם',
+    proThanks:'תודה! StikkoDrum Pro נפתח.', proPending:'התשלום ממתין לאישור ב-Google Play וייפתח אוטומטית מיד עם האישור.',
+    proRestored:'הרכישה שוחזרה! StikkoDrum Pro פתוח.', proNotFound:'לא נמצאה רכישה קודמת בחשבון Google Play הזה.',
+    proUnavailable:'הרכישה ב-Google Play אינה זמינה כרגע. בדוק את החיבור ל-Play Store ונסה שוב.'
   },
   en: {
     appName:'StikkoDrum', shortName:'StikkoDrum', langCode:'EN', langAria:'Language',
@@ -188,7 +194,13 @@ var STR = {
     kitLabel:'Drum kit (sound and look)', kitAcoustic:'Acoustic', kitRock:'Heavy rock', kit80s:'80s', kit808:'Electronic 808', kit909:'Dance 909', kitLofi:'Lo-fi', kitJazz:'Jazz (brushes)', artSweep:'Brush sweep',
     names:['Kick','Snare','Hi-hat closed','Hi-hat open','High tom','Mid tom','Floor tom','Ride','Crash','Crash 2'],
     edNames:['Kick','Snare','Hi-hat closed','Hi-hat open','High tom','Mid tom','Floor tom','Ride','Crash'],
-    edShort:['Kick','Snare','HH','HH open','Tom 1','Tom 2','Floor tom','Ride','Crash']
+    edShort:['Kick','Snare','HH','HH open','Tom 1','Tom 2','Floor tom','Ride','Crash'],
+    proTitle:'StikkoDrum Pro', proSub:'One-time purchase — no subscription', proLimit:'You\'ve used your {n} free trial songs. The demo song, drum pads, and songs you already opened remain free forever.',
+    proFeat1:'Unlimited songs and mic recordings from your phone', proFeat2:'Full drum separation and offline practice', proFeat3:'Pay once forever, including updates and all drum kits',
+    proBuy:'Unlock everything', proRestore:'Restore purchase', proLater:'Not now', proActive:'StikkoDrum Pro · Unlocked ✓', proLeft:'Upgrade to Pro · {n} free songs left',
+    proThanks:'Thank you! StikkoDrum Pro is unlocked.', proPending:'Your payment is pending in Google Play and will unlock automatically once confirmed.',
+    proRestored:'Purchase restored! StikkoDrum Pro is unlocked.', proNotFound:'No previous purchase was found on this Google Play account.',
+    proUnavailable:'Google Play Billing is currently unavailable. Check your Play Store connection and try again.'
   },
   es: {
     appName:'StikkoDrum', shortName:'StikkoDrum', langCode:'ES', langAria:'Idioma',
@@ -272,7 +284,13 @@ var STR = {
     kitLabel:'Batería (sonido y aspecto)', kitAcoustic:'Acústica', kitRock:'Rock pesado', kit80s:'Años 80', kit808:'Electrónica 808', kit909:'Dance 909', kitLofi:'Lo-fi', kitJazz:'Jazz (escobillas)', artSweep:'Barrido con escobilla',
     names:['Bombo','Caja','Hi-hat cerrado','Hi-hat abierto','Tom agudo','Tom medio','Tom de piso','Ride','Crash','Crash 2'],
     edNames:['Bombo','Caja','Hi-hat cerrado','Hi-hat abierto','Tom agudo','Tom medio','Tom de piso','Ride','Crash'],
-    edShort:['Bombo','Caja','HH','HH abierto','Tom 1','Tom 2','Tom piso','Ride','Crash']
+    edShort:['Bombo','Caja','HH','HH abierto','Tom 1','Tom 2','Tom piso','Ride','Crash'],
+    proTitle:'StikkoDrum Pro', proSub:'Pago único — sin suscripción', proLimit:'Usaste tus {n} canciones gratis de prueba. La canción de ejemplo, los pads y las canciones ya abiertas siguen gratis para siempre.',
+    proFeat1:'Canciones y grabaciones ilimitadas desde tu teléfono', proFeat2:'Separación completa de batería y práctica sin conexión', proFeat3:'Un solo pago para siempre, con actualizaciones y todos los kits',
+    proBuy:'Desbloquear todo', proRestore:'Restaurar compra', proLater:'Ahora no', proActive:'StikkoDrum Pro · Desbloqueado ✓', proLeft:'Mejorar a Pro · quedan {n} canciones gratis',
+    proThanks:'¡Gracias! StikkoDrum Pro está desbloqueado.', proPending:'Tu pago está pendiente en Google Play y se desbloqueará automáticamente al confirmarse.',
+    proRestored:'¡Compra restaurada! StikkoDrum Pro está desbloqueado.', proNotFound:'No se encontró ninguna compra previa en esta cuenta de Google Play.',
+    proUnavailable:'Google Play Billing no está disponible ahora. Revisa tu conexión con Play Store e inténtalo de nuevo.'
   },
   pt: {
     appName:'StikkoDrum', shortName:'StikkoDrum', langCode:'PT', langAria:'Idioma',
@@ -356,7 +374,13 @@ var STR = {
     kitLabel:'Bateria (som e visual)', kitAcoustic:'Acústica', kitRock:'Rock pesado', kit80s:'Anos 80', kit808:'Eletrônica 808', kit909:'Dance 909', kitLofi:'Lo-fi', kitJazz:'Jazz (vassourinhas)', artSweep:'Arrasto com vassourinha',
     names:['Bumbo','Caixa','Chimbal fechado','Chimbal aberto','Tom agudo','Tom médio','Surdo','Ride','Crash','Crash 2'],
     edNames:['Bumbo','Caixa','Chimbal fechado','Chimbal aberto','Tom agudo','Tom médio','Surdo','Ride','Crash'],
-    edShort:['Bumbo','Caixa','HH','HH aberto','Tom 1','Tom 2','Surdo','Ride','Crash']
+    edShort:['Bumbo','Caixa','HH','HH aberto','Tom 1','Tom 2','Surdo','Ride','Crash'],
+    proTitle:'StikkoDrum Pro', proSub:'Pagamento único — sem assinatura', proLimit:'Você usou suas {n} músicas grátis de teste. A música de exemplo, os pads e as músicas já abertas continuam grátis para sempre.',
+    proFeat1:'Músicas e gravações ilimitadas do seu celular', proFeat2:'Separação completa de bateria e prática offline', proFeat3:'Pague uma vez para sempre, com atualizações e todos os kits',
+    proBuy:'Desbloquear tudo', proRestore:'Restaurar compra', proLater:'Agora não', proActive:'StikkoDrum Pro · Desbloqueado ✓', proLeft:'Atualizar para Pro · restam {n} músicas grátis',
+    proThanks:'Obrigado! O StikkoDrum Pro foi desbloqueado.', proPending:'Seu pagamento está pendente no Google Play e será liberado automaticamente após a confirmação.',
+    proRestored:'Compra restaurada! O StikkoDrum Pro está desbloqueado.', proNotFound:'Nenhuma compra anterior foi encontrada nesta conta do Google Play.',
+    proUnavailable:'O Google Play Billing não está disponível agora. Verifique sua conexão com a Play Store e tente novamente.'
   }
 };
 function t(k){ var v=STR[LANG][k]; return v===undefined ? STR.en[k] : v; }

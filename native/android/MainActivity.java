@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         );
         registerPlugin(StikkoAndroidPlugin.class);
         registerPlugin(HtdSepPlugin.class);
+        registerPlugin(PlayBillingPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);

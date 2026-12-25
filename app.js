@@ -278,6 +278,7 @@ function usage(path, isEvent){
   }catch(e){}
 }
 function loadFile(file, fromList){
+  if(!proGate(file, fromList)) return;
   usage(file.demo ? 'demo' : 'song', true);
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
@@ -2354,7 +2355,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.41.0';
+var APP_VERSION = '0.42.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2542,9 +2543,105 @@ function setupMusicLibrary(){
   $('srcMusic').addEventListener('click', function(){ $('srcSheet').hidden=true; pickFromMusic(); });
   $('srcDone').addEventListener('click', function(){ $('srcSheet').hidden=true; });
 }
+// Android app: free trial (3 user songs; demo, drum pads and already-opened songs are always free)
+// with one-time Pro unlock via Google Play Billing (native/android/PlayBillingPlugin.java).
+var PRO_PRODUCT_ID='stikkodrum_pro', FREE_SONGS=3;
+var PRO={enabled:false, owned:false, pending:false, price:'', ready:false, plugin:null, deferred:null};
+function proUsedList(){
+  try{ var a=JSON.parse(localStorage.getItem('proUsed')||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; }
+}
+function proRecord(id){
+  var a=proUsedList();
+  if(a.indexOf(id)<0){ a.push(id); try{ localStorage.setItem('proUsed', JSON.stringify(a)); }catch(e){} }
+}
+function proUpdateUI(){
+  var btn=$('proSetBtn'), lbl=$('proSetLbl'), buy=$('proBuyBtn');
+  if(!btn) return;
+  if(!PRO.enabled){ btn.hidden=true; return; }
+  btn.hidden=false;
+  var left=Math.max(0, FREE_SONGS-proUsedList().length);
+  if(lbl) lbl.textContent = PRO.owned ? t('proActive') : t('proLeft').replace('{n}', left);
+  if(buy){
+    buy.disabled = PRO.owned;
+    buy.textContent = PRO.owned ? t('proActive') : (PRO.price ? t('proBuy')+' · '+PRO.price : t('proBuy'));
+  }
+}
+function proSetStatus(txt){
+  var el=$('proStatus'); if(!el) return;
+  el.textContent=txt||''; el.hidden=!txt;
+}
+function openPro(limitReached){
+  var lm=$('proLimitMsg');
+  if(lm){ lm.textContent=t('proLimit').replace('{n}', FREE_SONGS); lm.hidden=!limitReached; }
+  proSetStatus(PRO.pending ? t('proPending') : '');
+  proUpdateUI();
+  $('proSheet').hidden=false;
+  if(PRO.plugin) PRO.plugin.status({productId:PRO_PRODUCT_ID}).then(proApplyStatus).catch(function(){});
+}
+function closePro(){ $('proSheet').hidden=true; PRO.deferred=null; }
+function proApplyStatus(r){
+  if(!r) return;
+  var wasOwned=PRO.owned;
+  PRO.owned=!!r.pro; PRO.pending=!!r.pending;
+  if(r.price) PRO.price=r.price;
+  if(typeof r.ready==='boolean') PRO.ready=r.ready;
+  proUpdateUI();
+  if(PRO.owned && !wasOwned && PRO.deferred){
+    var d=PRO.deferred; closePro(); setMsg(t('proThanks')); loadFile(d.file, d.fromList);
+  }
+}
+function proGate(file, fromList){
+  if(!PRO.enabled || PRO.owned || !file || file.demo || fromList) return true;
+  var id=songId(file), used=proUsedList();
+  if(used.indexOf(id)>=0) return true;
+  if(used.length < FREE_SONGS){ proRecord(id); proUpdateUI(); return true; }
+  PRO.deferred={file:file, fromList:fromList};
+  openPro(true);
+  return false;
+}
+function setupPlayBilling(){
+  if(!(NATIVE && Capacitor.getPlatform && Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('PlayBilling'))) return;
+  var PB=Capacitor.Plugins.PlayBilling||Capacitor.registerPlugin('PlayBilling');
+  PRO.enabled=true; PRO.plugin=PB;
+  proUpdateUI();
+  PB.addListener('billingChange', function(r){ proApplyStatus(r); });
+  PB.status({productId:PRO_PRODUCT_ID}).then(proApplyStatus).catch(function(){});
+  $('proSetBtn').addEventListener('click', function(){ closeSettings(); openPro(false); });
+  $('proCloseBtn').addEventListener('click', closePro);
+  $('proSheet').addEventListener('click', function(e){ if(e.target===this) closePro(); });
+  $('proBuyBtn').addEventListener('click', function(){
+    if(PRO.owned) return;
+    proSetStatus('');
+    PB.buy({productId:PRO_PRODUCT_ID}).then(function(r){
+      if(!r || r.cancelled) return;
+      proApplyStatus(r);
+      if(r.pro){ closePro(); setMsg(t('proThanks')); }
+      else if(r.pending){ proSetStatus(t('proPending')); }
+    }).catch(function(e){
+      console.warn('PlayBilling buy:', e && (e.code||e.message) || e);
+      proSetStatus(t('proUnavailable'));
+    });
+  });
+  $('proRestoreBtn').addEventListener('click', function(){
+    proSetStatus('');
+    PB.restore({productId:PRO_PRODUCT_ID}).then(function(r){
+      proApplyStatus(r);
+      if(r && r.pro){ closePro(); setMsg(t('proRestored')); }
+      else if(r && r.pending){ proSetStatus(t('proPending')); }
+      else { proSetStatus(t('proNotFound')); }
+    }).catch(function(e){
+      console.warn('PlayBilling restore:', e && (e.code||e.message) || e);
+      proSetStatus(t('proUnavailable'));
+    });
+  });
+  // Refresh localized Pro labels whenever Settings opens
+  $('setBtn').addEventListener('click', proUpdateUI);
+  $('setBtn2').addEventListener('click', proUpdateUI);
+}
 if(NATIVE){
   document.documentElement.classList.add('native');
   setupMusicLibrary();
+  setupPlayBilling();
   var CapApp = Capacitor.Plugins && Capacitor.Plugins.App;
   if(CapApp){
     CapApp.addListener('appUrlOpen', function(e){ openShared(e && e.url); });
@@ -2561,6 +2658,7 @@ if(NATIVE){
     if(!$('bigSnare').hidden){ closeBigSnare(); return; }
     if(!$('editSheet').hidden){ closeEdit(); return; }
     if(S.fix){ endFix(); return; }
+    if(!$('proSheet').hidden){ closePro(); return; }
     if(!$('setSheet').hidden){ closeSettings(); return; }
     if(!$('about').hidden){ $('about').hidden=true; return; }
     if(!$('intro').hidden){ $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){} return; }

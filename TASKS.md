@@ -178,5 +178,10 @@
   - `native/android/HtdCore.java` + `native/android/HtdSepPlugin.java` מממשים את אותו ממשק `HtdSep` כמו באייפון (עם ONNX Runtime Android `1.31.1` ו-XNNPACK, STFT/ISTFT ב-Java ללא הקצאות זיכרון, והרחבה חד-פעמית של `htd.f16` ל-`htd.data` באחסון האפליקציה).
   - נבדק ישירות על JVM מול `lab/models/htd.onnx` + `htd.f16`: שגיאת `STFT+ISTFT` פנימית `1.6e-6`, והפרדת שיר מלאה עם callbacks תקינים.
   - משולב ישירות ב-AAB (`app-release.aab` בגודל 155MB, מתחת למגבלת 200MB של Google Play; כל ספריות ה-`.so` מיושרות `0x4000` = 16KB). במכשירים עם פחות מ-5.5GB RAM או 32-ביט חוזר אוטומטית ל-Open-Unmix.
+- [x] **0.42.0 — Google Play Billing** (ענף `android-play-readiness`):
+  - `native/android/PlayBillingPlugin.java` (Google Play Billing Library `8.3.0`) לרכישה חד-פעמית (`stikkodrum_pro`), עם אישור רכישה אוטומטי (`acknowledgePurchase`), תמיכה בתשלום ממתין (`PENDING`), שמירה אופליין ב-`SharedPreferences`, ושחזור רכישה.
+  - ניסיון חינמי באנדרואיד: שיר הדוגמה, כל הפדים והערכות, ושירים שכבר נפתחו נשארים חינם תמיד + 3 שירים חדשים חינם (`FREE_SONGS = 3`), ואחריהם נפתח חלון `#proSheet` עם תרגום מלא בארבע השפות (`he`, `en`, `es`, `pt`). אחרי הרכישה השיר שנבחר נפתח אוטומטית.
+  - גרסאות הווב והאייפון אינן מושפעות (`PRO.enabled` דלוק רק באנדרואיד כש-`PlayBilling` זמין). נבנו ואומתו `app-debug.apk` (243MB) ו-`app-release.aab` (156MB) עם `com.android.vending.BILLING`, `targetSdk 36`, ו-`lintVitalRelease` נקי.
+
 
 
