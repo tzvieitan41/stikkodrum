@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          mkdir pub; pip install --quiet numpy; python3 tools/bench/grooves.py pub/grooves.json; gzip -9 pub/grooves.json; ls -la pub; cd pub
+          mkdir pub; pip install --quiet numpy scipy; python3 tools/bench/grooves.py pub/grooves.json; gzip -9 pub/grooves.json; ls -la pub; cd pub
           printf 'Groove MIDI Dataset, Magenta (Google), CC BY 4.0, as note lists (tools/bench/grooves.py).\n' > README.txt
           git init -q; git checkout -q -b train-grooves
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
