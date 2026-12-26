@@ -29,7 +29,18 @@ jobs:
   tablet:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, screen: 'big-wide - - 0 gesture light' }
+          - { api: 36, screen: 'big-wide-buttons - - 0 buttons dark' }
+          - { api: 36, screen: 'big-tall - - 1 gesture light' }
+          - { api: 36, screen: 'small-wide 1340x800 213 0 buttons light' }
+          - { api: 36, screen: 'small-tall 1340x800 213 1 gesture light' }
+          - { api: 36, screen: 'fold-wide 2208x1840 420 0 gesture light' }
+          - { api: 34, screen: 'old-tall - - 1 buttons light' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -42,18 +53,26 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_tablet
           disable-animations: true
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
-          script: node tools/android-tablet/check.mjs
-      - name: Save screenshots to branch android-tablet-shots
+          script: SCREEN="${{ matrix.screen }}" node tools/android-tablet/check.mjs
+      - uses: actions/upload-artifact@v4
         if: always()
+        with: { name: 'shots-${{ strategy.job-index }}', path: shots/, retention-days: 7, if-no-files-found: ignore }
+  save:
+    needs: tablet
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'shots-*', path: shots, merge-multiple: true }
+      - name: Save screenshots to branch android-tablet-shots
         run: |
-          [ -d shots ] || exit 0
           cd shots && git init -q && git checkout -q -b android-tablet-shots
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "tablet check, run ${{ github.run_number }}"

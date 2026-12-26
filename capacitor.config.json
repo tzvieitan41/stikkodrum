@@ -9,6 +9,9 @@
     "captureInput": false,
     "webContentsDebuggingEnabled": false
   },
+  "plugins": {
+    "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" }
+  },
   "ios": {
     "backgroundColor": "#0c0e13",
     "contentInset": "never",

@@ -3,9 +3,9 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
 mkdirSync('shots',{recursive:true});
-const APP='com.stikkodrum.app', LOG='shots/report.txt';
+const APP='com.stikkodrum.app', LOG='shots/'+process.env.SCREEN.split(' ')[0]+'-report.txt';
 const log=(...a)=>{const s=a.join(' ');console.log(s);appendFileSync(LOG,s+'\n');};
-const adb=(...a)=>execFileSync('adb',a,{maxBuffer:1<<28});
+const adb=(...a)=>execFileSync('adb',a,{maxBuffer:1<<28,timeout:90000});
 const sh=c=>{try{return adb('shell',c).toString().trim();}catch(e){return 'ERR '+(e.stderr||e.message);}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const shot=n=>{try{writeFileSync('shots/'+n+'.png',adb('exec-out','screencap','-p'));}catch(e){log('shot failed',n);}};
@@ -33,46 +33,33 @@ const CHECK=`(()=>{const o=[],d=document.createElement('div');d.style.cssText='p
   if(r.left<ins[3]-1||r.right>innerWidth-ins[1]+1)o.push('off '+n);if(r.top<ins[0]-1&&scrollY<1&&r.bottom>0)o.push('under the status bar '+n);
   if(e.clientWidth&&e.scrollWidth>e.clientWidth+2)o.push('cut '+n);}
  return JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,insets:ins,scroll:document.documentElement.scrollHeight-innerHeight,sound:S.ctx?S.ctx.state:'',problems:o});})()`;
-// name, wm size (natural = landscape), density
-const SCREENS=[['big11',null,null],['small9','1340x800','213'],['fold8','2208x1840','420']];
-adb('install','-r','-g','out/app.apk');
-log('android',sh('getprop ro.build.version.release'),'webview',sh('dumpsys webviewupdate | grep -i "Current WebView package"'));
-log('default',sh('wm size'),sh('wm density'));
-sh('settings put system accelerometer_rotation 0');
-sh('settings put global window_animation_scale 0');
-for(const [name,size,dens] of SCREENS)for(const nav of name==='big11'||name==='small9'?['gesture','buttons']:['gesture'])for(const rot of [0,1]){
-  const id=[name,rot?'tall':'wide',nav].join('-');
-  try{
-    sh(size?'wm size '+size:'wm size reset');sh(dens?'wm density '+dens:'wm density reset');
-    sh(`cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.${nav==='gesture'?'gestural':'threebutton'}`);
-    sh('settings put system user_rotation '+rot);sh('am force-stop '+APP);await wait(4000);
-    sh(`am start -W -n ${APP}/.MainActivity`);
-    let p=await page();
-    await p.ev(`localStorage.setItem('introSeen','1');localStorage.setItem('lang','he');location.reload();1`).catch(()=>{});
-    p.close();await wait(5000);p=await page();
-    const step=async(n,js,ms=900)=>{if(js)await p.ev(js);await wait(ms);log(id,n,await p.ev(CHECK));shot(id+'-'+n);};
-    await step('1start');
-    await p.ev(`document.getElementById('demoBtn').click();new Promise(r=>{const t=setInterval(()=>{if(S.hits.length&&$('overlay').hidden){clearInterval(t);r(1)}},200)})`);
-    await step('2song');
-    if(nav==='gesture'){
-      await p.ev(`$('playBtn').click();1`);await wait(4000);shot(id+'-3playing');await p.ev(`$('playBtn').click();1`);
-      await step('4notes',`$('notesBtn').click();1`);
-      await step('5export',`$('expBtn').click();1`);await p.ev(`$('expDone').click();1`);
-      await step('6settings',`(getComputedStyle($('setBtn')).display!=='none'&&$('setBtn').getBoundingClientRect().width?$('setBtn'):$('setBtn2')).click();1`);await p.ev(`$('setSheet').hidden=true;1`);
-      await step('7full',`$('fullBtn').click();1`);await p.ev(`$('fullExit').click();1`);
-      await step('8snare',`$('bigSnareBtn').click();1`);
-      if(name==='big11'&&!rot){ // turn the tablet while the song is open
-        sh('am force-stop '+APP);
-      }
-    }else await step('3full',`$('fullBtn').click();1`);
-    p.close();
-  }catch(e){log(id,'FAILED',e.message);shot(id+'-failed');}
-}
-// turning the tablet with a song open: same song, right layout
+// one screen per emulator: SCREEN = name, wm size, density, rotation, navigation (gesture / buttons), light or dark system
+const [name,size,dens,rot,nav,mode]=process.env.SCREEN.split(' '), id=name;
+const alive=()=>{try{return adb('get-state').toString().trim()==='device';}catch(e){return false;}};
+setTimeout(()=>{log('out of time');process.exit(0);},14*60e3);
+const demo=`document.getElementById('demoBtn').click();new Promise(r=>{const t=setInterval(()=>{if(S.hits.length&&$('overlay').hidden){clearInterval(t);r(1)}},200)})`;
 try{
-  sh('wm size reset');sh('wm density reset');sh('settings put system user_rotation 0');sh('am force-stop '+APP);await wait(3000);
-  sh(`am start -W -n ${APP}/.MainActivity`);const p=await page();await wait(3000);
-  await p.ev(`document.getElementById('demoBtn').click();new Promise(r=>{const t=setInterval(()=>{if(S.hits.length&&$('overlay').hidden){clearInterval(t);r(1)}},200)})`);
-  for(const r of [1,0]){sh('settings put system user_rotation '+r);await wait(3500);log('turn',r,await p.ev(CHECK));shot('turn-'+(r?'tall':'wide'));}
-}catch(e){log('turn FAILED',e.message);}
-writeFileSync('shots/logcat.txt',execFileSync('bash',['-c','adb logcat -d | grep -iE "chromium|Capacitor|AndroidRuntime|FATAL" | tail -200 || true']));
+  adb('install','-r','-g','out/app.apk');
+  log(id,process.env.SCREEN,'| android',sh('getprop ro.build.version.release'),sh('dumpsys webviewupdate | grep -i "Current WebView package"'));
+  sh('settings put system accelerometer_rotation 0');sh('cmd uimode night '+(mode==='dark'?'yes':'no'));
+  if(size!=='-')sh('wm size '+size);if(dens!=='-')sh('wm density '+dens);
+  sh(`cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.${nav==='gesture'?'gestural':'threebutton'}`);
+  sh('settings put system user_rotation '+rot);await wait(8000);
+  if(name.startsWith('big')&&rot==='0'){sh(`am start -n ${APP}/.MainActivity`);for(let i=0;i<4;i++)shot(id+'-0launch'+i);}
+  else sh(`am start -W -n ${APP}/.MainActivity`);
+  let p=await page();await wait(3000);shot(id+'-0intro');
+  await p.ev(`localStorage.setItem('introSeen','1');localStorage.setItem('lang','he');location.reload();1`).catch(()=>{});
+  p.close();await wait(6000);p=await page();
+  const step=async(n,js,ms=1200)=>{if(!alive())throw new Error('the emulator is gone at '+n);if(js)await p.ev(js);await wait(ms);log(id,n,await p.ev(CHECK,60000));shot(id+'-'+n);};
+  await step('1start');await p.ev(demo);await step('2song');
+  await p.ev(`$('playBtn').click();1`);await wait(4000);shot(id+'-3playing');await p.ev(`$('playBtn').click();1`);
+  await step('4notes',`$('notesBtn').click();1`);
+  await step('5export',`$('expBtn').click();1`);await p.ev(`$('expDone').click();1`);
+  await step('6settings',`($('setBtn').getBoundingClientRect().width?$('setBtn'):$('setBtn2')).click();1`);await p.ev(`$('setSheet').hidden=true;1`);
+  await step('7full',`$('fullBtn').click();1`);await p.ev(`$('fullExit').click();1`);
+  await step('8snare',`$('bigSnareBtn').click();1`);await p.ev(`$('snareDone')?.click();1`).catch(()=>{});
+  // turn the tablet with the song open
+  sh('settings put system user_rotation '+(1-rot));await wait(5000);await step('9turned');
+}catch(e){log(id,'FAILED',e.message);if(alive())shot(id+'-failed');}
+if(alive())writeFileSync('shots/'+id+'-logcat.txt',execFileSync('bash',['-c','adb logcat -d | grep -iE "chromium|Capacitor|AndroidRuntime|FATAL" | tail -200 || true']));
+process.exit(0);
