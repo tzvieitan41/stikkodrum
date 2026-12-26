@@ -22,6 +22,10 @@ find $A/res -name 'splash.png' -delete
 for d in native/res/mipmap-*; do cp $d/*.png $A/res/$(basename $d)/; done
 cp native/res/drawable/splash.png $A/res/drawable/splash.png
 cp native/res/values-ic_launcher_background.xml $A/res/values/ic_launcher_background.xml
+# the app is always dark: without this, a phone in light mode shows white strips behind the clock and the navigation
+# buttons, and a white flash at launch (the light icons on them: plugins.SystemBars in capacitor.config.json)
+perl -0pi -e 's|(<style name="AppTheme.NoActionBar" [^>]*>)|$1\n        <item name="android:windowBackground">\@color/app_dark</item>|; s|(<style name="AppTheme.NoActionBarLaunch" [^>]*>)|$1\n        <item name="windowSplashScreenBackground">\@color/app_dark</item>|; s|<resources>|<resources>\n    <color name="app_dark">#0c0e13</color>|' $A/res/values/styles.xml
+[ "$(grep -c "app_dark" $A/res/values/styles.xml)" = 3 ]
 # "Record a song": the microphone, only while the app is open and the user taps Record (no background recording)
 perl -0pi -e 's#(\s*<uses-permission android:name="android.permission.INTERNET" />)#$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' $A/AndroidManifest.xml
 grep -c "RECORD_AUDIO" $A/AndroidManifest.xml
