@@ -1,0 +1,59 @@
+# Training rows from songs played on recorded acoustic kits (tools/bench/sampled.py, packs on branch train-kits), the drum
+# track separated by HTDemucs (iPhone app) and by SCNet (Android app): seeds 801-824, 3600 songs, each through both.
+# rows -> branches train-htd8 (htd8.csv.gz) and train-scn8 (scn8.csv.gz)
+name: Acoustic kit training rows
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/kit-rows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 16      # leaves room for the app builds
+      matrix:
+        sep: [htd, scn]
+        seed: [801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy soundfile
+          git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
+          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed ${{ matrix.seed }} --max-dur 30 --sampled 1 --perc 0.35 --live 0.1 --room 0.15
+      - name: Separate
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 onnxruntime soundfile
+          python tools/sep/exp_separate.py ${{ matrix.sep == 'htd' && 'htdemucs' || 'scnet-q8' }} songs stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Rows (attacks found on the drum track)
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/raw.csv --stem stems
+          sed "s/^/p${{ matrix.seed }}-/" out/raw.csv | gzip -9 > out/${{ matrix.sep }}-${{ matrix.seed }}.csv.gz && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'rows-${{ matrix.sep }}-${{ matrix.seed }}', path: 'out/${{ matrix.sep }}-${{ matrix.seed }}.csv.gz', retention-days: 7 }
+  publish:
+    needs: rows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'rows-*', merge-multiple: true }
+      - run: |
+          ls -la parts
+          for k in htd scn; do
+            rm -rf out && mkdir out && cat $(ls parts/$k-8??.csv.gz | sort) > out/${k}8.csv.gz
+            printf 'Training rows: E-GMD performances (train split) on recorded acoustic kits (branch train-kits, not drs and virtuosity), the drum track from %s. Row id prefix pSEED-.\n' $k > out/README.txt
+            (cd out && git init -q && git checkout -q -b train-${k}8 && git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Acoustic kit rows (run ${{ github.run_id }})" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-${k}8)
+          done

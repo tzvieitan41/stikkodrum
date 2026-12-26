@@ -37,8 +37,8 @@ class Kit:
             for p in g:
                 have = [n] + [q for q in rnd.permutation(names) if q != n]; self.src[p] = next((q for q in have if pack(folder, q)[1].get(p)), None)
         self.folder = folder; self.name = main + ('+' if mix else '')
-        # balance, dB from the pack's own: the hi-hat is where mixes differ most, and often quiet
-        self.bal = dict(kick=r(-2, 3), snare=r(-4, 3), t1=r(-4, 3), t2=r(-4, 3), ft=r(-4, 3), ride=r(-9, 3), crash=r(-9, 2)); self.bal['hhc'] = r(-14, 4); self.bal['hho'] = self.bal['hhc'] + r(-3, 2)
+        # balance, dB from the pack's own (there a hi-hat is 8 to 15 dB below the snare): the hi-hat is where mixes differ most
+        self.bal = dict(kick=r(-2, 3), snare=r(-4, 3), t1=r(-4, 3), t2=r(-4, 3), ft=r(-4, 3), ride=r(-6, 6), crash=r(-6, 6)); self.bal['hhc'] = r(-10, 7); self.bal['hho'] = self.bal['hhc'] + r(-3, 2)
         self.bal['chick'] = self.bal['hhc'] + r(-6, 0); self.bal['bell'] = self.bal['ride']
         self.tune = {p: 2 ** (r(-s, s) / 12) for p, s in dict(kick=2, snare=2, t1=2, t2=2, ft=2, hhc=1, ride=1, crash=1).items()}
         self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
