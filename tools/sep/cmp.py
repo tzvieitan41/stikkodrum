@@ -1,7 +1,7 @@
 # cmp.py MODEL.json ... : every validation set, the overall F1 and the hats
 import sys, json, numpy as np
 from nnfit import *; from evalrel import decide, runrule
-SETS = ['htd2','htd3','htd4','htd5','htd6','htd7','htd8','scn2','scn4','scn5','scn6','scn8']
+SETS = ['htd2','htd3','htd4','htd5','htd6','htd7','htd8','htd9','scn2','scn4','scn5','scn6','scn8','scn9']
 print('%-28s' % '', *['%11s' % s for s in SETS])
 for f in sys.argv[1:]:
     M = json.load(open(f)); th = np.array(M['th']); low = len(M['mean']) > 140; o = []

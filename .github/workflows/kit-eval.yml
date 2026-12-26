@@ -35,6 +35,7 @@ jobs:
             songs-room) A='--seed 11 --perc 0.2 --fills 0.5 --room 1';; songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; esac
           git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
           python3 tools/bench/egmd_songs.py data --split test --n 60 --max-dur 30 $A
+          [ ${{ matrix.sep }} = umx ] && exit 0     # the site's own separation runs in the page
           pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet demucs==4.0.1 onnxruntime soundfile
           python tools/sep/exp_separate.py ${{ matrix.sep == 'htd' && 'htdemucs' || 'scnet-q8' }} data stems
@@ -44,5 +45,5 @@ jobs:
       - name: Score
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          M=$(jq -r '.models | map("tools/bench/models/" + .) | join(",")' tools/bench/models/eval.json)
-          mkdir -p res && node tools/bench/songs_eval.js data res/${{ matrix.sep }}-${{ matrix.set }} --stem stems --models "$M"
+          M=$(jq -r '.models | map(if . == "current" then . else "tools/bench/models/" + . end) | join(",")' tools/bench/models/eval.json)
+          mkdir -p res && node tools/bench/songs_eval.js data res/${{ matrix.sep }}-${{ matrix.set }} ${{ matrix.sep != 'umx' && '--stem stems' || '' }} --models "$M"
