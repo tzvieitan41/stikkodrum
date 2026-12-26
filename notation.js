@@ -58,15 +58,15 @@ var NOTA=(function(){
   // how the snare or ride was struck, written the usual way: cross-stick = an x on the snare, rimshot = a slash
   // through the notehead, ghost note = in parentheses; ride edge = an x in a circle
   function notehead(d, x, y, v, near, al, a){
-    var col=cols[d]||'#ddd'; c.globalAlpha=al;
+    var col=cols[d]||'#ddd', big=cols===PAPER?1.18:1; c.globalAlpha=al;   // in colour on paper the heads are a little bigger
     if(near){ var gr=c.createRadialGradient(x,y,0,x,y,g*2.2); gr.addColorStop(0,hexA(col,0.6)); gr.addColorStop(1,hexA(col,0));
       c.fillStyle=gr; c.beginPath(); c.arc(x,y,g*2.2,0,2*Math.PI); c.fill(); }
     if(XHEAD[d] || (d===1 && a==='side')){
-      var q=g*0.48; c.strokeStyle=col; c.lineWidth=Math.max(1.4,g*0.2); c.lineCap='round';
+      var q=g*0.48*big; c.strokeStyle=col; c.lineWidth=Math.max(1.4,g*0.2*big*big); c.lineCap='round';
       c.beginPath(); c.moveTo(x-q,y-q); c.lineTo(x+q,y+q); c.moveTo(x+q,y-q); c.lineTo(x-q,y+q); c.stroke();
       if(d===7 && a==='edge'){ c.lineWidth=Math.max(1,g*0.13); c.beginPath(); c.arc(x,y,g*0.82,0,2*Math.PI); c.stroke(); }
     } else {
-      c.fillStyle=col; c.save(); c.translate(x,y); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,g*0.62,g*0.44,0,0,2*Math.PI); c.fill(); c.restore();
+      c.fillStyle=col; c.save(); c.translate(x,y); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,g*0.62*big,g*0.44*big,0,0,2*Math.PI); c.fill(); c.restore();
       if(d===1 && a==='rim'){ c.strokeStyle=ink; c.lineWidth=Math.max(1.2,g*0.16); c.beginPath(); c.moveTo(x-g*0.85,y+g*0.7); c.lineTo(x+g*0.85,y-g*0.7); c.stroke(); }
       if(d===1 && (a==='ghost' || (!a && v<0.38))){ // ghost note: in parentheses
         c.strokeStyle=col; c.lineWidth=Math.max(1,g*0.14); c.beginPath();
@@ -214,11 +214,13 @@ var NOTA=(function(){
   // ---- one bar for the printed sheet (sheet.js): the same notes, in black, standing still ----
   // o: {g: staff space, x, y: the top left of the bar (the staff's bottom line is 9.4 g below), w: width of a beat, k0: its first beat, hands}
   var BLACK=['#111','#111','#111','#111','#111','#111','#111','#111','#111','#111'];
+  // the app's colours, darker, for white paper (kick, snare, hi-hat twice, high, mid and floor tom, ride, crash twice)
+  var PAPER=['#dd2257','#1f78d8','#dba100','#dba100','#22a35f','#0f98a8','#7b4fe0','#f07818','#94673a','#94673a'];
   function empty(k){ var b=M.beats[k], s; if(!b) return true; for(s=0;s<b.g;s++) if((b.up[s]&&b.up[s].length)||(b.dn[s]&&b.dn[s].length)) return false; return true; }
   function quarterRest(x){ var y=Y(4); c.strokeStyle=ink; c.lineCap='round'; c.lineJoin='round'; c.lineWidth=g*0.34; c.beginPath(); c.moveTo(x-g*0.3,y-g*1.35); c.lineTo(x+g*0.3,y-g*0.6); c.lineTo(x-g*0.22,y+g*0.05); c.lineTo(x+g*0.36,y+g*0.8); c.stroke();
     c.lineWidth=g*0.2; c.beginPath(); c.moveTo(x+g*0.36,y+g*0.8); c.bezierCurveTo(x-g*0.5,y+g*0.45, x-g*0.6,y+g*1.1, x,y+g*1.5); c.stroke(); }
   function printBar(ctx, o){
-    c=ctx; g=o.g; yB=9.4*g; LHS=yB+8*g; cols=BLACK; ink='#111'; now=-1e9; fbNow=o.k0; nowX=0; Wb=o.w;
+    c=ctx; g=o.g; yB=9.4*g; LHS=yB+8*g; cols=o.colors?PAPER:BLACK; ink='#111'; now=-1e9; fbNow=o.k0; nowX=0; Wb=o.w;
     c.save(); c.translate(o.x,o.y);
     for(var k=o.k0;k<o.k0+4;k++){ if(empty(k)){ quarterRest(X(k)+g*0.2); continue; }
       group(k,M.beats[k],true); group(k,M.beats[k],false);
@@ -228,7 +230,7 @@ var NOTA=(function(){
     }
     c.restore();
   }
-  function printHead(ctx, o){ c=ctx; g=o.g; yB=9.4*g; ink='#111'; cols=BLACK; c.save(); c.translate(o.x,o.y); notehead(o.d, 0, Y(STEP[o.d]), 0.9, false, 1, null);
+  function printHead(ctx, o){ c=ctx; g=o.g; yB=9.4*g; ink='#111'; cols=o.colors?PAPER:BLACK; c.save(); c.translate(o.x,o.y); notehead(o.d, 0, Y(STEP[o.d]), 0.9, false, 1, null);
     if(o.d===3){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.arc(0,Y(STEP[3])-g*1.3,g*0.38,0,2*Math.PI); c.stroke(); } c.restore(); }
-  return {empty:empty, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
+  return {PAPER:PAPER, empty:empty, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
 })();

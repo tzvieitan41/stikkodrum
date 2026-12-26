@@ -26,6 +26,10 @@ const {chromium}=require('playwright'),fs=require('fs'),D=process.argv[2]; let b
       const s=await p.evaluate(()=>{ const P=60/96; S.loop={a:0.37+16*P,b:0.37+24*P}; closeExport(); $('expBtn').click(); const row=!$('expLoopRow').hidden&&$('expLoop').checked, D=SHEET.plan({title:'x',from:S.loop.a,to:S.loop.b}); return [row,D.bars,D.pages[0][0].items[0].n]+''; });
       ok(s==='true,2,4','only the loop: '+s);
       const l=await p.evaluate(async()=>{ const u=new Uint8Array(await SHEET.midi(S.hits,{from:S.loop.a,to:S.loop.b,title:'x'}).arrayBuffer()); let n=0; for(let i=22;i<u.length;i++) if(u[i]===0x99) n++; return [n, S.hits.filter(h=>h.t>=S.loop.a-.01&&h.t<S.loop.b-.05).length]; }); ok(l[0]===l[1],'the loop in MIDI: '+l);
+      // in colour: the notes in the drums' colours, a page of stickers more in the PDF, and the tip for teachers
+      const c0=await p.evaluate(()=>{ S.loop=null; closeExport(); $('expBtn').click(); $('expColors').click(); return [$('expPages').children.length, $('expNote').textContent===t('expTip'), localStorage.getItem('drumExpColors')]+''; });
+      const [,cp]=await get('#expPdf'), cn=(cp.toString('latin1').match(/\/Type \/Page /g)||[]).length; if(D) fs.writeFileSync(D+'/colors.pdf',cp);
+      ok(cn===r.pages+1&&/true,1$/.test(c0),'colours: '+cn+' pages, '+c0); await p.evaluate(()=>$('expColors').click());
     }
     await p.click('#expDone'); ok(await p.evaluate(()=>$('expSheet').hidden),name+': closes'); await c.close();
   }
