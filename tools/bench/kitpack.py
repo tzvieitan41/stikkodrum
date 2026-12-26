@@ -112,11 +112,11 @@ def main():
             if pk < 1e-4: continue
             s = max(0, int(np.argmax(e > .1 * pk)) - int(.0015 * SR)); y = y[s:s + int(LEN[piece] * SR)].copy()    # the stroke starts here
             f = min(len(y), int(.15 * LEN[piece] * SR)); y[-f:] *= np.linspace(1, 0, f)[:, None]
-            r = np.sqrt((y[:int(.05 * SR)] ** 2).mean()); got.append((r, y))
+            r = float(np.sqrt((y[:int(.05 * SR)] ** 2).mean())); got.append((r, y))
         got.sort(key=lambda q: q[0]); index[piece] = []
         for r, y in got: index[piece].append(dict(at=pos, n=len(y), db=round(20 * np.log10(r + 1e-9), 1))); audio.append(y); pos += len(y)
         print(piece, len(got), 'takes, %.1f to %.1f dB' % (index[piece][0]['db'], index[piece][-1]['db']), flush=True)
-    a = np.concatenate(audio); g = .95 / np.abs(a).max(); a *= g
+    a = np.concatenate(audio); g = float(.95 / np.abs(a).max()); a *= g
     for t in sum(index.values(), []): t['db'] = round(t['db'] + 20 * np.log10(g), 1)
     sf.write(os.path.join(out, name + '.flac'), a, SR, subtype='PCM_16'); sh('ffmpeg', '-v', 'error', '-y', '-i', os.path.join(out, name + '.flac'), '-c:a', 'libvorbis', '-q:a', '8', os.path.join(out, name + '.ogg')); os.remove(os.path.join(out, name + '.flac'))
     json.dump(dict(kit=name, source=K['repo'], licence=K['licence'], by=K['by'], rate=SR, pieces=index), open(os.path.join(out, name + '.json'), 'w'))
