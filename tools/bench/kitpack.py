@@ -50,7 +50,7 @@ KITS = {
       ride=unruly('r20', 'ride_bow', 'cl', cg=.5, stereo=False), bell=unruly('r20', 'ride_bell', 'cl', cg=.5, stereo=False), crash=unruly('c16', 'cr_(?:edge|bow)', 'cl', cg=.5, stereo=False))),
   'virtuosity': dict(repo=S + 'virtuosity_drums', licence='CC0 1.0', by='Versilian Studios, Virtuosity Drums', pieces=dict(
       kick=virt('kick', 'snon|snoff', 'kickmic'), snare=virt('snare', 'center|offcenter|rimshot|crossstick', 'snaremic', cg=.7),
-      hhc=virt('hh', 'closed|\\d+', 'mid', cg=.4), hho=virt('hh', 'half|open', 'mid', cg=.4), chick=virt('hh', 'pedal', 'mid'),
+      hhc=virt('hh', 'closed', 'mid', cg=.4), hho=virt('hh', 'half|34|open', 'mid', cg=.4), chick=virt('hh', 'pedal', 'mid'),
       t1=virt('htom', 'center|offcenter', 'mid', cg=.6), t2=None, ft=virt('ltom', 'center|offcenter', 'mid', cg=.6),
       ride=virt('ride', 'ride', 'mid', cg=.4), bell=virt('ride', 'bell', 'mid', cg=.4), crash=virt('crash', 'crash|sizzle', 'mid', cg=.4))),
   'drs': dict(repo=S + 'DrumGizmo.DRSKit', licence='CC BY 4.0', by='DrumGizmo team, DRSKit', pieces=dict(

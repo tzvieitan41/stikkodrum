@@ -1,0 +1,89 @@
+"""E-GMD's performances played on recorded acoustic kits (packs made by kitpack.py, branch train-kits).
+
+For the hit model to hear more than E-GMD's own 43 kits: every song gets a kit (sometimes put together from two or three),
+its own balance (the hi-hat from loud to very quiet, as in real mixes), tuning, stroke dynamics and drum bus.
+TEST_KITS are never used in training songs: they measure how the model does on kits it has not heard."""
+import json, os
+import numpy as np, soundfile as sf
+from scipy.signal import resample_poly
+import produced
+SR = 44100
+TEST_KITS = ['drs', 'virtuosity']
+CLS = produced.CLS
+_cache = {}
+
+
+def pack(folder, name):
+    if name not in _cache:
+        x, sr = sf.read(os.path.join(folder, name + '.ogg'), dtype='float32', always_2d=True); assert sr == SR
+        _cache[name] = (x, json.load(open(os.path.join(folder, name + '.json')))['pieces'])
+    return _cache[name]
+
+
+def available(folder, split):
+    names = sorted(f[:-4] for f in os.listdir(folder) if f.endswith('.ogg'))
+    return [n for n in names if (n in TEST_KITS) == (split != 'train')]
+
+
+class Kit:
+    """One song's kit. What a pack lacks comes from another one."""
+
+    def __init__(self, folder, names, rnd):
+        self.rnd = rnd; r = rnd.uniform
+        main = names[rnd.randint(len(names))]; self.src = {}
+        groups = [['kick'], ['snare'], ['hhc', 'hho', 'chick'], ['t1', 't2', 'ft'], ['ride', 'bell'], ['crash']]; mix = rnd.random_sample() < 0.35
+        for g in groups:
+            n = names[rnd.randint(len(names))] if mix and rnd.random_sample() < 0.5 else main
+            for p in g:
+                have = [n] + [q for q in rnd.permutation(names) if q != n]; self.src[p] = next((q for q in have if pack(folder, q)[1].get(p)), None)
+        self.folder = folder; self.name = main + ('+' if mix else '')
+        # balance, dB from the pack's own: the hi-hat is where mixes differ most, and often quiet
+        self.bal = dict(kick=r(-2, 3), snare=r(-4, 3), t1=r(-4, 3), t2=r(-4, 3), ft=r(-4, 3), ride=r(-9, 3), crash=r(-9, 2)); self.bal['hhc'] = r(-14, 4); self.bal['hho'] = self.bal['hhc'] + r(-3, 2)
+        self.bal['chick'] = self.bal['hhc'] + r(-6, 0); self.bal['bell'] = self.bal['ride']
+        self.tune = {p: 2 ** (r(-s, s) / 12) for p, s in dict(kick=2, snare=2, t1=2, t2=2, ft=2, hhc=1, ride=1, crash=1).items()}
+        self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
+        self.range = {p: r(10, 26) for p in self.src}          # dB between the softest and the hardest stroke
+        self.takes, self.last = {}, {}
+
+    def stroke(self, p, v):
+        if self.src[p] is None: return None
+        x, idx = pack(self.folder, self.src[p]); T = idx[p]; k = len(T)
+        # soft strokes come from soft recordings; near ones take turns, so two in a row are not the same
+        i = int(np.clip(round(v * (k - 1) + self.rnd.normal(0, 0.05 * k + 0.6)), 0, k - 1))
+        if i == self.last.get(p) and k > 1: i = i + 1 if i + 1 < k else i - 1
+        self.last[p] = i; t = T[i]
+        if (p, i) not in self.takes:
+            y = x[t['at']:t['at'] + t['n']]; f = self.tune[p]
+            if abs(f - 1) > 0.005: up = 200; y = resample_poly(y, up, max(1, int(round(up * f))), axis=0).astype(np.float32)
+            self.takes[(p, i)] = y
+        want = T[-1]['db'] - (1 - v) * self.range[p] + self.bal[p] + self.rnd.normal(0, 0.7)
+        return self.takes[(p, i)] * 10 ** ((want - t['db']) / 20)
+
+
+def render(events, n, kit, rnd):
+    out = np.zeros((n, 2), np.float32); hats = np.array(sorted(t for t, w, v in events if w in ('hhc', 'hho', 'chick'))); choke = int(rnd.uniform(.01, .03) * SR)
+    for t, w, v in events:
+        p = 'bell' if w == 'ride' and v > 0.85 and rnd.random_sample() < 0.3 and kit.src['bell'] else w
+        x = kit.stroke(p, float(np.clip(v, 0.02, 1)))
+        if x is None: continue
+        if w in ('hho', 'hhc'):     # the next hi-hat sound cuts it
+            j = np.searchsorted(hats, t + 0.02)
+            if j < len(hats):
+                k = int((hats[j] - t) * SR)
+                if k < len(x): x = x[:k + choke].copy(); m = len(x) - k; x[k:] *= np.linspace(1, 0, m)[:, None]
+        s = int(round((t - .0015) * SR)); a = max(0, -s); s = max(0, s); e = min(n, s + len(x) - a)
+        if e > s: out[s:e] += x[a:a + e - s]
+    return out
+
+
+def play(notes, n, rnd, folder, split, fills=None):
+    """(drums, labels, what it is). notes: E-GMD's (t, note, velocity); fills: other performances' notes with their lengths,
+    [(notes, seconds)], put in place of a piece of the groove."""
+    ev = [(t, produced.MIDI_SOUND[m], v / 127) for t, m, v in notes if m in produced.MIDI_SOUND]; dur = n / SR; at = []
+    for fn, fd in fills or []:
+        t0 = rnd.uniform(.2, .9) * max(0.1, dur - fd)
+        ev = [e for e in ev if not t0 <= e[0] < t0 + fd] + [(t + t0, produced.MIDI_SOUND[m], v / 127) for t, m, v in fn if m in produced.MIDI_SOUND and t < fd]; at.append(round(t0, 2))
+    ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd); d = render(ev, n, kit, rnd)
+    if rnd.random_sample() < 0.8: d = produced.bus(d, rnd)
+    labels = [[round(t, 4), CLS[w], round(v, 3)] for t, w, v in ev if w in CLS and kit.src[w]]
+    return d.astype(np.float32), labels, dict(kit=kit.name, hat=round(kit.bal['hhc'], 1), fills=at)
