@@ -2,7 +2,7 @@
 # Runs on the CI emulator: installs the test APK, opens it, taps a few things and keeps screenshots and the log.
 set -x
 mkdir -p shots
-adb install -r out/StikkoDrum-test.apk > shots/install.txt 2>&1
+adb install -r out/emulator.apk > shots/install.txt 2>&1
 adb logcat -c
 adb shell am start -W -n com.stikkodrum.app/.MainActivity > shots/start.txt 2>&1
 sleep 25
@@ -16,6 +16,7 @@ sleep 3; adb shell dumpsys activity activities | grep -E "mResumedActivity|topRe
 adb shell am start -W -n com.stikkodrum.app/.MainActivity >/dev/null 2>&1
 sleep 8; adb exec-out screencap -p > shots/3-reopen.png
 adb shell dumpsys package com.stikkodrum.app | grep -E "versionCode|versionName|targetSdk|minSdk" > shots/package.txt
+node scripts/emulator-sep.mjs          # the better drum separation, from the song to the hits -> shots/separation.txt
 adb logcat -d | grep -iE "chromium|Capacitor|Console|AndroidRuntime|stikkodrum|FATAL" | tail -300 > shots/logcat.txt
 P=$(adb shell pidof com.stikkodrum.app | tr -d '\r'); adb logcat -d --pid=$P > shots/logcat-app.txt 2>&1
 exit 0

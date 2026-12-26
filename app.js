@@ -323,7 +323,7 @@ function loadFile(file, fromList){
     var trimmed = buf.duration > MAX_SONG_SEC;
     if(trimmed) buf = trimBuffer(buf, MAX_SONG_SEC);
     S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false;
-    S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?'htd1-':null);
+    S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?S.htdTag:null);
     S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
     S.songName=file.name; S.isDemo=!!file.demo;
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
@@ -507,21 +507,25 @@ function separateDrums(buf, token){
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
 }
-// ---------------- the bigger drum separation: HTDemucs (Meta, MIT) on Core ML, iPhone app only ----------------
+// ---------------- the bigger drum separation, in the apps only: HTDemucs (Meta, MIT) on Core ML on the iPhone,
+// SCNet (starrytong, MIT) on ONNX Runtime on Android ----------------
 // HtdSep in native/ios (HtdCore.swift does what demucs does). It separates better than Open-Unmix (hit F1 74->84 on
 // the song tests, with the hit model trained on its drum tracks, models/htd/hits.json) but takes about 9 s of
 // phone time per minute of song, so the song can be played once its start is done (earlyPlay below).
+// On Android HtdSep is native/android/StikkoSepPlugin.java, with the same calls and a smaller network (F1 81 on the song
+// tests), and only on phones that separate a song faster than it plays (error SLOW otherwise; S.htdPatient: tests, any speed).
 // Elsewhere, or if it fails, Open-Unmix as before.
 var HTD=null;
 (function(){
   var C=window.Capacitor;
-  if(!(C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform()==='ios' && C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return;
+  if(!(C && C.isNativePlatform && C.isNativePlatform() && C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return;
   HTD=C.Plugins.HtdSep||C.registerPlugin('HtdSep');
   S.htdReady=HTD.available().then(function(r){
-    if(!r || !r.ok){ console.warn('HTDemucs not used:', r && r.why); return false; }
+    if(!r || !r.ok){ console.warn('HtdSep not used:', r && r.why); return false; }
+    S.htdTag=r.tag||'htd1-';   // stored drum tracks and hits: apart for each network
     return fetch('models/htd/hits.json').then(function(x){ if(!localOk(x)) throw new Error('hits.json '+x.status); return x.text(); })
       .then(function(txt){ S.htdModel=JSON.parse(txt); S.htdModelVer='m'+txt.length; S.htdOk=true; return true; });   // (a new model: songs are analysed again)
-  }).catch(function(e){ console.warn('HTDemucs not used:', e); return false; });
+  }).catch(function(e){ console.warn('HtdSep not used:', e); return false; });
 })();
 function htdStop(){
   if(S.htdRun){ S.htdRun=false; try{ HTD.end(); }catch(e){} }
@@ -549,7 +553,7 @@ function listenReady(pct){
 // comes back as a file (parts), read with fetch. onPart(stem, n, mono): its first n samples are done (mono: the
 // same as one channel, for the hit analysis), the rest still silent. S.htdProg: how far, 0..1.
 function separateHtd(buf, token, onPart){
-  var key=songKey(buf,'htd1-'), dbP=stemDB();
+  var key=songKey(buf,S.htdTag), dbP=stemDB();
   overlay(true,t('separating'),0.05);
   return dbP.then(function(db){ return stemGet(db,key).then(function(c){ return {db:db,cached:c}; }); }).then(function(o){
     if(o.cached) return makeBuffer(o.cached.left,o.cached.right,o.cached.sampleRate||SEP_SR);
@@ -594,10 +598,10 @@ function separateHtd(buf, token, onPart){
           mix=null;   // the phone has the song now: let its copy go
           return HTD.addListener('ready', function(){ pull().catch(function(e){ console.warn('drums part', e); }); });
         })
-        .then(function(h){ S.htdH=h; return HTD.run(); })
+        .then(function(h){ S.htdH=h; return HTD.run(S.htdPatient ? {patient:true} : {}); })
         .then(function(r){
           S.htdStats=r && {secs:+(r.secs||0).toFixed(1), model:+(r.model||0).toFixed(1), dsp:+(r.dsp||0).toFixed(2), song:Math.round(n/SEP_SR)};
-          console.log('HTDemucs: '+Math.round(n/SEP_SR)+' s of song in '+(r && r.secs ? r.secs.toFixed(1) : '?')+' s (network '+(r && r.model ? r.model.toFixed(1) : '?')+' s, the rest '+(r && r.dsp ? r.dsp.toFixed(2) : '?')+' s)');
+          console.log('HtdSep: '+Math.round(n/SEP_SR)+' s of song in '+(r && r.secs ? r.secs.toFixed(1) : '?')+' s (network '+(r && r.model ? r.model.toFixed(1) : '?')+' s, the rest '+(r && r.dsp ? r.dsp.toFixed(2) : '?')+' s)');
           return (function fin(tries){ return pull().then(function(){ if(live() && got<n && tries<20) return new Promise(function(ok){ setTimeout(ok, 100); }).then(function(){ return fin(tries+1); }); }); })(0);
         })
         .then(function(){
@@ -610,7 +614,8 @@ function separateHtd(buf, token, onPart){
     });
   }).catch(function(e){
     if(token!==S.fileToken) return null;   // stopped for another song: nothing went wrong
-    htdStop(); console.warn('HTDemucs failed', e && (e.message||e.code) || e); S.sepWhy='htd: '+(e&&(e.message||e.code)||e); return null;
+    if(e && e.code==='SLOW') S.htdOk=false;   // this phone: Open-Unmix from now on (until the app is opened again)
+    htdStop(); console.warn('HtdSep failed', e && (e.message||e.code) || e); S.sepWhy='htd: '+(e&&(e.message||e.code)||e); return null;
   });
 }
 // Play before the whole song is separated: once its first 20 s are, the hits found there are shown and the song
@@ -2375,7 +2380,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.42.5';
+var APP_VERSION = '0.43.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

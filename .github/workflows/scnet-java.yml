@@ -1,0 +1,22 @@
+# The Android app's drum separation (native/android/ScnetCore.java) on a computer, against the same steps in numpy.
+name: SCNet Java check
+on:
+  push:
+    branches: [main, android-sep]
+    paths: ['native/android/ScnetCore.java', 'tools/sep/ScnetTest.java', 'tools/sep/scnet_ref.py', 'models/scnet/**', '.github/workflows/scnet-java.yml']
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null; pip install --quiet numpy onnxruntime
+          V=1.27.0; curl -sSfLO https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/$V/onnxruntime-$V.jar
+          python3 tools/sep/scnet_ref.py make demo/demo.mp3 song.pcm ref.pcm
+          mkdir -p cls && javac -Xlint:all -cp onnxruntime-$V.jar -d cls native/android/ScnetCore.java tools/sep/ScnetTest.java
+          java -cp cls:onnxruntime-$V.jar com.stikkodrum.app.ScnetTest models/scnet/scnet-drums-q8.onnx song.pcm out.pcm
+          python3 tools/sep/scnet_ref.py compare ref.pcm out.pcm

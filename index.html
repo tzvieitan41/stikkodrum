@@ -511,7 +511,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
   </label>
   <button type="button" id="demoBtn" class="demoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="demo">נסה שיר לדוגמה</span></button>
   <button type="button" id="recBtn" class="demoBtn recBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.42V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.08a6.5 6.5 0 0 0 5.5-6.42z"/></svg><span data-i18n="recBtn">הקלט שיר מהמיקרופון</span></button>
-  <div class="srcHint" data-i18n="whereSongs">אפשר לפתוח שירים שקנית ושמורים בטלפון, הקלטות שלך וסרטונים שצילמת, או להקליט שיר שמתנגן לידך.</div>
+  <div class="srcHint" data-i18n="whereSongs">פותחים שיר או וידאו ששמור בטלפון, או מקליטים שיר שמתנגן לידך. מקובץ התוצאה מדויקת יותר.</div>
   <div class="steps howto">
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg></span><b data-i18n="step1T">בחר שיר</b><span data-i18n="step1D">מהטלפון, או שיר לדוגמה</span></div>
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="11" rx="8" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 11v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 3l6 7M18 3l-6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><b data-i18n="step2T">התופים מזוהים</b><span data-i18n="step2D">כל מכה, בכל תוף</span></div>
@@ -668,7 +668,9 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
     <h3 data-i18n="aboutCreditsT"></h3>
     <ul class="credits">
       <li><b>Open-Unmix (UMX-HQ)</b> · Inria / SigSep · MIT</li>
-      <li><b>ONNX Runtime Web</b> · Microsoft · MIT</li>
+      <li><b>HTDemucs</b> · Meta · MIT <span class="small">(iPhone)</span></li>
+      <li><b>SCNet</b> · starrytong · MIT <span class="small">(Android)</span></li>
+      <li><b>ONNX Runtime</b> · Microsoft · MIT</li>
       <li><b>Sonic Pi drum samples</b> · CC0 1.0</li>
       <li><b>Frankensnare</b>, <b>Swirly Drums</b> · Karoryfer Samples · CC0 1.0</li>
       <li><b>Expanded Groove MIDI Dataset</b> · Google Magenta · CC BY 4.0 <span class="small" data-i18n="demoCredit">(אימון זיהוי המכות)</span></li>
@@ -678,6 +680,16 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
 MIT License
 
 Copyright (c) 2019 Inria (Fabian-Robert Stöter, Antoine Liutkus)
+
+HTDemucs (iPhone app)
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+SCNet (Android app)
+MIT License
+
+Copyright (c) 2024 starrytong
 
 ONNX Runtime
 MIT License

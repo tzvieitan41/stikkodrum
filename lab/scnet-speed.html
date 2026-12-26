@@ -36,7 +36,7 @@ async function run(ab){
     var wt=new Float32Array(LEN); for(var i=0;i<LEN;i+=C-UO){ var n=Math.min(C,LEN-i), l=new Float32Array(C), r=new Float32Array(C); l.set(ml.subarray(i,i+n)); r.set(mr.subarray(i,i+n)); var o=await u.ask({type:'chunk',idx:i,l:l,r:r}); for(var j=0;j<n;j++){ var g=Math.min(1,(j+1)/UO,(C-j)/UO); a[0][i+j]+=o.yL[j]*g; a[1][i+j]+=o.yR[j]*g; wt[i+j]+=g; } if(i+C>=LEN) break; }
     for(i=0;i<LEN;i++){ a[0][i]/=wt[i]||1; a[1][i]/=wt[i]||1; } var tu=(performance.now()-t0)/1000; u.end(); buf.old=mk(a[0],a[1]); say('המודל של היום: '+tu.toFixed(1)+' שניות ל-20 שניות של שיר.',true);
     // the new one: the first piece alone, the rest in two workers
-    say('טוען את המודל החדש...'); var model=new URL('models/scnet-drums-q8.onnx',location.href).href, w=[wk('scnet-worker.js')], rd=await w[0].ask({type:'load',model:model}), y=[new Float32Array(LEN),new Float32Array(LEN)], ow=new Float32Array(LEN);
+    say('טוען את המודל החדש...'); var model=new URL('../models/scnet/scnet-drums-q8.onnx',location.href).href, w=[wk('scnet-worker.js')], rd=await w[0].ask({type:'load',model:model}), y=[new Float32Array(LEN),new Float32Array(LEN)], ow=new Float32Array(LEN);
     var put=function(m2){ var p=m2.i*STEP; for(var j=0;j<L;j++){ var g=Math.min(1,(j+1)/OV,(L-j)/OV); y[0][p+j]+=m2.yL[j]*g; y[1][p+j]+=m2.yR[j]*g; ow[p+j]+=g; } };
     var one=function(k,x){ var p=x*STEP, l=ml.slice(p,p+L), r=mr.slice(p,p+L); return w[k].ask({type:'piece',i:x,l:l,r:r},[l.buffer,r.buffer]).then(put); };
     say('המודל החדש נטען ('+(rd.ms/1000).toFixed(1)+' שניות). מפריד קטע 1 מ-4...',true); t0=performance.now(); await one(0,0); var t1=(performance.now()-t0)/1000;
