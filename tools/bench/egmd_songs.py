@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from egmd_fetch import open_archive, read_midi_notes, NOTE_CLASS, audio_onsets, best_shift
 from crowd import live as concert
 from produced import dance, from_midi, master
+import sampled
 
 SR = 44100
 
@@ -227,6 +228,8 @@ def main():
     ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
     ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
     ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
+    ap.add_argument('--sampled', type=float, default=0, help="share of songs whose drummer's notes (with fills) are played on recorded acoustic kits (sampled.py; training and test songs have different kits)")
+    ap.add_argument('--kitdir', default='kits', help='the kit packs (branch train-kits)')
     ap.add_argument('--stemgmd', default='', help="drums from StemGMD (CC BY 4.0, 10 acoustic kits from Logic Pro X) instead of E-GMD: the file index stemgmd.py made")
     ap.add_argument('--labels-only', action='store_true', help='write only NAME.json (no audio): the songs and their labels stay exactly the same')
     ap.add_argument('--save-drums', action='store_true', help='also write NAME.drums.wav: the drums alone, as in the mix (a perfect separation)')
@@ -310,6 +313,15 @@ def main():
             elif u < a.dance + a.produced:
                 d, labels, prod = from_midi(notes, len(d), qrnd); prod['mode'] = 'produced'
                 pedal = [[round(t, 4), round(v / 127, 3)] for t, n, v in notes if n == 44 and t < len(d) / SR]
+        srnd = np.random.RandomState(a.seed * 1000 + i + 400000)   # own random stream again
+        if prod is None and a.sampled > 0 and srnd.random_sample() < a.sampled:
+            fl = []
+            if all_fills and srnd.random_sample() < 0.6:
+                for _ in range(srnd.randint(1, 3)):
+                    fr = all_fills[srnd.randint(len(all_fills))]
+                    try: fl.append((read_midi_notes(read_midi(fr)), float(fr['duration'])))
+                    except Exception as e: print('skip fill', fr['midi_filename'], repr(e)[:120], flush=True)
+            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl); prod['mode'] = 'sampled'; pedal = []
         fills = None
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
         if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:

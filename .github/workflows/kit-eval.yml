@@ -1,0 +1,48 @@
+# Hit models scored with the drum track of both separations, HTDemucs (iPhone app) and SCNet (Android app), on the six song
+# sets of sep-eval.yml and on songs-kits: acoustic kits the models have never heard (sampled.py, TEST_KITS).
+# What to run is in tools/bench/models/eval.json: {"sets": [...], "seps": ["htd","scn"], "models": ["htd/mix-d3ra.json", ...]}
+name: Model scores
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['tools/bench/models/eval.json']
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { sets: '${{ steps.p.outputs.sets }}', seps: '${{ steps.p.outputs.seps }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        run: |
+          echo "sets=$(jq -c .sets tools/bench/models/eval.json)" >> $GITHUB_OUTPUT; echo "seps=$(jq -c .seps tools/bench/models/eval.json)" >> $GITHUB_OUTPUT
+  score:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { set: '${{ fromJSON(needs.plan.outputs.sets) }}', sep: '${{ fromJSON(needs.plan.outputs.seps) }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet remotezip "numpy<2" scipy soundfile
+          case ${{ matrix.set }} in
+            songs) A='--seed 3';; songs-perc) A='--seed 5 --perc 1';; songs-live) A='--seed 7 --perc 0.3 --live 1';; songs-fills) A='--seed 9 --perc 0.3 --fills 1';;
+            songs-room) A='--seed 11 --perc 0.2 --fills 0.5 --room 1';; songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; esac
+          git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
+          python3 tools/bench/egmd_songs.py data --split test --n 60 --max-dur 30 $A
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 onnxruntime soundfile
+          python tools/sep/exp_separate.py ${{ matrix.sep == 'htd' && 'htdemucs' || 'scnet-q8' }} data stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Score
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          M=$(jq -r '.models | map("tools/bench/models/" + .) | join(",")' tools/bench/models/eval.json)
+          mkdir -p res && node tools/bench/songs_eval.js data res/${{ matrix.sep }}-${{ matrix.set }} --stem stems --models "$M"
