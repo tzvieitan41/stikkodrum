@@ -1,0 +1,24 @@
+memory MemTotal: 6074332 kB
+MemFree: 439120 kB cores 4
+  page: pads: 12 recorded
+available {"ok":true,"tag":"scn1-","model":"m1725923"}
+  page: HtdSep: 53 s of song in 110.8 s (network 104.9 s, the rest 1.19 s)
+{"play":75.51579999999998,"playHits":137,"all":120.06579999999998,"hits":318,"prog":1,"stats":{"secs":110.8,"model":104.9,"dsp":1.19,"song":53},"htd":true,"msg":""}
+ok   the song was separated by SCNet, all of it
+ok   it could be played before that
+hits {"kick":{"real":122,"found":121,"shown":154,"right":121},"snare":{"real":107,"found":87,"shown":90,"right":87},"hihat":{"real":175,"found":38,"shown":39,"right":38}}
+ok   kicks and snares are found
+Native Heap    60051    60020        0        0    63280    68240    57169     6661
+         Native Heap:    60020                          63280
+           TOTAL PSS:   194498            TOTAL RSS:   351004      TOTAL SWAP (KB):        0
+--------- beginning of main
+12-26 12:55:53.941   152   152 I lowmemorykiller: lmkd data connection established
+12-26 12:55:54.088   152   152 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-26 12:55:54.088   152   152 I lowmemorykiller: Properties reinitilized
+12-26 12:55:54.089  5511  5511 I lowmemorykiller: lmkd updated properties successfully
+12-26 12:55:54.090   152   152 I lowmemorykiller: lmkd data connection dropped
+12-26 12:55:54.090   152   152 I lowmemorykiller: closing lmkd data connection
+12-26 12:56:20.054  3828  4130 I StikkoSep: first piece 17.650581771 s
+12-26 12:57:51.402  3828  4130 I StikkoSep: done in 110.761362131 s
+
+all fine
