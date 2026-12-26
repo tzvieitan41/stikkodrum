@@ -1,0 +1,35 @@
+# Packs of free acoustic drum kits (tools/bench/kitpack.py) -> branch train-kits, for the song generator
+name: Drum kit packs
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/kitpacks.yml', 'tools/bench/kitpack.py']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { kit: [rusty, unruly, virtuosity, drs, muldjord, sm] }
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null; pip install --quiet numpy scipy soundfile
+          python3 tools/bench/kitpack.py ${{ matrix.kit }} packs; ls -la packs
+      - uses: actions/upload-artifact@v4
+        with: { name: 'kit-${{ matrix.kit }}', path: packs/, retention-days: 7 }
+  publish:
+    needs: pack
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: pub, pattern: 'kit-*', merge-multiple: true }
+      - run: |
+          cd pub && ls -la && git init -q && git checkout -q -b train-kits
+          printf 'Strokes of free acoustic drum kits, for making training songs (tools/bench/kitpack.py). Source and licence of each: in its json.\n' > README.txt
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Drum kit packs (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-kits
