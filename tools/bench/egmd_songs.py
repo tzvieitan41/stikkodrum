@@ -229,6 +229,7 @@ def main():
     ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
     ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
     ap.add_argument('--sampled', type=float, default=0, help="share of songs whose drummer's notes (with fills) are played on recorded acoustic kits (sampled.py; training and test songs have different kits)")
+    ap.add_argument('--kit-vary', action='store_true', help='recorded kits changed more: tuning, EQ and ring of every drum')
     ap.add_argument('--kitdir', default='kits', help='the kit packs (branch train-kits)')
     ap.add_argument('--stemgmd', default='', help="drums from StemGMD (CC BY 4.0, 10 acoustic kits from Logic Pro X) instead of E-GMD: the file index stemgmd.py made")
     ap.add_argument('--labels-only', action='store_true', help='write only NAME.json (no audio): the songs and their labels stay exactly the same')
@@ -321,7 +322,7 @@ def main():
                     fr = all_fills[srnd.randint(len(all_fills))]
                     try: fl.append((read_midi_notes(read_midi(fr)), float(fr['duration'])))
                     except Exception as e: print('skip fill', fr['midi_filename'], repr(e)[:120], flush=True)
-            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl); prod['mode'] = 'sampled'; pedal = []
+            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl, a.kit_vary); prod['mode'] = 'sampled'; pedal = []
         fills = None
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
         if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:

@@ -20,6 +20,13 @@ def pack(folder, name):
     return _cache[name]
 
 
+def peak(x, f, db, q):
+    """a parametric EQ band"""
+    from scipy.signal import lfilter
+    A = 10 ** (db / 40); w = 2 * np.pi * f / SR; al = np.sin(w) / (2 * q); b = [1 + al * A, -2 * np.cos(w), 1 - al * A]; a = [1 + al / A, -2 * np.cos(w), 1 - al / A]
+    return lfilter(np.array(b) / a[0], np.array(a) / a[0], x, axis=0).astype(np.float32)
+
+
 def available(folder, split):
     names = sorted(f[:-4] for f in os.listdir(folder) if f.endswith('.ogg'))
     return [n for n in names if (n in TEST_KITS) == (split != 'train')]
@@ -28,7 +35,7 @@ def available(folder, split):
 class Kit:
     """One song's kit. What a pack lacks comes from another one."""
 
-    def __init__(self, folder, names, rnd):
+    def __init__(self, folder, names, rnd, vary=False):
         self.rnd = rnd; r = rnd.uniform
         main = names[rnd.randint(len(names))]; self.src = {}
         groups = [['kick'], ['snare'], ['hhc', 'hho', 'chick'], ['t1', 't2', 'ft'], ['ride', 'bell'], ['crash']]; mix = rnd.random_sample() < 0.35
@@ -43,7 +50,14 @@ class Kit:
         self.tune = {p: 2 ** (r(-s, s) / 12) for p, s in dict(kick=2, snare=2, t1=2, t2=2, ft=2, hhc=1, ride=1, crash=1).items()}
         self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
         self.range = {p: r(10, 26) for p in self.src}          # dB between the softest and the hardest stroke
-        self.takes, self.last = {}, {}
+        self.takes, self.last = {}, {}; self.vary = {}
+        if vary:   # other kits out of these: every drum tuned further, with its own EQ and its own ring
+            for p, s in dict(kick=4, snare=4, t1=4, t2=4, ft=4, hhc=3, ride=3, crash=3).items(): self.tune[p] = 2 ** (r(-s, s) / 12)
+            self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
+            for g in (['kick'], ['snare'], ['hhc', 'hho', 'chick'], ['t1', 't2', 'ft'], ['ride', 'bell'], ['crash']):
+                lo, hi = dict(kick=(45, 5000), snare=(120, 8000), hhc=(500, 12000), t1=(70, 4000), ride=(400, 12000), crash=(400, 12000))[g[0]]
+                eq = [(float(np.exp(r(np.log(lo), np.log(hi)))), r(-10, 8), r(.5, 2.5)) for _ in range(rnd.randint(1, 4))]; ring = np.exp(r(-1.2, .3)) if rnd.random_sample() < .6 else 1.0
+                for p in g: self.vary[p] = (eq, ring)
 
     def stroke(self, p, v):
         if self.src[p] is None: return None
@@ -55,6 +69,11 @@ class Kit:
         if (p, i) not in self.takes:
             y = x[t['at']:t['at'] + t['n']]; f = self.tune[p]
             if abs(f - 1) > 0.005: up = 200; y = resample_poly(y, up, max(1, int(round(up * f))), axis=0).astype(np.float32)
+            if p in self.vary:
+                eq, ring = self.vary[p]; e0 = float((y[:2205] ** 2).mean()) + 1e-12
+                for q in eq: y = peak(y, *q)
+                if ring < 1: m = np.arange(len(y)) / SR; y = y * np.exp(-np.maximum(0, m - .02) * (1 / ring - 1) / .12)[:, None].astype(np.float32)     # drier
+                y = y * np.float32(np.sqrt(e0 / (float((y[:2205] ** 2).mean()) + 1e-12)))
             self.takes[(p, i)] = y
         want = T[-1]['db'] - (1 - v) * self.range[p] + self.bal[p] + self.rnd.normal(0, 0.7)
         return self.takes[(p, i)] * 10 ** ((want - t['db']) / 20)
@@ -76,14 +95,14 @@ def render(events, n, kit, rnd):
     return out
 
 
-def play(notes, n, rnd, folder, split, fills=None):
+def play(notes, n, rnd, folder, split, fills=None, vary=False):
     """(drums, labels, what it is). notes: E-GMD's (t, note, velocity); fills: other performances' notes with their lengths,
     [(notes, seconds)], put in place of a piece of the groove."""
     ev = [(t, produced.MIDI_SOUND[m], v / 127) for t, m, v in notes if m in produced.MIDI_SOUND]; dur = n / SR; at = []
     for fn, fd in fills or []:
         t0 = rnd.uniform(.2, .9) * max(0.1, dur - fd)
         ev = [e for e in ev if not t0 <= e[0] < t0 + fd] + [(t + t0, produced.MIDI_SOUND[m], v / 127) for t, m, v in fn if m in produced.MIDI_SOUND and t < fd]; at.append(round(t0, 2))
-    ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd); d = render(ev, n, kit, rnd)
+    ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd, vary); d = render(ev, n, kit, rnd)
     if rnd.random_sample() < 0.8: d = produced.bus(d, rnd)
     labels = [[round(t, 4), CLS[w], round(v, 3)] for t, w, v in ev if w in CLS and kit.src[w]]
     return d.astype(np.float32), labels, dict(kit=kit.name, hat=round(kit.bal['hhc'], 1), fills=at)

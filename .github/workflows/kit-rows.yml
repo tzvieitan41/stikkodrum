@@ -1,6 +1,6 @@
 # Training rows from songs played on recorded acoustic kits (tools/bench/sampled.py, packs on branch train-kits), the drum
-# track separated by HTDemucs (iPhone app) and by SCNet (Android app): seeds 801-824, 3600 songs, each through both.
-# rows -> branches train-htd8 (htd8.csv.gz) and train-scn8 (scn8.csv.gz)
+# track separated by HTDemucs (iPhone app) and by SCNet (Android app): seeds 801-824 (made on December 26), then 901-924 with --kit-vary; 3600 songs each, through both.
+# rows -> branches train-htd8, train-scn8, train-htd9, train-scn9
 name: Acoustic kit training rows
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
       max-parallel: 16      # leaves room for the app builds
       matrix:
         sep: [htd, scn]
-        seed: [801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824]
+        seed: [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916, 917, 918, 919, 920, 921, 922, 923, 924]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -27,7 +27,7 @@ jobs:
         run: |
           pip install --quiet remotezip "numpy<2" scipy soundfile
           git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
-          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed ${{ matrix.seed }} --max-dur 30 --sampled 1 --perc 0.35 --live 0.1 --room 0.15
+          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed ${{ matrix.seed }} --max-dur 30 --sampled 1 --kit-vary --perc 0.35 --live 0.1 --room 0.15
       - name: Separate
         run: |
           pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
@@ -53,7 +53,7 @@ jobs:
       - run: |
           ls -la parts
           for k in htd scn; do
-            rm -rf out && mkdir out && cat $(ls parts/$k-8??.csv.gz | sort) > out/${k}8.csv.gz
+            rm -rf out && mkdir out && cat $(ls parts/$k-9??.csv.gz | sort) > out/${k}9.csv.gz
             printf 'Training rows: E-GMD performances (train split) on recorded acoustic kits (branch train-kits, not drs and virtuosity), the drum track from %s. Row id prefix pSEED-.\n' $k > out/README.txt
-            (cd out && git init -q && git checkout -q -b train-${k}8 && git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Acoustic kit rows (run ${{ github.run_id }})" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-${k}8)
+            (cd out && git init -q && git checkout -q -b train-${k}9 && git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Acoustic kit rows (run ${{ github.run_id }})" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-${k}9)
           done
