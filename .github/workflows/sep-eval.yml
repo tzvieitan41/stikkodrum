@@ -4,6 +4,7 @@ name: SCNet drum track scores
 on:
   push:
     branches: [sep-scnet]
+    paths: ['.github/workflows/sep-eval.yml', 'tools/bench/models/scn/**']
   workflow_dispatch:
     inputs:
       only: { description: 'only these sets (e.g. songs-prod); empty: all', default: '' }

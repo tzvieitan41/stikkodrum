@@ -1,0 +1,63 @@
+# Training rows from SCNet drum tracks (the 17 MB 8-bit network of the Android app): the same songs as sep-rows.yml
+# made for HTDemucs (seeds 1xx-5xx and the produced pop drums 6xx), so the two hit models can be compared row for row.
+# rows -> branch train-scn (scn1..scn6.csv.gz)
+name: SCNet training rows
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/scn-rows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 14      # leaves room for the app builds
+      matrix:
+        seed: [101, 102, 103, 104, 201, 202, 203, 204, 205, 206, 207, 208, 301, 302, 303, 304, 305, 306, 307, 308,
+               401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512,
+               601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs (as songs.yml made them for this seed)
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy
+          S=${{ matrix.seed }}
+          case $((S / 100)) in 1) A="";; 2) A="--perc 0.6";; 3) A="--perc 0.5 --live 0.4";; 4) A="--perc 0.4 --live 0.3 --fills 0.6";; 5) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; *) A="--produced 0.35 --dance 0.45 --perc 0.4 --live 0.1 --fills 0.3 --room 0.15";; esac
+          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $S --max-dur 30 $A
+      - name: Separate with SCNet
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet onnxruntime soundfile
+          python tools/sep/exp_separate.py scnet-q8 songs stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Rows (attacks found on the SCNet drum track)
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/raw.csv --stem stems
+          sed "s/^/p${{ matrix.seed }}-/" out/raw.csv | gzip -9 > out/rows-${{ matrix.seed }}.csv.gz && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'rows-${{ matrix.seed }}', path: 'out/rows-${{ matrix.seed }}.csv.gz', retention-days: 7 }
+  publish:
+    needs: rows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'rows-*', merge-multiple: true }
+      - run: |
+          mkdir -p out && ls parts | sort
+          for k in 1 2 3 4 5 6; do ls parts/rows-${k}??.csv.gz >/dev/null 2>&1 && cat $(ls parts/rows-${k}??.csv.gz | sort) > out/scn$k.csv.gz; done
+          ls -la out
+          cd out && printf 'Training rows from the E-GMD train split with generated accompaniment, the drum track separated by SCNet (8 bit) (not the app'"'"'s Open-Unmix). scnK = the seeds K01.. (6: 3600 songs, produced pop drums 80%%: drummers on drum-machine kits 35%%, programmed dance beats 45%%; percussion 40%%, concerts 10%%, fills 30%%, room-heard 15%%). Row id prefix pSEED-.\n' > README.txt
+          git init -q && git checkout -q -b train-scn
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "SCNet training rows (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-scn
