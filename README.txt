@@ -1,0 +1,1 @@
+Training rows from the E-GMD train split with generated accompaniment, the drum track separated by SCNet (8 bit) (not the app's Open-Unmix). scnK = the seeds K01.. (6: 3600 songs, produced pop drums 80%: drummers on drum-machine kits 35%, programmed dance beats 45%; percussion 40%, concerts 10%, fills 30%, room-heard 15%). Row id prefix pSEED-.
