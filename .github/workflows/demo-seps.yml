@@ -1,0 +1,28 @@
+# The app's own demo song (made by the project owner, its true hits are known) separated by HTDemucs -> branch demo-seps
+name: Demo song separations
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/demo-seps.yml']
+permissions:
+  contents: write
+jobs:
+  sep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main }
+      - uses: actions/checkout@v5
+        with: { path: exp }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "numpy<2" scipy demucs==4.0.1 soundfile
+          mkdir -p data && ffmpeg -v error -i demo/demo.mp3 -ac 2 -ar 44100 data/demo.wav
+          python exp/tools/sep/exp_separate.py htdemucs data stems
+          mkdir pub && ffmpeg -v error -i stems/demo.wav pub/htdemucs.flac && ls -la pub
+          cd pub && git init -q && git checkout -q -b demo-seps && git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "demo song, HTDemucs drums"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" demo-seps
