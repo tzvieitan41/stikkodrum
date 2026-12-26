@@ -1,0 +1,21 @@
+# Note lists of the Groove MIDI Dataset -> branch train-grooves, for measuring beats and notation
+name: Grooves
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/grooves.yml', 'tools/bench/grooves.py']
+permissions:
+  contents: write
+jobs:
+  grooves:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir pub; pip install --quiet numpy; python3 tools/bench/grooves.py pub/grooves.json; gzip -9 pub/grooves.json; ls -la pub; cd pub
+          printf 'Groove MIDI Dataset, Magenta (Google), CC BY 4.0, as note lists (tools/bench/grooves.py).\n' > README.txt
+          git init -q; git checkout -q -b train-grooves
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Grooves (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-grooves
