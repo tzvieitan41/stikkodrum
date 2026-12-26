@@ -1,0 +1,6 @@
+phone-old-buttons phone-old-buttons - - 0 buttons light | android 14 Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)
+phone-old-buttons 1start {"w":412,"h":818,"dpr":2.625,"insets":[0,0,0,0],"scroll":10,"sound":"","problems":[]}
+phone-old-buttons 2song {"w":412,"h":818,"dpr":2.625,"insets":[0,0,0,0],"scroll":89,"sound":"running","problems":[]}
+phone-old-buttons 4notes {"w":412,"h":818,"dpr":2.625,"insets":[0,0,0,0],"scroll":117,"sound":"running","problems":[]}
+phone-old-buttons 5export {"w":412,"h":818,"dpr":2.625,"insets":[0,0,0,0],"scroll":117,"sound":"running","problems":[]}
+phone-old-buttons FAILED timeout (()=>{const o=[],d=document.createElement('div');d.style.css

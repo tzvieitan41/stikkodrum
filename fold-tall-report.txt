@@ -1,0 +1,9 @@
+fold-tall fold-tall 2208x1840 420 1 gesture light | android 16 Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137)
+fold-tall 1start {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":0,"sound":"","problems":[]}
+fold-tall 2song {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":49,"sound":"running","problems":[]}
+fold-tall 4notes {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":85,"sound":"running","problems":[]}
+fold-tall 5export {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":85,"sound":"running","problems":[]}
+fold-tall 6settings {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":85,"sound":"running","problems":[]}
+fold-tall 7full {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+fold-tall 8snare {"w":701,"h":786,"dpr":2.625,"insets":[0,0,0,0],"scroll":85,"sound":"running","problems":[]}
+fold-tall 9turned {"w":842,"h":645,"dpr":2.625,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}

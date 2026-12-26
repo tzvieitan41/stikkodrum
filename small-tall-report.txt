@@ -1,0 +1,9 @@
+small-tall small-tall - - 0 gesture light | android 16 Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137)
+small-tall 1start {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"","problems":[]}
+small-tall 2song {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":93,"sound":"running","problems":[]}
+small-tall 4notes {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":155,"sound":"running","problems":[]}
+small-tall 5export {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":155,"sound":"running","problems":[]}
+small-tall 6settings {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":155,"sound":"running","problems":[]}
+small-tall 7full {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-tall 8snare {"w":602,"h":907,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":155,"sound":"running","problems":[]}
+small-tall 9turned {"w":962,"h":545,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}

@@ -1,0 +1,9 @@
+big-wide big-wide - - 0 gesture light | android 16 Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137)
+big-wide 1start {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"","problems":[]}
+big-wide 2song {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+big-wide 4notes {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+big-wide 5export {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+big-wide 6settings {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+big-wide 7full {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+big-wide 8snare {"w":1280,"h":744,"dpr":2,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+big-wide 9turned {"w":800,"h":1224,"dpr":2,"insets":[0,0,0,0],"scroll":130,"sound":"running","problems":[]}

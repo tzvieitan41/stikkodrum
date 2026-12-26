@@ -1,0 +1,8 @@
+small-old small-old - - 1 gesture light | android 14 Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)
+small-old 1start {"w":962,"h":517,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"","problems":[]}
+small-old 2song {"w":962,"h":517,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-old 4notes {"w":962,"h":517,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-old 6settings {"w":962,"h":517,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-old 7full {"w":962,"h":517,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-old 8snare {"w":962,"h":517,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-old 9turned {"w":602,"h":878,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":13,"sound":"running","problems":[]}

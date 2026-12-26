@@ -1,0 +1,8 @@
+small-wide small-wide - - 1 buttons light | android 16 Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137)
+small-wide 1start {"w":962,"h":521,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"","problems":[]}
+small-wide 2song {"w":962,"h":521,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-wide 4notes {"w":962,"h":521,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-wide 6settings {"w":962,"h":521,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-wide 7full {"w":962,"h":521,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-wide 8snare {"w":962,"h":521,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":0,"sound":"running","problems":[]}
+small-wide 9turned {"w":602,"h":883,"dpr":1.3312500715255737,"insets":[0,0,0,0],"scroll":9,"sound":"running","problems":[]}

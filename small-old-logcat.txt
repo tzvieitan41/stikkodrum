@@ -1,0 +1,126 @@
+12-26 07:08:59.172   338   338 D nativeloader: InitDefaultPublicLibraries for_preload=0: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libclang_rt.hwasan-aarch64-android.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-26 07:09:12.992   962   962 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-26 07:09:19.423  1789  2428 W chromium: [1226/070919.423312:WARNING:dns_config_service_android.cc(81)] Failed to read DnsConfig.
+12-26 07:09:21.576   518   547 I ActivityManager: Start proc 2825:com.android.chrome/u0a150 for service {com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService}
+12-26 07:09:25.021   518   547 I ActivityManager: Start proc 3232:com.google.android.webview:webview_service/u0a134 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-26 07:09:36.662   518   547 I ActivityManager: Start proc 4389:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.stikkodrum.app/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 07:09:36.793  4345  4395 W chromium: [WARNING:dns_config_service_android.cc(115)] Failed to read DnsConfig.
+12-26 07:09:37.067  4389  4389 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 07:09:37.266  4345  4345 D Capacitor: Starting BridgeActivity
+12-26 07:09:37.292  4345  4345 D Capacitor: Registering plugin instance: CapacitorCookies
+12-26 07:09:37.294  4345  4345 D Capacitor: Registering plugin instance: WebView
+12-26 07:09:37.297  4345  4345 D Capacitor: Registering plugin instance: CapacitorHttp
+12-26 07:09:37.298  4345  4345 D Capacitor: Registering plugin instance: SystemBars
+12-26 07:09:37.299  4345  4345 D Capacitor: Registering plugin instance: StikkoReview
+12-26 07:09:37.300  4345  4345 D Capacitor: Registering plugin instance: App
+12-26 07:09:37.303  4345  4345 D Capacitor: Registering plugin instance: Filesystem
+12-26 07:09:37.304  4345  4345 D Capacitor: Registering plugin instance: Haptics
+12-26 07:09:37.306  4345  4345 D Capacitor: Registering plugin instance: Share
+12-26 07:09:37.368  4345  4345 W Capacitor: Unable to read file at path public/plugins
+12-26 07:09:37.371  4345  4345 D Capacitor: Loading app at https://localhost
+12-26 07:09:37.462   518   547 I ActivityManager: Start proc 4437:com.google.android.webview:webview_apk/u0a134 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-26 07:09:37.463  4345  4345 D Capacitor: App started
+12-26 07:09:37.470  4345  4345 D Capacitor/AppPlugin: Firing change: true
+12-26 07:09:37.470  4345  4345 V Capacitor/AppPlugin: Notifying listeners for event appStateChange
+12-26 07:09:37.470  4345  4345 D Capacitor/AppPlugin: No listeners found for event appStateChange
+12-26 07:09:37.470  4345  4345 D Capacitor: App resumed
+12-26 07:09:37.537  4345  4392 D Capacitor: Handling local request: https://localhost/
+12-26 07:09:37.780  4345  4392 D Capacitor: Handling local request: https://localhost/report.js
+12-26 07:09:37.787  4345  4395 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:09:38.035  4345  4392 D Capacitor: Handling local request: https://localhost/i18n.js
+12-26 07:09:38.045  4345  4392 D Capacitor: Handling local request: https://localhost/app.js
+12-26 07:09:38.051  4345  4395 D Capacitor: Handling local request: https://localhost/notation.js
+12-26 07:09:38.052  4345  4395 D Capacitor: Handling local request: https://localhost/sheet.js
+12-26 07:09:38.053  4345  4395 D Capacitor: Handling local request: https://localhost/kit3d.js
+12-26 07:09:38.208  4437  4493 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-26 07:09:38.683  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/kick.wav
+12-26 07:09:38.691  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/snare.wav
+12-26 07:09:38.693  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/hh.wav
+12-26 07:09:38.694  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/hho.wav
+12-26 07:09:38.701  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/hhp.wav
+12-26 07:09:38.706  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/t1.wav
+12-26 07:09:38.715  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/t2.wav
+12-26 07:09:38.719  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/ft.wav
+12-26 07:09:38.733  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/ride.wav
+12-26 07:09:38.734  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/ride-edge.wav
+12-26 07:09:38.736  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/c1.wav
+12-26 07:09:38.739  4345  4392 D Capacitor: Handling local request: https://localhost/sounds/c2.wav
+12-26 07:09:38.755  4345  4391 D Capacitor: Handling local request: https://localhost/kit.jpg
+12-26 07:09:38.759  4345  4391 D Capacitor: Handling local request: https://localhost/kits/pedals.jpg
+12-26 07:09:38.809  4345  4391 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic.jpg
+12-26 07:09:38.813  4345  4391 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic-cym.jpg
+12-26 07:09:39.368  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:39.370  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 43725553, pluginId: App, methodName: addListener
+12-26 07:09:39.371  4345  4345 V Capacitor: callback: 43725553, pluginId: App, methodName: addListener, methodData: {"eventName":"appUrlOpen"}
+12-26 07:09:39.371  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:39.379  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 43725554, pluginId: App, methodName: addListener
+12-26 07:09:39.380  4345  4345 V Capacitor: callback: 43725554, pluginId: App, methodName: addListener, methodData: {"eventName":"appStateChange"}
+12-26 07:09:39.380  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:39.380  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 43725555, pluginId: App, methodName: addListener
+12-26 07:09:39.381  4345  4345 V Capacitor: callback: 43725555, pluginId: App, methodName: addListener, methodData: {"eventName":"pause"}
+12-26 07:09:39.381  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:39.382  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 43725556, pluginId: App, methodName: addListener
+12-26 07:09:39.382  4345  4345 V Capacitor: callback: 43725556, pluginId: App, methodName: addListener, methodData: {"eventName":"resume"}
+12-26 07:09:39.384  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:39.385  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 43725557, pluginId: App, methodName: getLaunchUrl
+12-26 07:09:39.385  4345  4345 V Capacitor: callback: 43725557, pluginId: App, methodName: getLaunchUrl, methodData: {}
+12-26 07:09:39.385  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:39.385  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 43725558, pluginId: App, methodName: addListener
+12-26 07:09:39.385  4345  4345 V Capacitor: callback: 43725558, pluginId: App, methodName: addListener, methodData: {"eventName":"backButton"}
+12-26 07:09:44.238  4345  4345 I Capacitor/Console: File:  - Line 323 - Msg: undefined
+12-26 07:09:44.249  4345  4391 D Capacitor: Handling local request: https://localhost/
+12-26 07:09:44.865  4345  4391 D Capacitor: Handling local request: https://localhost/report.js
+12-26 07:09:44.887  4345  4391 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:09:44.918  4345  4391 D Capacitor: Handling local request: https://localhost/i18n.js
+12-26 07:09:44.939  4345  4400 D Capacitor: Handling local request: https://localhost/sheet.js
+12-26 07:09:44.940  4345  4392 D Capacitor: Handling local request: https://localhost/notation.js
+12-26 07:09:44.942  4345  4391 D Capacitor: Handling local request: https://localhost/app.js
+12-26 07:09:44.943  4345  4397 D Capacitor: Handling local request: https://localhost/kit3d.js
+12-26 07:09:45.032  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/kick.wav
+12-26 07:09:45.038  4345  4392 D Capacitor: Handling local request: https://localhost/sounds/snare.wav
+12-26 07:09:45.039  4345  4392 D Capacitor: Handling local request: https://localhost/sounds/t2.wav
+12-26 07:09:45.041  4345  4401 D Capacitor: Handling local request: https://localhost/sounds/t1.wav
+12-26 07:09:45.041  4345  4401 D Capacitor: Handling local request: https://localhost/sounds/ride.wav
+12-26 07:09:45.044  4345  4397 D Capacitor: Handling local request: https://localhost/sounds/hho.wav
+12-26 07:09:45.046  4345  4397 D Capacitor: Handling local request: https://localhost/sounds/ride-edge.wav
+12-26 07:09:45.050  4345  4400 D Capacitor: Handling local request: https://localhost/sounds/hhp.wav
+12-26 07:09:45.052  4345  4395 D Capacitor: Handling local request: https://localhost/sounds/hh.wav
+12-26 07:09:45.053  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/ft.wav
+12-26 07:09:45.065  4345  4397 D Capacitor: Handling local request: https://localhost/sounds/c1.wav
+12-26 07:09:45.067  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:45.067  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 130907276, pluginId: App, methodName: addListener
+12-26 07:09:45.070  4345  4345 V Capacitor: callback: 130907276, pluginId: App, methodName: addListener, methodData: {"eventName":"appUrlOpen"}
+12-26 07:09:45.071  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:45.071  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 130907277, pluginId: App, methodName: addListener
+12-26 07:09:45.071  4345  4345 V Capacitor: callback: 130907277, pluginId: App, methodName: addListener, methodData: {"eventName":"appStateChange"}
+12-26 07:09:45.072  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:45.072  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 130907278, pluginId: App, methodName: addListener
+12-26 07:09:45.072  4345  4345 V Capacitor: callback: 130907278, pluginId: App, methodName: addListener, methodData: {"eventName":"pause"}
+12-26 07:09:45.072  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:45.076  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 130907279, pluginId: App, methodName: addListener
+12-26 07:09:45.076  4345  4345 V Capacitor: callback: 130907279, pluginId: App, methodName: addListener, methodData: {"eventName":"resume"}
+12-26 07:09:45.076  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:45.076  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 130907280, pluginId: App, methodName: getLaunchUrl
+12-26 07:09:45.077  4345  4345 V Capacitor: callback: 130907280, pluginId: App, methodName: getLaunchUrl, methodData: {}
+12-26 07:09:45.077  4345  4345 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:45.078  4345  4345 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 130907281, pluginId: App, methodName: addListener
+12-26 07:09:45.078  4345  4345 V Capacitor: callback: 130907281, pluginId: App, methodName: addListener, methodData: {"eventName":"backButton"}
+12-26 07:09:45.078  4345  4400 D Capacitor: Handling local request: https://localhost/sounds/c2.wav
+12-26 07:09:45.087  4345  4395 D Capacitor: Handling local request: https://localhost/kit.jpg
+12-26 07:09:45.095  4345  4401 D Capacitor: Handling local request: https://localhost/kits/pedals.jpg
+12-26 07:09:45.153  4345  4345 I Capacitor/Console: File:  - Line 323 - Msg: undefined
+12-26 07:09:45.175  4345  4392 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic-cym.jpg
+12-26 07:09:45.176  4345  4391 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic.jpg
+12-26 07:09:45.439  4345  4391 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:09:52.528  4389  4426 I chromium: [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-26 07:09:52.537  4345  4391 D Capacitor: Handling local request: https://localhost/demo/drums.mp3
+12-26 07:09:52.549  4345  4391 D Capacitor: Handling local request: https://localhost/demo/demo.mp3
+12-26 07:09:52.558  4345  4391 D Capacitor: Handling local request: https://localhost/demo/demo.json
+12-26 07:09:53.256  4157  4826 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@4f776a5
+12-26 07:09:54.246  4345  4391 D Capacitor: Handling local request: https://localhost/separator-worker.js
+12-26 07:09:54.371  4345  4391 D Capacitor: Handling local request: https://localhost/vendor/ort.wasm.min.js
+12-26 07:09:54.464  4345  4391 D Capacitor: Handling local request: https://localhost/models/umxhq-drums-q8.onnx
+12-26 07:09:54.788  4345  4391 D Capacitor: Handling local request: https://localhost/vendor/ort-wasm-simd-threaded.mjs
+12-26 07:09:54.892  4345  4395 D Capacitor: Handling local request: https://localhost/vendor/ort-wasm-simd-threaded.wasm
+12-26 07:10:35.235  4345  4391 D Capacitor: Handling local request: https://localhost/sounds/snare-kit.wav
+12-26 07:10:38.617  4345  4391 D Capacitor: Handling local request: https://localhost/icon-192.png

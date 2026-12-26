@@ -1,0 +1,162 @@
+12-26 07:09:13.043  1051  1051 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-26 07:09:31.671  1370  2065 W .gms.persistent: Verification of void org.chromium.net.impl.CronetUrlRequestContext.<init>(m1.lc, long) took 152.738ms (5990.63 bytecodes/s) (0B arena alloc)
+12-26 07:09:40.203  2781  2781 D nativeloader: Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-11 (caller=/data/app/~~JDhBltJulZTCah-lRCw_zw==/com.google.android.webview-Fxj8bvEvxKX7YxAqVJr95w==/WebViewGoogle.apk): ok
+12-26 07:09:40.226  2781  2932 I chromium: [1226/070940.217409:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 07:09:40.229  2781  2932 I chromium: [INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 07:09:40.262   579   677 I ActivityManager: Start proc 2936:com.google.android.webview:webview_service/u0a165 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-26 07:09:40.444  2781  2954 W chromium: [WARNING:dns_config_service_android.cc(81)] Failed to read DnsConfig.
+12-26 07:09:40.449   579   677 I ActivityManager: Start proc 2947:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.stikkodrum.app/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 07:09:40.689  2781  2781 D Capacitor: Starting BridgeActivity
+12-26 07:09:40.723  2781  2781 D Capacitor: Registering plugin instance: CapacitorCookies
+12-26 07:09:40.729  2781  2781 D Capacitor: Registering plugin instance: WebView
+12-26 07:09:40.730  2781  2781 D Capacitor: Registering plugin instance: CapacitorHttp
+12-26 07:09:40.732  2947  2947 I cr_WebViewApkApp: version=133.0.6943.137 (694313738) minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 07:09:40.734  2781  2781 D Capacitor: Registering plugin instance: SystemBars
+12-26 07:09:40.744  2781  2781 D Capacitor: Registering plugin instance: StikkoReview
+12-26 07:09:40.745  2781  2781 D Capacitor: Registering plugin instance: App
+12-26 07:09:40.749  2781  2781 D Capacitor: Registering plugin instance: Filesystem
+12-26 07:09:40.751  2781  2781 D Capacitor: Registering plugin instance: Haptics
+12-26 07:09:40.755  2781  2781 D Capacitor: Registering plugin instance: Share
+12-26 07:09:40.789  2781  2781 W Capacitor: Unable to read file at path public/plugins
+12-26 07:09:40.793  2781  2781 D Capacitor: Loading app at https://localhost
+12-26 07:09:40.894  2781  2781 D Capacitor: App started
+12-26 07:09:40.900  2781  2781 D Capacitor/AppPlugin: Firing change: true
+12-26 07:09:40.901  2781  2781 V Capacitor/AppPlugin: Notifying listeners for event appStateChange
+12-26 07:09:40.901  2781  2781 D Capacitor/AppPlugin: No listeners found for event appStateChange
+12-26 07:09:40.902  2781  2781 D Capacitor: App resumed
+12-26 07:09:40.985  2781  2953 D Capacitor: Handling local request: https://localhost/
+12-26 07:09:41.086  2947  2987 W chromium: [WARNING:runtime_features.cc(560)] Fenced frames cannot be enabled in this configuration. Use --enable-features=FencedFrames instead.
+12-26 07:09:41.088  2947  2987 W chromium: [WARNING:runtime_features.cc(585)] Topics cannot be enabled in this configuration. Use --enable-features=BrowsingTopics in addition.
+12-26 07:09:41.088  2947  2987 W chromium: [WARNING:runtime_features.cc(606)] SharedStorage cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI in addition.
+12-26 07:09:41.114  2781  2994 W chromium: [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+12-26 07:09:41.614  2781  2954 D Capacitor: Handling local request: https://localhost/report.js
+12-26 07:09:41.652  2781  2965 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:09:41.691  2781  2781 E Capacitor/Console: File:  - Line 6 - Msg: Error injecting safe area CSS: TypeError: Cannot read properties of null (reading 'style')
+12-26 07:09:41.692  2781  2781 E Capacitor/Console: File:  - Line 6 - Msg: Error injecting safe area CSS: TypeError: Cannot read properties of null (reading 'style')
+12-26 07:09:41.692  2781  2781 E Capacitor/Console: File:  - Line 6 - Msg: Error injecting safe area CSS: TypeError: Cannot read properties of null (reading 'style')
+12-26 07:09:41.816  2781  2953 D Capacitor: Handling local request: https://localhost/i18n.js
+12-26 07:09:42.047   579   677 I ActivityManager: Start proc 3079:com.google.android.webview:webview_apk/u0a165 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-26 07:09:42.083  2781  2965 D Capacitor: Handling local request: https://localhost/app.js
+12-26 07:09:42.121  2781  2953 D Capacitor: Handling local request: https://localhost/notation.js
+12-26 07:09:42.125  2781  2954 D Capacitor: Handling local request: https://localhost/sheet.js
+12-26 07:09:42.126  2781  2965 D Capacitor: Handling local request: https://localhost/kit3d.js
+12-26 07:09:42.359  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/kick.wav
+12-26 07:09:42.363  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/snare.wav
+12-26 07:09:42.364  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/hh.wav
+12-26 07:09:42.369  2781  2954 D Capacitor: Handling local request: https://localhost/sounds/hhp.wav
+12-26 07:09:42.370  2781  2954 D Capacitor: Handling local request: https://localhost/sounds/t1.wav
+12-26 07:09:42.373  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/hho.wav
+12-26 07:09:42.396  2781  2953 D Capacitor: Handling local request: https://localhost/sounds/t2.wav
+12-26 07:09:42.408  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:42.408  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:42.409  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:42.409  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:42.435  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:42.435  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:09:42.437  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 125365626, pluginId: App, methodName: addListener
+12-26 07:09:42.437  2781  2781 V Capacitor: callback: 125365626, pluginId: App, methodName: addListener, methodData: {"eventName":"appUrlOpen"}
+12-26 07:09:42.442  2781  2959 D Capacitor: Handling local request: https://localhost/sounds/ride-edge.wav
+12-26 07:09:42.446  2781  2959 D Capacitor: Handling local request: https://localhost/sounds/c1.wav
+12-26 07:09:42.449  2781  2953 D Capacitor: Handling local request: https://localhost/sounds/c2.wav
+12-26 07:09:42.450  2781  2953 D Capacitor: Handling local request: https://localhost/kit.jpg
+12-26 07:09:42.450  2781  2953 D Capacitor: Handling local request: https://localhost/kits/pedals.jpg
+12-26 07:09:42.453  2781  2954 D Capacitor: Handling local request: https://localhost/sounds/ft.wav
+12-26 07:09:42.453  2781  2951 D Capacitor: Handling local request: https://localhost/sounds/ride.wav
+12-26 07:09:42.456  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 125365627, pluginId: App, methodName: addListener
+12-26 07:09:42.456  2781  2781 V Capacitor: callback: 125365627, pluginId: App, methodName: addListener, methodData: {"eventName":"appStateChange"}
+12-26 07:09:42.456  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 125365628, pluginId: App, methodName: addListener
+12-26 07:09:42.456  2781  2781 V Capacitor: callback: 125365628, pluginId: App, methodName: addListener, methodData: {"eventName":"pause"}
+12-26 07:09:42.474  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 125365629, pluginId: App, methodName: addListener
+12-26 07:09:42.474  2781  2781 V Capacitor: callback: 125365629, pluginId: App, methodName: addListener, methodData: {"eventName":"resume"}
+12-26 07:09:42.474  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 125365630, pluginId: App, methodName: getLaunchUrl
+12-26 07:09:42.474  2781  2781 V Capacitor: callback: 125365630, pluginId: App, methodName: getLaunchUrl, methodData: {}
+12-26 07:09:42.475  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 125365631, pluginId: App, methodName: addListener
+12-26 07:09:42.475  2781  2781 V Capacitor: callback: 125365631, pluginId: App, methodName: addListener, methodData: {"eventName":"backButton"}
+12-26 07:09:42.491  2781  2951 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic.jpg
+12-26 07:09:42.492  2781  2951 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic-cym.jpg
+12-26 07:09:43.458  3079  3125 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.aab-stable-694313738:58)
+12-26 07:09:44.025  3079  3079 E chromium: [1226/070944.025081:ERROR:aw_component_update_service.cc(285)] No directory found for component llkgjffcdpffmhiakmfcdcblohccpfmo
+12-26 07:09:44.465  2781  2781 I Capacitor/Console: File:  - Line 323 - Msg: undefined
+12-26 07:09:44.469  2781  2781 E chromium: [ERROR:page_load_metrics_update_dispatcher.cc(179)] Invalid first_paint (unset) for first_image_paint 3.174 s
+12-26 07:09:44.486  2781  2953 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:09:47.844  1659  3238 W chromium: [1226/070947.844028:WARNING:url_request_context_config.cc(715)] Unrecognized Cronet experimental option "enable_telemetry" with params "false
+12-26 07:09:47.844  1659  3238 W chromium: 
+12-26 07:09:48.410  1659  3256 W chromium: [1226/070948.410187:WARNING:components/cronet/url_request_context_config.cc:769] Unrecognized Cronet experimental option "enable_telemetry" with params "false
+12-26 07:09:48.410  1659  3256 W chromium: 
+12-26 07:09:57.235  2781  2781 E chromium: [ERROR:page_load_metrics_update_dispatcher.cc(179)] Invalid first_paint 3.501 s for first_image_paint 3.174 s
+12-26 07:09:57.236  2781  2781 E chromium: [ERROR:page_load_metrics_update_dispatcher.cc(179)] Invalid first_paint 3.501 s for first_image_paint 3.174 s
+12-26 07:09:57.332  2781  2953 D Capacitor: Handling local request: https://localhost/
+12-26 07:09:57.408  2781  2951 D Capacitor: Handling local request: https://localhost/report.js
+12-26 07:09:57.408  2781  2951 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:09:57.482  2781  2952 D Capacitor: Handling local request: https://localhost/i18n.js
+12-26 07:09:57.482  2781  2952 D Capacitor: Handling local request: https://localhost/app.js
+12-26 07:10:00.529  2781  2781 E chromium: [ERROR:page_load_metrics_update_dispatcher.cc(179)] Invalid first_paint 3.501 s for first_image_paint 3.174 s
+12-26 07:10:00.610  2781  2952 D Capacitor: Handling local request: https://localhost/notation.js
+12-26 07:10:00.611  2781  2952 D Capacitor: Handling local request: https://localhost/sheet.js
+12-26 07:10:00.613  2781  2951 D Capacitor: Handling local request: https://localhost/kit3d.js
+12-26 07:10:00.698  2781  2954 D Capacitor: Handling local request: https://localhost/sounds/kick.wav
+12-26 07:10:00.708  2781  2953 D Capacitor: Handling local request: https://localhost/sounds/snare.wav
+12-26 07:10:00.709  2781  2953 D Capacitor: Handling local request: https://localhost/sounds/hh.wav
+12-26 07:10:00.721  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:10:00.721  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:10:00.723  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:10:00.723  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:10:00.737  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:10:00.738  2781  2781 I Capacitor/Console: File:  - Line 339 - Msg: [object Object]
+12-26 07:10:00.738  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 71777110, pluginId: App, methodName: addListener
+12-26 07:10:00.738  2781  2781 V Capacitor: callback: 71777110, pluginId: App, methodName: addListener, methodData: {"eventName":"appUrlOpen"}
+12-26 07:10:00.739  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 71777111, pluginId: App, methodName: addListener
+12-26 07:10:00.739  2781  2781 V Capacitor: callback: 71777111, pluginId: App, methodName: addListener, methodData: {"eventName":"appStateChange"}
+12-26 07:10:00.739  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 71777112, pluginId: App, methodName: addListener
+12-26 07:10:00.739  2781  2781 V Capacitor: callback: 71777112, pluginId: App, methodName: addListener, methodData: {"eventName":"pause"}
+12-26 07:10:00.740  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 71777113, pluginId: App, methodName: addListener
+12-26 07:10:00.740  2781  2781 V Capacitor: callback: 71777113, pluginId: App, methodName: addListener, methodData: {"eventName":"resume"}
+12-26 07:10:00.740  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 71777114, pluginId: App, methodName: getLaunchUrl
+12-26 07:10:00.740  2781  2781 V Capacitor: callback: 71777114, pluginId: App, methodName: getLaunchUrl, methodData: {}
+12-26 07:10:00.740  2781  2781 V Capacitor/Plugin: To native (Capacitor plugin): callbackId: 71777115, pluginId: App, methodName: addListener
+12-26 07:10:00.740  2781  2781 V Capacitor: callback: 71777115, pluginId: App, methodName: addListener, methodData: {"eventName":"backButton"}
+12-26 07:10:00.758  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/hho.wav
+12-26 07:10:00.758  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/hhp.wav
+12-26 07:10:00.759  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/t1.wav
+12-26 07:10:00.759  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/t2.wav
+12-26 07:10:00.759  2781  2965 D Capacitor: Handling local request: https://localhost/sounds/ft.wav
+12-26 07:10:00.759  2781  2959 D Capacitor: Handling local request: https://localhost/sounds/ride.wav
+12-26 07:10:00.760  2781  2954 D Capacitor: Handling local request: https://localhost/sounds/c1.wav
+12-26 07:10:00.760  2781  2954 D Capacitor: Handling local request: https://localhost/kit.jpg
+12-26 07:10:00.761  2781  2953 D Capacitor: Handling local request: https://localhost/sounds/ride-edge.wav
+12-26 07:10:00.761  2781  2959 D Capacitor: Handling local request: https://localhost/sounds/c2.wav
+12-26 07:10:00.761  2781  2953 D Capacitor: Handling local request: https://localhost/kits/pedals.jpg
+12-26 07:10:00.787  2781  2952 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic.jpg
+12-26 07:10:00.787  2781  2952 D Capacitor: Handling local request: https://localhost/kits/angle/acoustic-cym.jpg
+12-26 07:10:00.798  2781  2781 I Capacitor/Console: File:  - Line 323 - Msg: undefined
+12-26 07:10:01.030  2781  2951 D Capacitor: Handling local request: https://localhost/icon-192.png
+12-26 07:10:06.416  2947  2987 I chromium: [INFO:audio_latency.cc(180)] audioHardwareBufferSize = 4360
+12-26 07:10:06.435  2781  2952 D Capacitor: Handling local request: https://localhost/demo/drums.mp3
+12-26 07:10:06.436  2781  2952 D Capacitor: Handling local request: https://localhost/demo/demo.mp3
+12-26 07:10:06.437  2781  2951 D Capacitor: Handling local request: https://localhost/demo/demo.json
+12-26 07:10:08.151  2781  2951 D Capacitor: Handling local request: https://localhost/separator-worker.js
+12-26 07:10:08.413  2781  2951 D Capacitor: Handling local request: https://localhost/vendor/ort.wasm.min.js
+12-26 07:10:08.671  2781  2951 D Capacitor: Handling local request: https://localhost/models/umxhq-drums-q8.onnx
+12-26 07:10:09.341  2781  2951 D Capacitor: Handling local request: https://localhost/vendor/ort-wasm-simd-threaded.mjs
+12-26 07:10:09.522  2781  2951 D Capacitor: Handling local request: https://localhost/vendor/ort-wasm-simd-threaded.wasm
+12-26 07:10:26.381  3863  4244 I cn_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@6b8ec99
+12-26 07:10:28.860  3863  4244 I cn_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@8d852f0
+12-26 07:10:37.376  4354  4379 D nativeloader: Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-12 (caller=/data/app/~~JDhBltJulZTCah-lRCw_zw==/com.google.android.webview-Fxj8bvEvxKX7YxAqVJr95w==/WebViewGoogle.apk): ok
+12-26 07:10:37.403  4354  4390 I chromium: [1226/071037.393241:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 07:10:37.403  4354  4390 I chromium: [1226/071037.403416:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 07:10:37.500   579   677 I ActivityManager: Start proc 4395:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {com.google.android.googlequicksearchbox/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 07:10:37.722  4395  4395 I cr_WebViewApkApp: version=133.0.6943.137 (694313738) minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 07:10:37.765  4354  4415 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/com.google.android.googlequicksearchbox/cache/webview_assistant/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-26 07:10:37.766  4354  4421 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/com.google.android.googlequicksearchbox/cache/webview_assistant/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-26 07:10:37.766  4354  4421 E chromium: [ERROR:simple_index_file.cc(613)] Could not reconstruct index from disk
+12-26 07:10:37.774  4354  4415 E chromium: [ERROR:simple_index_file.cc(613)] Could not reconstruct index from disk
+12-26 07:10:38.101  4395  4438 W chromium: [WARNING:runtime_features.cc(560)] Fenced frames cannot be enabled in this configuration. Use --enable-features=FencedFrames instead.
+12-26 07:10:38.101  4395  4438 W chromium: [WARNING:runtime_features.cc(585)] Topics cannot be enabled in this configuration. Use --enable-features=BrowsingTopics in addition.
+12-26 07:10:38.102  4395  4438 W chromium: [WARNING:runtime_features.cc(606)] SharedStorage cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI in addition.
+12-26 07:10:38.356  4354  4442 W chromium: [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+12-26 07:10:41.469  4354  4482 W chromium: [1226/071041.469331:WARNING:components/cronet/url_request_context_config.cc:769] Unrecognized Cronet experimental option "enable_telemetry" with params "false
+12-26 07:10:41.469  4354  4482 W chromium: 
+12-26 07:10:58.310   579   634 I ActivityManager: Killing 4395:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a146i1 (adj 0): isolated not needed
+12-26 07:11:11.557  1789  4406 I cn_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@82a6cd5
+12-26 07:11:15.719  2781  2951 D Capacitor: Handling local request: https://localhost/sounds/snare-kit.wav
+12-26 07:11:20.836  2781  2951 D Capacitor: Handling local request: https://localhost/icon-192.png
