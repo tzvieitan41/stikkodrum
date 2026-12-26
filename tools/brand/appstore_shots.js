@@ -11,17 +11,17 @@ const SIZES=[
   {id:'ipad-13',    w:1032,h:1376,x:2, phone:false}];
 // in the order of the store: the first three are what people see in the search results
 const CAP={
-  he:{hits:['רואים כל מכה של התופים','בכל שיר שתבחרו מהטלפון'],full:['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],kits:['שבע ערכות תופים','מג׳אז ורוק כבד ועד אלקטרונית'],notes:['תווי תופים שזזים עם השיר','ידיים למעלה, רגליים למטה'],
+  he:{hits:['רואים כל מכה של התופים','בכל שיר שתבחרו מהטלפון'],full:['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],kits:['שבע ערכות תופים','מג׳אז ורוק כבד ועד אלקטרונית'],notes:['תווי תופים שזזים עם השיר','ידיים למעלה, רגליים למטה'], paper:['מדפיסים את התווים בצבעים','ומדביקים מדבקות על התופים'],
       slow:['מאטים ומתרגלים בלופ','בלי לשנות את גובה הצליל'],above:['מבט מלמעלה','כמו תמונה של מערכת תופים'],fix:['מכה לא נכונה? תופפו אותה','מתקנים תוך כדי השיר'],snare:['סנר עם כל הצלילים','רימשוט, קרוס סטיק, באז ורול']},
-  en:{hits:['See every drum hit','in any song on your phone'],full:['Play on the full screen','a big kit that answers at once'],kits:['Seven drum kits','from jazz to heavy rock to electronic'],notes:['Drum notation that moves','hands up, feet down'],
+  en:{hits:['See every drum hit','in any song on your phone'],full:['Play on the full screen','a big kit that answers at once'],kits:['Seven drum kits','from jazz to heavy rock to electronic'],notes:['Drum notation that moves','hands up, feet down'], paper:['Print it in color','with stickers for your real drums'],
       slow:['Slow down and loop','without changing the pitch'],above:['See it from above','like a photo of a real kit'],fix:['A wrong hit? Drum it','fix it while the song plays'],snare:['A snare with every sound','rimshot, cross-stick, buzz and roll']},
-  es:{hits:['Mira cada golpe','en cualquier canción de tu teléfono'],full:['Toca a pantalla completa','una batería grande que responde al instante'],kits:['Siete baterías','del jazz al rock pesado y la electrónica'],notes:['Partitura en movimiento','manos arriba, pies abajo'],
+  es:{hits:['Mira cada golpe','en cualquier canción de tu teléfono'],full:['Toca a pantalla completa','una batería grande que responde al instante'],kits:['Siete baterías','del jazz al rock pesado y la electrónica'],notes:['Partitura en movimiento','manos arriba, pies abajo'], paper:['Imprímela en color','con pegatinas para tu batería'],
       slow:['Más lento y en bucle','sin cambiar el tono'],above:['Mírala desde arriba','como la foto de una batería real'],fix:['Corrige tocando','mientras suena la canción'],snare:['Una caja completa','rimshot, cross-stick, buzz y redoble']},
-  pt:{hits:['Veja cada batida','em qualquer música do seu celular'],full:['Toque em tela cheia','uma bateria grande que responde na hora'],kits:['Sete baterias','do jazz ao rock pesado e à eletrônica'],notes:['Partitura em movimento','mãos em cima, pés embaixo'],
+  pt:{hits:['Veja cada batida','em qualquer música do seu celular'],full:['Toque em tela cheia','uma bateria grande que responde na hora'],kits:['Sete baterias','do jazz ao rock pesado e à eletrônica'],notes:['Partitura em movimento','mãos em cima, pés embaixo'], paper:['Imprima em cores','com adesivos para a sua bateria'],
       slow:['Mais devagar e em loop','sem mudar o tom'],above:['Veja de cima','como a foto de uma bateria real'],fix:['Corrija tocando','enquanto a música toca'],snare:['Uma caixa completa','rimshot, cross-stick, buzz e rulo']}};
 const ANY={he:'בכל שיר שתבחרו', en:'in any song you choose', es:'en cualquier canción que elijas', pt:'em qualquer música que você escolher'};   // the iPad's first one doesn't say "phone"
 // the big snare screen is mostly empty on an iPad: left out there
-const ORDER=phone=>['hits','full','kits','notes','slow','above','fix','snare'].filter(k=>phone||k!=='snare');
+const ORDER=phone=>['hits','full','kits','notes','paper','slow','above','fix','snare'].filter(k=>phone||k!=='snare');
 // sideways screens, one under the other (upright the full screen asks to turn the device)
 const SIDE={full:phone=>phone?['full','full-top']:['full'], kits:phone=>phone?['kit-rock','kit-eighties','kit-jazz']:['kit-rock','kit-eighties']};
 const only=process.env.ONLY;
@@ -46,6 +46,8 @@ const only=process.env.ONLY;
       let p=await open(lang, S.w, S.h, S.x);
       await at(p,[1],12,0.03); await p.screenshot({path:raw('hits')});
       await p.click('#notesBtn'); await at(p,[1],16.5,0.03); await p.screenshot({path:raw('notes')}); await p.click('#notesBtn');
+      // the printed sheet in colour, and its page of stickers
+      const sheets=await p.evaluate(()=>{ const D=SHEET.plan({title:t('demoName'),hands:true,colors:true}); return [0,D.pages.length].map(i=>SHEET.canvasPage(D,i,1.6).toDataURL()); });
       await p.evaluate(()=>{ __drum.rate=0.75; document.getElementById('speedVal').textContent='75%'; document.getElementById('speedBtn').classList.add('on'); __drum.loop={a:S.beats[16],b:S.beats[32]}; paintLoop(); paintTempo(); });
       await at(p,[0],14,0.02); await p.screenshot({path:raw('slow')});
       await p.evaluate(()=>{ __drum.rate=1; document.getElementById('speedVal').textContent='100%'; document.getElementById('speedBtn').classList.remove('on'); __drum.loop=null; paintLoop(); paintTempo(); });
@@ -84,6 +86,9 @@ const only=process.env.ONLY;
           const list=SIDE[key](S.phone), box=H-top-Math.round(H*0.045), gap=Math.round(H*(list.length>2?0.018:0.035));
           let sw=Math.round(W*0.93)-2*pad, sh=Math.round(sw*S.w/S.h); const most=Math.floor((box-gap*(list.length-1))/list.length)-2*pad; if(sh>most){ sh=most; sw=Math.round(sh*S.h/S.w); }
           body=`<div style="height:${box}px;display:flex;flex-direction:column;justify-content:center;gap:${gap}px">${list.map(k=>frame(src(k),sw,sh,Math.round(sh*(S.phone?0.085:0.035)))).join('')}</div>`;
+        } else if(key==='paper'){
+          const box=H-top-Math.round(H*0.03), pw=Math.round(W*(S.phone?0.80:0.60)), leaf=(u,css)=>`<img src="${u}" style="position:absolute;width:${pw}px;border-radius:6px;box-shadow:0 30px 90px rgba(0,0,0,.65);${css}">`;
+          body=`<div dir="ltr" style="position:relative;height:${box}px">${leaf(sheets[1],`right:${Math.round(W*0.05)}px;bottom:${Math.round(box*0.025)}px;transform:rotate(5deg)`)}${leaf(sheets[0],`left:${Math.round(W*0.05)}px;top:${Math.round(box*0.02)}px;transform:rotate(-3deg)`)}</div>`;
         } else body=frame(src(key),iw,ih,rad);
         await f.setContent(`<html dir="${lang==='he'?'rtl':'ltr'}"><body style="margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;
           background:radial-gradient(120% 70% at 50% 0%,#2b2414 0%,#14161c 45%,#0a0b0e 100%);color:#fff">
