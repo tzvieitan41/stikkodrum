@@ -274,6 +274,15 @@ function restGate(hits, stem, buf){
   var ref=ks[ks.length>>1];
   var keep=hits.filter(function(h){ return !(db(A.all,h.t,-0.5,0.5)<db(B.all,h.t,-0.5,0.5)-REST_GATE.wide && db(A.hi,h.t,0,0.05)<db(B.hi,h.t,0,0.05)-REST_GATE.high && db(A.all,h.t,0,0.05)<ref-REST_GATE.low); });
   S.restDropped=hits.length-keep.length; return keep; }
+// a song recorded in the room: a small speaker makes every kick sound a little like a tom. A tom right on a kick goes, unless
+// a tom without a kick is next to it (a real fill). Measured on Zvi's own recording against the same song's file: of 22 toms
+// 16 go, all of them false, and the 6 of the two real fills stay.
+function isRecording(f){ return !!f.rec || / \d{1,2}\.\d{1,2} \d\d[:_]\d\d\.wav$/.test(f.name||''); }   // (the name recStop gives)
+function roomToms(hits){
+  var kicks=hits.filter(function(h){ return h.d===0; }), tom=function(h){ return h.d>=4 && h.d<=6; }, onKick=function(h){ return kicks.some(function(k){ return Math.abs(k.t-h.t)<0.035; }); };
+  var free=hits.filter(function(h){ return tom(h) && !onKick(h); });
+  return hits.filter(function(h){ return !tom(h) || !onKick(h) || free.some(function(f){ return Math.abs(f.t-h.t)<0.6; }); });
+}
 var BIG_FILE=300*1024*1024, MAX_SONG_SEC=600, LONG_SONG_SEC=360;
 function trimBuffer(buf, sec){
   var n=Math.floor(sec*buf.sampleRate), b=S.ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
@@ -357,7 +366,7 @@ function loadFile(file, fromList){
       // two passes: the drum track (kick, snare, hi-hat stay clean of bass and guitar)
       // and the full song (toms and cymbals, which the separation model partly removes; already under way)
       return anaP.then(function(a){
-        if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats}; }
+        if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats, bars:a.bars, rec:a}; }
         var monoP = (S.htd && S.htdMono) ? Promise.resolve({data:S.htdMono, sr:SEP_SR}) : toMono(stem); S.htdMono=null;   // (HTDemucs: made while its parts came in)
         return monoP.then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null); }).then(function(rs){
         if(token!==S.fileToken) return null;
@@ -365,16 +374,21 @@ function loadFile(file, fromList){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
           if(rm) S.crowd=rm.crowd||null;
           var out = rm && {hits:crowdGate(timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), rm.crowd), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
-          if(out && token===S.fileToken && !S.anaNoPut) anaPut(S.anaKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
+          if(out && token===S.fileToken && !S.anaNoPut) anaPut(S.anaKey, out.rec={hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
           return out;
         });
       });
       });
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
-      if(S.htdEarly){ S.htdEarly=false; setMsg(''); }
       if(S.stem && !file.demo) try{ res.hits=restGate(res.hits, S.stem, buf); }catch(e){ console.warn('rest gate', e); }
-      S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[]; loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
+      if(isRecording(file)) res.hits=roomToms(res.hits);
+      if(file.demo || res.bars) return res;
+      return findBars(res.hits, buf.duration, token).then(function(b){ res.bars=b; if(b && res.rec && token===S.fileToken){ res.rec.bars=b; anaPut(S.anaKey, res.rec); } return res; });
+    }).then(function(res){
+      if(!res || token!==S.fileToken) return;
+      if(S.htdEarly){ S.htdEarly=false; setMsg(''); }
+      S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); setBars(res); loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
       if(file.rec) setMsg(t('recReady'));
     });
   }).catch(function(err){
@@ -644,15 +658,16 @@ function earlyPlay(token, mixP, anaP){
     if(!due) return;
     E.busy=true;
     var sec=got/sr;
-    var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats})
+    var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats, bars:E.cached.bars})
       : runWorker(mono.slice(0, got), sr, token, true, null, 1, S.htdModel).then(function(rs){
           var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3; }); };
           var hits = rm ? crowdGate(timeFix(mergeHits(rs.hits, cut(rm.hits), rs.onsets||[], rs.model==='real')), rm.crowd) : rs.hits;
-          return {hits:cut(hits), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
+          var o={hits:cut(hits), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
+          return findBars(o.hits, sec, token).then(function(b){ o.bars=b; return o; });
         });
     hitsP.then(function(res){
       if(token!==S.fileToken || !S.loading && !S.htdEarly) return;
-      S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); S.bpm=res.bpm; S.beats=res.beats||[];
+      S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); setBars(res);
       buildTimeline(); updateInfo();
       if(!S.htdEarly){ S.htdEarly=true; S.loading=false; overlay(false); enableControls(true); }
       $('editBtn').disabled=true; $('practice').hidden=true;   // until the whole song's hits are in
@@ -1066,11 +1081,23 @@ function runWorker(samples, sr, token, isStem, p0, pw, model){
   });
 }
 
+// the beats, the bars and the tempo (or tempos) of these hits: trackBars in the worker; null when it cannot tell
+function findBars(hits, dur, token){
+  return new Promise(function(res){
+    var url=URL.createObjectURL(new Blob([$('dsp').textContent],{type:'text/javascript'})), w=new Worker(url); S.anaWorkers.push(w);
+    var end=function(b){ try{ w.terminate(); }catch(e){} URL.revokeObjectURL(url); S.anaWorkers=S.anaWorkers.filter(function(x){ return x!==w; }); res(token===S.fileToken && b || null); };
+    w.onmessage=function(e){ end(e.data.type==='done' && e.data.bars); if(e.data.type==='error') console.warn('bars', e.data.message); };
+    w.onerror=function(e){ console.warn('bars', e.message); end(null); };
+    w.postMessage({bars:hits.map(function(h){ return {t:h.t, d:h.d}; }), dur:dur});
+  });
+}
+function setBars(res){ var b=res.bars; S.beats=b?b.beats:res.beats||[]; S.bpm=b?b.bpm:res.bpm; S.down=b?b.down:-1; S.tempi=b?b.tempi:[]; }
+
 // ---------------- timeline (hands, feet, drums) ----------------
 function clearTimeline(){
   if(S.fix) endFix(true);   // another song: fixing ends
   S.hits=[]; S.bpm=0; S.byEl={}; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
-  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.beats=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
+  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
   updateInfo();
 }
 function buildTimeline(){
@@ -1317,14 +1344,15 @@ function paintRange(el, centered){
   else el.style.setProperty('--p', p+'%');
 }
 // the tempo on the kit: the song's beats per minute, at the speed it is played
+function bpmAt(pos){ var a=S.tempi||[], i=a.length-1; while(i>0 && a[i][0]>pos+0.05) i--; return a.length>1 ? a[i][1] : S.bpm; }   // a song may change its tempo
 function paintTempo(){
   var r=S.rate||1, on=S.mode==='buffer' && S.bpm>0; $('tempoTag').hidden=!on; if(!on) return;
-  $('tempoNum').textContent=Math.round(S.bpm*r);
+  S.bpmNow=bpmAt(heardPos(performance.now())); $('tempoNum').textContent=Math.round(S.bpmNow*r);
   $('tempoPct').textContent= r!==1 ? Math.round(r*100)+'%' : '';
 }
 function updateInfo(){
   paintTempo();
-  var parts=[]; if(S.bpm) parts.push(t('tempo')+': \u2066'+Math.round(S.bpm)+'\u2069'); if(S.mode==='buffer' && S.hits.length) parts.push(t('hits')+': \u2066'+S.hits.length+'\u2069');
+  var parts=[]; if(S.bpm){ var lo=Math.round(S.bpm), hi=lo; (S.tempi||[]).forEach(function(x){ lo=Math.min(lo,Math.round(x[1])); hi=Math.max(hi,Math.round(x[1])); }); parts.push(t('tempo')+': \u2066'+(hi>lo?lo+'–'+hi:lo)+'\u2069'); } if(S.mode==='buffer' && S.hits.length) parts.push(t('hits')+': \u2066'+S.hits.length+'\u2069');
   if(S.mode==='live') parts.push(t('live'));
   $('info').textContent=parts.join(' · ');
 }
@@ -1596,6 +1624,7 @@ function loop(ts){
   $('tDur').textContent=fmt(S.duration);
   if(window.K3 && K3.on) K3.render(v); else render(v);
   nameTick(v);
+  if(S.tempi && S.tempi.length>1 && S.bpmNow!==bpmAt(pos)) paintTempo();
 }
 
 // technical details for diagnosing sync on a real phone: tap the word "סנכרון"
@@ -2387,7 +2416,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.44.0';
+var APP_VERSION = '0.45.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

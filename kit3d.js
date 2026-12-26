@@ -768,7 +768,7 @@ function prepBars(){
   var B=S.beats||[], hits=S.hits||[];
   if(B.length>2){ var d=[]; for(var i=1;i<B.length;i++) d.push(B[i]-B[i-1]); d.sort(function(a,b){return a-b;}); PERIOD=d[d.length>>1]; }
   else PERIOD = S.bpm>0 ? 60/S.bpm : 0.5;
-  DOWN=0; if(B.length<8) return;
+  DOWN=0; if(B.length<8) return; if(S.down>=0){ DOWN=S.down; return; }   // found with the beats (trackBars)
   var sc=[0,0,0,0], j=0;
   for(var k=0;k<B.length;k++){ var t=B[k];
     while(j<hits.length && hits[j].t<t-0.06) j++;

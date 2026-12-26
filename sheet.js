@@ -23,19 +23,23 @@ var SHEET=(function(){
     for(i=0;i<items.length;i+=PER_ROW) rows.push(items.slice(i,i+PER_ROW));
     var y=248; pages.push([]);
     rows.forEach(function(row){ if(y+rowH>P[1]-70){ pages.push([]); y=54; } pages[pages.length-1].push({y:y, items:row}); y+=rowH; });
-    return {M:M, W:P[0], H:P[1], pages:pages, title:opts.title||'', hands:opts.hands, bars:last-first+1, last:last, used:M.used};
+    // the tempo at the start, and the bars where the song goes on in another one
+    var tp=(window.S && S.tempi || []).map(function(x){ return [Math.max(first, Math.round((M.fb(x[0])-M.down)/4)), Math.round(x[1])]; }).filter(function(x){ return x[0]<=last; }), start=Math.round(60/M.period), marks=[];
+    tp.forEach(function(x,i){ if(!i || x[0]<=first) start=x[1]; else if(!marks.length ? x[1]!==start : x[1]!==marks[marks.length-1][1]) marks.push(x); });
+    return {M:M, tempo:start, marks:marks, W:P[0], H:P[1], pages:pages, title:opts.title||'', hands:opts.hands, bars:last-first+1, last:last, used:M.used};
   }
 
   function drawPage(c, D, p){
     var W=D.W, H=D.H, L=MARGIN, R=W-MARGIN, bw=(R-L-CLEF-SIG)/PER_ROW, Yb=function(y){ return y+9.4*G; };
     var ink='#111', line=function(x1,y1,x2,y2,w,col){ c.strokeStyle=col||ink; c.lineWidth=w; c.lineCap='butt'; c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke(); };
     var text=function(s,x,y,size,o){ o=o||{}; c.fillStyle=o.col||ink; c.font=(o.w||400)+' '+size+'px '+(o.f||'Helvetica,Arial,sans-serif'); c.textAlign=o.a||'left'; c.textBaseline='alphabetic'; c.fillText(s,x,y); };
+    var mark=function(bpm, x, y, z){ c.fillStyle=ink; c.save(); c.translate(x+7*z,y-5*z); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,6.6*z,4.7*z,0,0,2*Math.PI); c.fill(); c.restore(); line(x+13*z,y-7*z,x+13*z,y-32*z,1.6*z);
+      text('= '+bpm, x+22*z, y, 22*z, {w:700}); };
     if(p===0){
       var fs=44; c.font='700 '+fs+'px Helvetica,Arial,sans-serif'; var tw=c.measureText(D.title).width; if(tw>R-L) fs=Math.max(20, fs*(R-L)/tw);
       text(D.title, W/2, 100, fs, {a:'center', w:700});
       legend(c, D, W/2, 122);
-      var ty=D.pages[0][0].y+4; c.fillStyle=ink; c.save(); c.translate(L+7,ty-5); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,6.6,4.7,0,0,2*Math.PI); c.fill(); c.restore(); line(L+13,ty-7,L+13,ty-32,1.6);
-      text('= '+Math.round(60/D.M.period), L+22, ty, 22, {w:700});
+      mark(D.tempo, L, D.pages[0][0].y+4, 1);
     }
     D.pages[p].forEach(function(row, ri){
       var y=row.y, b=Yb(y), x=L+CLEF+SIG, end=x+row.items.length*bw, s, sig=(p===0&&ri===0);
@@ -48,6 +52,7 @@ var SHEET=(function(){
       if(row.items[0].n>0) text(String(row.items[0].n+1), L, b-4*G-9, 16, {col:'#555'});
       row.items.forEach(function(it, i){
         var x0=x+i*w, last=(it.n+Math.max(1,it.rest)-1===D.last);
+        D.marks.forEach(function(m){ if(m[0]>=it.n && m[0]<it.n+Math.max(1,it.rest)) mark(m[1], x0+6, y+6, 0.8); });
         if(it.rest>1){ c.fillStyle=ink; c.fillRect(x0+w*0.2,b-2.45*G,w*0.6,0.9*G); line(x0+w*0.2,b-3*G,x0+w*0.2,b-G,2); line(x0+w*0.8,b-3*G,x0+w*0.8,b-G,2);
           text(String(it.rest), x0+w/2, b-4*G-8, 26, {a:'center',w:700,f:'Times New Roman,Times,serif'}); }
         else if(it.rest){ c.fillStyle=ink; c.fillRect(x0+w/2-0.7*G,b-3*G,1.4*G,0.55*G); }
