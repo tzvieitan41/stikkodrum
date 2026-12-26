@@ -1,0 +1,1 @@
+{"file":"long4.wav","slow":1,"cores":2,"total":"14.2","dur":176,"rows":[["start","0.1 s"],["Loading the file…","0.1 s"],["Decoding audio…","0.2 s"],["Separating the drums from the song…","0.1 s"],["Loading the AI model (first time only)…","1.2 s"],["Separating the drums from the song…","10.7 s"],["Analyzing the song…","1.9 s"]],"errs":[]}
