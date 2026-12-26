@@ -263,7 +263,7 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
 .stepIc{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(245,165,36,.14);color:var(--accent2)}
 .stepIc svg{width:19px;height:19px}
 .howto{margin-top:6px} .howto .step{background:transparent}
-.wrap.has-song .howto{display:none}
+.wrap.has-song .howto,.howto[hidden]{display:none}
 .tips{margin-top:12px;text-align:start;font-size:14px} .tips summary{cursor:pointer;color:var(--accent2);font-weight:700;text-align:center;list-style-position:inside}
 .tips ol{margin-top:8px}
 .feedbackBtn{display:block;width:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);font:inherit;font-size:14px;font-weight:600;padding:10px 12px;cursor:pointer}
@@ -512,7 +512,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
   <button type="button" id="demoBtn" class="demoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="demo">נסה שיר לדוגמה</span></button>
   <button type="button" id="recBtn" class="demoBtn recBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.42V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.08a6.5 6.5 0 0 0 5.5-6.42z"/></svg><span data-i18n="recBtn">הקלט שיר מהמיקרופון</span></button>
   <div class="srcHint" data-i18n="whereSongs">פותחים שיר או וידאו ששמור בטלפון, או מקליטים שיר שמתנגן לידך. מקובץ התוצאה מדויקת יותר.</div>
-  <div class="steps howto">
+  <div class="steps howto" id="howto" hidden>
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.5v12.5a3 3 0 1 1-2-2.83V7.6l-7 1.6z"/></svg></span><b data-i18n="step1T">בחר שיר</b><span data-i18n="step1D">מהטלפון, או שיר לדוגמה</span></div>
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="11" rx="8" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 11v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 3l6 7M18 3l-6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><b data-i18n="step2T">התופים מזוהים</b><span data-i18n="step2D">כל מכה, בכל תוף</span></div>
       <div class="step"><span class="stepIc"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span><b data-i18n="step3T">צפה ותנגן</b><span data-i18n="step3D">לאט, בלופ, או בעצמך</span></div>

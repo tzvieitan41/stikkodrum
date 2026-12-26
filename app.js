@@ -304,7 +304,7 @@ function loadFile(file, fromList){
   stopAll(); clearTimeline(); setMsg(''); setListen('mix', true); listenReady(-1); S.htdMono=null; S.htdProg=0;
   S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.ownDrums=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
   ensureCtx();
-  $('fname').textContent = file.name;
+  $('fname').textContent = niceName(file.name);
   overlay(true,t(file.rec?'recProcessing':'loading'),0.02);
   // a very large file (a long video) would not fit in the phone's memory once read whole: play it as it
   // streams, and find the hits live
@@ -325,7 +325,7 @@ function loadFile(file, fromList){
     S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false;
     S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?S.htdTag:null);
     S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
-    S.songName=file.name; S.isDemo=!!file.demo;
+    S.songName=niceName(file.name); S.isDemo=!!file.demo;
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
     if(trimmed) setMsg(t('trimmed'));
     // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
@@ -441,6 +441,13 @@ function idbReq(store, mode, fn){
 }
 function anaGet(key){ return idbReq('analysis','readonly',function(st){ return st.get(key); }).then(function(a){ return a && a.ver===ANA_VER ? a : null; }); }
 function anaPut(key, a){ a.ver=ANA_VER; return idbReq('analysis','readwrite',function(st){ return st.put(a,key); }); }
+// a file name whose UTF-8 was read as Latin letters on its way to the phone ("×©×™×¨" for "שיר"): read it again as it was meant
+var CP1252='€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+function niceName(n){
+  n=String(n||''); if(!/[\u00c2-\u00f4]/.test(n) || !window.TextDecoder) return n;
+  var b=[], i, c, k; for(i=0;i<n.length;i++){ c=n.charCodeAt(i); k=CP1252.indexOf(n[i]); if(k>=0) c=0x80+k; if(c>255) return n; b.push(c); }
+  try{ return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(b)); }catch(e){ return n; }
+}
 function songId(f){ return (f.name||'song')+'|'+(f.size||0)+'|'+(f.lastModified||0); }
 function songList(){ return idbReq('files','readonly',function(st){ return st.getAll ? st.getAll() : null; }).then(function(l){ return (l||[]).sort(function(a,b){ return b.last-a.last; }); }); }
 function songSave(file, key, dur, id){
@@ -466,11 +473,11 @@ function songRemove(rec){
 function renderSongs(){
   songList().then(function(l){
     var box=$('songList'); box.textContent='';
-    $('mySongs').hidden=!l.length;
+    $('mySongs').hidden=!l.length; $('howto').hidden=!!l.length;   // the three cards explain the app to someone new; after the first song, the songs take their place
     l.forEach(function(r){
       var row=document.createElement('div'); row.className='song'+(r.id===S.songId?' cur':''); row.setAttribute('role','listitem');
       var b=document.createElement('button'); b.type='button'; b.className='open';
-      var nm=document.createElement('span'); nm.className='nm'; nm.textContent=r.name.replace(/\.[^.]+$/,''); b.appendChild(nm);
+      var nm=document.createElement('span'); nm.className='nm'; nm.textContent=niceName(r.name).replace(/\.[^.]+$/,''); b.appendChild(nm);
       var mt=document.createElement('span'); mt.className='meta'; mt.textContent=fmt(r.dur||0)+' · '+t('ready'); b.appendChild(mt);
       b.addEventListener('click', function(){
         idbReq('files','readonly',function(st){ return st.get(r.id); }).then(function(rec){
@@ -480,7 +487,7 @@ function renderSongs(){
           loadFile(f, r.id);
         });
       });
-      var x=document.createElement('button'); x.type='button'; x.className='del'; x.textContent='×'; x.setAttribute('aria-label', t('removeSong')+': '+r.name);
+      var x=document.createElement('button'); x.type='button'; x.className='del'; x.textContent='×'; x.setAttribute('aria-label', t('removeSong')+': '+niceName(r.name));
       x.addEventListener('click', function(){ songRemove(r).then(renderSongs); });
       row.appendChild(b); row.appendChild(x); box.appendChild(row);
     });
@@ -2380,7 +2387,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '0.43.0';
+var APP_VERSION = '0.43.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
