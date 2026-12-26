@@ -9,6 +9,7 @@ VERSION_CODE="${VERSION_CODE:-1}"
 VERSION_NAME="$(node -p "require('./package.json').version")"
 APP_ID="$(node -p "require('./capacitor.config.json').appId")"
 bash scripts/build-www.sh
+mkdir -p www/models/htd && cp models/htd/hits.json www/models/htd/   # the hit model for the better drum separation (StikkoSepPlugin)
 rm -rf android
 npx cap add android
 A=android/app/src/main
@@ -42,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(StikkoReviewPlugin.class);
+        registerPlugin(StikkoSepPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
@@ -71,7 +73,20 @@ public class StikkoReviewPlugin extends Plugin {
     }
 }
 JAVA
-printf '\ndependencies {\n    implementation "com.google.android.play:review:2.0.2"\n}\n' >> android/app/build.gradle
+# the better drum separation (SCNet on ONNX Runtime): our code, the network, Microsoft's library
+for f in native/android/*.java; do sed "s/^package com\.stikkodrum\.app;/package ${APP_ID};/" "$f" > $PKG_DIR/$(basename "$f"); done
+mkdir -p $A/assets && cp models/scnet/scnet-drums-q8.onnx $A/assets/
+cat >> android/app/build.gradle <<'GRADLE'
+
+android {
+    // Google Play gives each phone only its own processor's part; ABIS picks parts for the test APKs
+    defaultConfig { ndk { abiFilters.addAll((System.getenv("ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64").split(",").toList()) } }
+}
+dependencies {
+    implementation "com.google.android.play:review:2.0.2"
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.27.0"
+}
+GRADLE
 # release signing, only when a keystore is provided
 if [ -n "${DRUMSIGHT_KEYSTORE_FILE:-}" ]; then
 cat >> android/app/build.gradle <<GRADLE
@@ -92,5 +107,11 @@ fi
 npx cap sync android
 cd android
 chmod +x gradlew
-./gradlew --no-daemon assembleDebug bundleRelease
+# for the emulator check (x86_64, and the page can be driven from outside); the test APK for phones comes after it
+if [ -n "${EMULATOR_APK:-}" ]; then
+  C=app/src/main/assets/capacitor.config.json; cp $C /tmp/cap.json; sed -i -E 's/("webContentsDebuggingEnabled": *)false/\1true/' $C; grep -q '"webContentsDebuggingEnabled": *true' $C
+  ABIS=x86_64 ./gradlew --no-daemon assembleDebug; cp app/build/outputs/apk/debug/app-debug.apk "$EMULATOR_APK"; cp /tmp/cap.json $C
+fi
+ABIS=arm64-v8a,armeabi-v7a ./gradlew --no-daemon assembleDebug
+./gradlew --no-daemon bundleRelease
 ls -la app/build/outputs/apk/debug/ app/build/outputs/bundle/release/

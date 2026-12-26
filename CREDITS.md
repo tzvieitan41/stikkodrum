@@ -15,6 +15,16 @@ This app ships third-party components so drum separation can run entirely in the
 
 Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference Implementation for Music Source Separation”, Journal of Open Source Software, 2019.
 
+## HTDemucs (iPhone app only)
+
+- What: Meta's Hybrid Transformer Demucs, converted to Core ML (`models/htd/htd.mlpackage`), for a better drum separation on the iPhone.
+- Source: [facebookresearch/demucs](https://github.com/facebookresearch/demucs). Licence: **MIT**. Copyright (c) Meta Platforms, Inc. and affiliates. Commercial use is allowed.
+
+## SCNet (Android app only)
+
+- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only, 8 bit (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`, MIT).
+- Source: [starrytong/SCNet](https://github.com/starrytong/SCNet). Licence: **MIT**. Copyright (c) 2024 starrytong. Commercial use is allowed.
+
 ## ONNX Runtime Web
 
 - Files: `vendor/ort.wasm.min.js`, `vendor/ort-wasm-simd-threaded.mjs`, `vendor/ort-wasm-simd-threaded.wasm`.
