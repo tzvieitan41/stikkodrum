@@ -52,6 +52,6 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           mkdir -p rel && cp out/bench-arm64-v8a.apk rel/1-app.apk && cp out/test-arm64-v8a.apk rel/2-test.apk
-          NOTE="Speed test of the stronger drum separation, for Firebase Test Lab (Instrumentation test: 1-app.apk is the app, 2-test.apk is the test). Not StikkoDrum itself. Build ${{ github.run_number }}."
+          NOTE="Speed test of the stronger drum separation, for Firebase Test Lab (Game Loop test: 1-app.apk alone. Instrumentation test: 1-app.apk is the app, 2-test.apk is the test). Not StikkoDrum itself. Build ${{ github.run_number }}."
           gh release view android-bench >/dev/null 2>&1 || gh release create android-bench --prerelease --title "Android speed test (Firebase Test Lab)" --notes "$NOTE" --target "$GITHUB_SHA"
           gh release upload android-bench rel/1-app.apk rel/2-test.apk --clobber && gh release edit android-bench --notes "$NOTE"

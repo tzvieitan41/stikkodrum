@@ -57,6 +57,7 @@ final class Bench {
         }, "bench");
         t.setPriority(Thread.MAX_PRIORITY); t.start();
     }
+    static String text() { synchronized (out) { return out.toString(); } }
     static double since(long a) { return (System.nanoTime() - a) / 1e9; }
     static void say(String s) { for (String l : s.split("\n")) Log.i(TAG, l); synchronized (out) { out.append(s).append('\n'); show.accept(out.toString()); } }
 
