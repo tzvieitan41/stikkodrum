@@ -68,4 +68,7 @@ one file; `SNK_IDX` in `app.js` lists where each take starts.
 - The hits in `demo/demo.json` were read from the drum track alone by `tools/demo/from_garageband.py`.
 
 ## Training data
+
+- The hit model of the apps (`models/htd/hits.json`) also learned from songs played on recorded acoustic drum kits: **Big Rusty Drums** and **Unruly Drums** by Karoryfer Samples (CC0 1.0), **SM Drums** by Scott McLean, Tod Stillwell and Suleiman Ali (public domain), and **MuldjordKit** by Lars Muldjord and the DrumGizmo team ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). From [sfzinstruments](https://sfzinstruments.github.io/drums/). None of the recordings are in the app.
+- And on **StemGMD** by A. I. Mezza, R. Giampiccolo, A. Bernardini and A. Sarti, https://doi.org/10.5281/zenodo.7860223, **CC BY 4.0**: the Groove MIDI Dataset played on ten acoustic kits. No recordings from it are in the app.
 - The hit detection was trained on the **Expanded Groove MIDI Dataset (E-GMD)** by Google Magenta, https://magenta.tensorflow.org/datasets/e-gmd, **CC BY 4.0** (credited in the app's About screen). No recordings from it are in the app.
