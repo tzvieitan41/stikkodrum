@@ -1,0 +1,122 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only if you choose to record a video to open in StikkoDrum. Nothing is uploaded."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רק אם תבחר לצלם סרטון כדי לפתוח אותו ב-StikkoDrum. שום דבר לא נשלח מהמכשיר."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo si eliges grabar un video para abrirlo en StikkoDrum. No se sube nada."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente se você escolher gravar um vídeo para abrir no StikkoDrum. Nada é enviado."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To record a song playing near your device when you tap Record, so StikkoDrum can show its drums. The recording stays on your device."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כדי להקליט שיר שמתנגן ליד המכשיר כשלוחצים על הקלטה, ולהראות את התופים שלו. ההקלטה נשארת במכשיר."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para grabar una canción que suena cerca de tu dispositivo cuando tocas Grabar y mostrar su batería. La grabación se queda en tu dispositivo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para gravar uma música que toca perto do seu aparelho quando você toca em Gravar e mostrar a bateria dela. A gravação fica no seu aparelho."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To open a song or video you pick. It stays on your device."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כדי לפתוח שיר או סרטון שתבחר. הוא נשאר במכשיר."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para abrir la canción o el video que elijas. Se queda en tu dispositivo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para abrir a música ou o vídeo que você escolher. Fica no seu aparelho."
+          }
+        }
+      }
+    },
+    "NSAppleMusicUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To open a song from your music library that is on this device. Nothing is uploaded."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כדי לפתוח שיר מספריית המוזיקה ששמור במכשיר הזה. שום דבר לא נשלח מהמכשיר."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para abrir una canción de tu biblioteca de música que está en este dispositivo. No se sube nada."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para abrir uma música da sua biblioteca que está neste aparelho. Nada é enviado."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

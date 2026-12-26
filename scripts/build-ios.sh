@@ -46,6 +46,12 @@ plutil -replace LSSupportsOpeningDocumentsInPlace -bool NO $PL
 plutil -replace NSAppleMusicUsageDescription -string "To open a song from your music library that is on this device. Nothing is uploaded." $PL
 plutil -replace UIViewControllerBasedStatusBarAppearance -bool NO $PL
 PBX=ios/App/App.xcodeproj/project.pbxproj
+# the questions iOS asks (microphone, music library, camera) in the app's four languages: a string catalog next to
+# Info.plist, added to the project beside capacitor.config.json
+cp native/ios/InfoPlist.xcstrings $A/InfoPlist.xcstrings
+perl -i -ne 'print; if(/capacitor\.config\.json/){ s/50379B222058CBB4000EE86E/57A1CC0000000000000000A1/g; s/50379B232058CBB4000EE86E/57A1CC0000000000000000B1/g; s/capacitor\.config\.json/InfoPlist.xcstrings/g; s/text\.json;/text.json.xcstrings;/; print }' $PBX
+perl -0pi -e 's/(knownRegions = \(\s*en,\s*Base,\n)/$1\t\t\t\the,\n\t\t\t\tes,\n\t\t\t\t"pt-BR",\n/' $PBX
+[ "$(grep -c 'InfoPlist.xcstrings' $PBX)" = 4 ] && grep -q '"pt-BR",' $PBX || { echo "the string catalog did not get into the project"; exit 1; }
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${BUILD};/g" $PBX
 sed -i '' -E 's/TARGETED_DEVICE_FAMILY = [^;]+;/TARGETED_DEVICE_FAMILY = "1,2";/g' $PBX
 # Xcode's Run (Debug) builds our Swift optimized too, so a copy installed from the Mac is as fast as the store's
