@@ -1,0 +1,11 @@
+AUTOTEST start {"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148","url":"capacitor://localhost","cores":4,"memory":null,"wasm":true,"simd":true,"worker":true,"caches":"object","audioSession":true,"platform":"ios"}
+AUTOTEST song {"ok":true,"seconds":23.981,"duration":53,"hits":333,"separation":true,"htd":false,"htdStats":null,"earlyAt":null,"earlyListen":null,"why":"","stemRms":0.0794,"copies":2,"message":""}
+AUTOTEST play {"playing":true,"ctx":"running","position":3.92}
+AUTOTEST drumsOnly {"ok":true,"seconds":7.57}
+AUTOTEST pads {"why":{},"durations":{"kick":0.695,"snare":0.445,"hh":0.207,"hho":1.752,"hhp":0.272,"t1":0.738,"t2":0.734,"ft":1,"ride":0.95,"ride-edge":2.039,"c1":1.639,"c2":2.347},"snareKit":27.21,"ctxRate":48000}
+AUTOTEST haptics {"ok":true}
+AUTOTEST openIn {"ok":true,"seconds":1.031,"song":"shared-test.mp3","hits":333,"inboxCopyLeft":false}
+AUTOTEST chooser {"shown":true}
+AUTOTEST musicShown {"available":true,"endedEarly":null}
+AUTOTEST music {"code":"CANCELLED","message":"Closed"}
+AUTOTEST done {"errors":[],"seconds":70.431}
