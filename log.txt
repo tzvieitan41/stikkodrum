@@ -1,0 +1,59 @@
+--------- beginning of main
+12-26 04:23:41.091  4184  4233 I STIKKO_BENCH: StikkoDrum speed test 1
+12-26 04:23:41.092  4184  4233 I STIKKO_BENCH: Google sdk_gphone64_x86_64, Android 14
+12-26 04:23:41.092  4184  4233 I STIKKO_BENCH: chip AOSP ranchu, 4 cores: 0.0 0.0 0.0 0.0 GHz
+12-26 04:23:41.092  4184  4233 I STIKKO_BENCH: memory 6.2 GB, free 4.3 GB
+12-26 04:23:41.626  4184  4233 I STIKKO_BENCH: ONNX Runtime 1.27.0
+12-26 04:23:43.077  4184  4233 I STIKKO_BENCH: 
+12-26 04:23:43.077  4184  4233 I STIKKO_BENCH: SCNet, 4 threads
+12-26 04:24:12.699  4184  4233 I STIKKO_BENCH:   load 1.3 s, runs 10.54 5.88 5.78 6.14 s
+12-26 04:24:12.708  4184  4233 I STIKKO_BENCH:   same as the server: 22 dB, memory now 199 peak 784 MB
+12-26 04:24:12.708  4184  4233 I STIKKO_BENCH:   => 4-minute song: 288 s
+12-26 04:24:12.782  4184  4233 I STIKKO_BENCH: 
+12-26 04:24:12.782  4184  4233 I STIKKO_BENCH: SCNet, 3 threads
+12-26 04:24:26.829   152   152 I lowmemorykiller: lmkd data connection established
+12-26 04:24:26.872   152   152 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-26 04:24:26.872   152   152 I lowmemorykiller: Properties reinitilized
+12-26 04:24:26.873  6053  6053 I lowmemorykiller: lmkd updated properties successfully
+12-26 04:24:26.873   152   152 I lowmemorykiller: lmkd data connection dropped
+12-26 04:24:26.873   152   152 I lowmemorykiller: closing lmkd data connection
+12-26 04:24:29.648  4184  4233 I STIKKO_BENCH:   load 0.5 s, runs 6.04 4.20 6.13 s
+12-26 04:24:29.650  4184  4233 I STIKKO_BENCH:   same as the server: 30 dB, memory now 207 peak 804 MB
+12-26 04:24:29.651  4184  4233 I STIKKO_BENCH:   => 4-minute song: 301 s
+12-26 04:24:32.493  4184  4233 I STIKKO_BENCH: 
+12-26 04:24:32.493  4184  4233 I STIKKO_BENCH: HTDemucs, 4 threads
+12-26 04:24:58.155  4184  4233 I STIKKO_BENCH:   load 1.4 s, runs 7.97 8.40 7.85 s
+12-26 04:24:58.161  4184  4233 I STIKKO_BENCH:   same as the server: 70 dB, memory now 463 peak 2620 MB
+12-26 04:24:58.161  4184  4233 I STIKKO_BENCH:   => 4-minute song: 353 s
+12-26 04:24:58.221  4184  4233 I STIKKO_BENCH: 
+12-26 04:24:58.221  4184  4233 I STIKKO_BENCH: HTDemucs, 3 threads
+12-26 04:25:08.539  4184  4233 I STIKKO_BENCH:   load 1.5 s, runs 4.57 4.26 s
+12-26 04:25:08.541  4184  4233 I STIKKO_BENCH:   same as the server: 70 dB, memory now 412 peak 2620 MB
+12-26 04:25:08.542  4184  4233 I STIKKO_BENCH:   => 4-minute song: 179 s
+12-26 04:25:08.630  4184  4233 I STIKKO_BENCH: 
+12-26 04:25:08.630  4184  4233 I STIKKO_BENCH: SCNet, warm phone, 4 threads
+12-26 04:25:42.746  4184  4233 I STIKKO_BENCH:   load 0.3 s, runs 2.59 2.58 2.53 3.63 4.08 2.83 2.80 2.54 2.62 2.53 2.40 2.70 s
+12-26 04:25:42.748  4184  4233 I STIKKO_BENCH:   same as the server: 22 dB, memory now 219 peak 2620 MB
+12-26 04:25:42.749  4184  4233 I STIKKO_BENCH:   => 4-minute song: 128 s
+12-26 04:25:42.770  4184  4233 I STIKKO_BENCH: 
+12-26 04:25:42.770  4184  4233 I STIKKO_BENCH: SCNet, 4 threads, XNNPACK
+12-26 04:25:54.468  4184  4233 I STIKKO_BENCH:   load 0.3 s, runs 4.52 3.46 3.42 s
+12-26 04:25:54.470  4184  4233 I STIKKO_BENCH:   same as the server: 33 dB, memory now 970 peak 2620 MB
+12-26 04:25:54.470  4184  4233 I STIKKO_BENCH:   => 4-minute song: 170 s
+12-26 04:25:54.488  4184  4233 I STIKKO_BENCH: 
+12-26 04:25:54.488  4184  4233 I STIKKO_BENCH: HTDemucs, 4 threads, XNNPACK
+12-26 04:26:06.125  4184  4233 I STIKKO_BENCH:   load 0.7 s, runs 5.85 5.04 s
+12-26 04:26:06.127  4184  4233 I STIKKO_BENCH:   same as the server: 70 dB, memory now 3878 peak 3878 MB
+12-26 04:26:06.127  4184  4233 I STIKKO_BENCH:   => 4-minute song: 212 s
+12-26 04:26:06.179  4184  4233 I STIKKO_BENCH: 
+12-26 04:26:06.179  4184  4233 I STIKKO_BENCH: 4-MINUTE SONG
+12-26 04:26:06.179  4184  4233 I STIKKO_BENCH:   HTDemucs 3            179 s
+12-26 04:26:06.179  4184  4233 I STIKKO_BENCH:   HTDemucs 4            353 s
+12-26 04:26:06.180  4184  4233 I STIKKO_BENCH:   HTDemucs 4x           212 s
+12-26 04:26:06.180  4184  4233 I STIKKO_BENCH:   SCNet 3               301 s
+12-26 04:26:06.180  4184  4233 I STIKKO_BENCH:   SCNet 4               288 s
+12-26 04:26:06.180  4184  4233 I STIKKO_BENCH:   SCNet 4x              170 s
+12-26 04:26:06.180  4184  4233 I STIKKO_BENCH:   SCNet, warm phone 4   128 s
+12-26 04:26:06.181  4184  4233 I STIKKO_BENCH: 
+12-26 04:26:06.181  4184  4233 I STIKKO_BENCH: DONE after 145 s
+12-26 04:26:14.584  4184  4234 I STIKKO_BENCH: CLOSED
