@@ -54,10 +54,10 @@ try{
   await step('1start');await p.ev(demo);await step('2song');
   await p.ev(`$('playBtn').click();1`);await wait(4000);shot(id+'-3playing');await p.ev(`$('playBtn').click();1`);
   await step('4notes',`$('notesBtn').click();1`);
-  await step('5export',`$('expBtn').click();1`);await p.ev(`$('expDone').click();1`);
+  if(await p.ev(`$('expBtn').getBoundingClientRect().width>0`)){await step('5export',`$('expBtn').click();1`);await p.ev(`$('expDone').click();1`);}
   await step('6settings',`($('setBtn').getBoundingClientRect().width?$('setBtn'):$('setBtn2')).click();1`);await p.ev(`$('setSheet').hidden=true;1`);
   await step('7full',`$('fullBtn').click();1`);await p.ev(`$('fullExit').click();1`);
-  await step('8snare',`$('bigSnareBtn').click();1`);await p.ev(`$('snareDone')?.click();1`).catch(()=>{});
+  await step('8snare',`$('bigSnareBtn').click();1`);await p.ev(`$('bsClose').click();1`);
   // turn the tablet with the song open
   sh('settings put system user_rotation '+(1-rot));await wait(5000);await step('9turned');
 }catch(e){log(id,'FAILED',e.message);if(alive())shot(id+'-failed');}

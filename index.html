@@ -357,6 +357,17 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
   #stage{--laneH:118px} #stage.notes{--laneH:180px} #stage.hands{--stickH:24px}
   .pbtn{min-height:46px}
 }
+/* nearly square (an open folding phone held upright, half of a big tablet's screen): everything lower, so the buttons fit under the kit */
+@media (orientation:portrait) and (min-width:520px) and (max-height:899.98px){
+  .wrap{gap:7px}
+  #kit{max-height:34vh} #stage.angle #kit3{max-height:34vh}
+  #stage{--laneH:92px} #stage.notes{--laneH:128px} #stage.hands{--stickH:20px}
+  .padhint{display:none}
+  .btn{min-height:46px;font-size:16px} .demoBtn{min-height:44px;font-size:16px}
+  .round{width:54px;height:54px} .round.big{width:64px;height:64px} .round svg{width:24px;height:24px} .round.big svg{width:30px;height:30px}
+  .round.skip{width:50px;height:50px} .round.skip svg{width:24px;height:24px}
+  .pbtn{min-height:42px;font-size:15px} .practice .pbtn{font-size:15px} .listen button{min-height:42px}
+}
 /* held sideways: the kit with the notes under it fills the screen, the controls in a column at the side */
 @media (orientation:landscape) and (min-width:780px) and (min-height:541px){
   body{padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));height:100%;overflow:hidden}
@@ -423,12 +434,12 @@ body.drumMode #stage.angle #kit3{flex:1 1 auto;width:100%;height:auto;min-height
 body.drumMode #lane,body.drumMode #notesBtn,body.drumMode #bigBtns,body.drumMode #setBtn2{display:none!important}
 body.drumMode #fullExit,body.drumMode .has-song #fullPlay{display:flex;position:absolute;top:calc(env(safe-area-inset-top) + 8px);z-index:3;width:40px;height:40px;border-radius:50%;
   align-items:center;justify-content:center;padding:0;background:rgba(12,14,19,.72);color:#e6e8ee;border:1px solid rgba(255,255,255,.2)}
-body.drumMode #fullExit{inset-inline-start:calc(env(safe-area-inset-left) + 8px)}
-body.drumMode #fullPlay{inset-inline-start:calc(env(safe-area-inset-left) + 56px);color:var(--accent2);border-color:rgba(245,165,36,.45)}
+body.drumMode #fullExit{inset-inline-start:calc(max(env(safe-area-inset-left),env(safe-area-inset-right)) + 8px)}
+body.drumMode #fullPlay{inset-inline-start:calc(max(env(safe-area-inset-left),env(safe-area-inset-right)) + 56px);color:var(--accent2);border-color:rgba(245,165,36,.45)}
 #fullExit svg,#fullPlay svg{width:20px;height:20px}
 #fullPlay .fpPause{display:none} #fullPlay.on .fpPause{display:block} #fullPlay.on .fpPlay{display:none}
-body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end:calc(env(safe-area-inset-right) + 8px)}
-body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-start:calc(env(safe-area-inset-left) + 8px)}
+body.drumMode #viewBtn{top:calc(env(safe-area-inset-top) + 8px);inset-inline-end:calc(max(env(safe-area-inset-left),env(safe-area-inset-right)) + 8px)}
+body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-start:calc(max(env(safe-area-inset-left),env(safe-area-inset-right)) + 8px)}
 @media (orientation:portrait){
   body.drumMode #rotateHint{display:block;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);text-align:center;color:#c9cdd8;font-size:14px;pointer-events:none}
 }

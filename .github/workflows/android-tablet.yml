@@ -34,13 +34,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 36, screen: 'big-wide - - 0 gesture light' }
-          - { api: 36, screen: 'big-wide-buttons - - 0 buttons dark' }
-          - { api: 36, screen: 'big-tall - - 1 gesture light' }
-          - { api: 36, screen: 'small-wide 1340x800 213 0 buttons light' }
-          - { api: 36, screen: 'small-tall 1340x800 213 1 gesture light' }
-          - { api: 36, screen: 'fold-wide 2208x1840 420 0 gesture light' }
-          - { api: 34, screen: 'old-tall - - 1 buttons light' }
+          - { api: 36, profile: pixel_tablet, screen: 'big-wide - - 0 gesture light' }
+          - { api: 36, profile: 'Nexus 7', screen: 'small-tall - - 0 gesture light' }
+          - { api: 36, profile: 'Nexus 7', screen: 'small-wide - - 1 buttons light' }
+          - { api: 34, profile: 'Nexus 7', screen: 'small-old - - 1 gesture light' }
+          - { api: 36, profile: pixel_tablet, screen: 'fold-tall 2208x1840 420 1 gesture light' }
+          - { api: 36, profile: pixel_6, screen: 'phone-buttons - - 0 buttons light' }
+          - { api: 34, profile: pixel_6, screen: 'phone-old-buttons - - 0 buttons light' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -56,7 +56,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
-          profile: pixel_tablet
+          profile: ${{ matrix.profile }}
           disable-animations: true
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
