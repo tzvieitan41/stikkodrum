@@ -1,0 +1,33 @@
+365074 attacks to learn from, 182396 to test on
+0 0 713 0.6841 0s
+0 500 713 0.2177 36s
+epoch 0 loss 0.1932 test loss 0.1089
+1 0 713 0.1330 0s
+1 500 713 0.1250 37s
+epoch 1 loss 0.1234 test loss 0.0941
+2 0 713 0.1188 0s
+2 500 713 0.1155 36s
+epoch 2 loss 0.1147 test loss 0.0914
+3 0 713 0.1112 0s
+3 500 713 0.1100 37s
+epoch 3 loss 0.1095 test loss 0.0884
+4 0 713 0.1104 0s
+4 500 713 0.1066 36s
+epoch 4 loss 0.1061 test loss 0.0875
+5 0 713 0.1013 0s
+5 500 713 0.1045 36s
+epoch 5 loss 0.1045 test loss 0.0867
+test-htd-songs kick 96 F97 snare 86 F91 hhC 80 F83 hhO 32 F50 tomH 77 F78 tomM  0 F48 tomL 68 F68 ride 72 F78 crash 68 F70
+test-htd-songs-fills kick 92 F94 snare 81 F87 hhC 55 F72 hhO 24 F43 tomH 61 F67 tomM  0 F36 tomL 54 F62 ride 73 F79 crash 57 F62
+test-htd-songs-kits kick 83 F89 snare 89 F92 hhC 47 F68 hhO  0 F33 tomH 73 F73 tomM  0 F22 tomL  0 F45 ride 39 F64 crash  0 F36
+test-htd-songs-live kick 92 F94 snare 79 F86 hhC 52 F72 hhO  0 F40 tomH 62 F66 tomM  0 F42 tomL 45 F56 ride 68 F76 crash 62 F68
+test-htd-songs-perc kick 95 F96 snare 77 F85 hhC 66 F78 hhO  0 F25 tomH 74 F72 tomM  0 F29 tomL 52 F61 ride 47 F68 crash 64 F66
+test-htd-songs-prod kick 98 F97 snare 88 F91 hhC 65 F75 hhO 84 F84 tomH 32 F53 tomM  0 F29 tomL  0 F42 ride  0 F50 crash  0 F35
+test-htd-songs-stage kick 16 F44 snare 37 F59 hhC 11 F49 hhO  0 F20 tomH  0 F22 tomM  0 F15 tomL  8 F30 ride 10 F41 crash  0 F16
+test-scn-songs kick 96 F96 snare 87 F91 hhC 78 F82 hhO 24 F42 tomH 79 F80 tomM  0 F48 tomL 72 F69 ride 63 F74 crash 68 F70
+test-scn-songs-fills kick 92 F94 snare 81 F87 hhC 53 F70 hhO 17 F40 tomH 63 F67 tomM  0 F33 tomL 55 F62 ride 70 F78 crash 56 F62
+test-scn-songs-kits kick 85 F90 snare 90 F92 hhC 43 F68 hhO  0 F32 tomH 73 F73 tomM  0 F19 tomL 21 F48 ride 32 F64 crash  0 F37
+test-scn-songs-live kick 93 F95 snare 80 F87 hhC 49 F70 hhO  0 F33 tomH 65 F69 tomM  0 F48 tomL 45 F56 ride 63 F74 crash 55 F61
+test-scn-songs-perc kick 96 F96 snare 78 F85 hhC 57 F76 hhO  0 F28 tomH 77 F76 tomM  0 F31 tomL 60 F64 ride 40 F67 crash 53 F60
+test-scn-songs-prod kick 99 F98 snare 91 F92 hhC 63 F74 hhO 84 F84 tomH 29 F55 tomM  0 F30 tomL 21 F47 ride  2 F51 crash  0 F35
+test-scn-songs-stage kick 18 F50 snare 48 F66 hhC  8 F47 hhO  0 F17 tomH  9 F26 tomM  0 F14 tomL  0 F22 ride  7 F41 crash  0 F12
