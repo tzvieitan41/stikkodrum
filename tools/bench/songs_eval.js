@@ -52,13 +52,14 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith(
       await p.setInputFiles('#file', path.join(dir, f));
       try { await p.waitForFunction(() => window.__drum && (__drum.hits.length > 0 || __drum.loading === false) && document.getElementById('overlay').hidden, { timeout: 600000 }); }
       catch (e) { console.error('timeout', f); await ctx.close(); continue; }
-      const r = await p.evaluate(() => ({ hits: __drum.hits.map(h => ({ t: h.t, d: h.d })), ev: (__drum.stemEvents || []), sep: __drum.sepOk, why: window.S && S.sepWhy || '', dur: __drum.duration, crowd: __drum.crowd || [] }));
+      const r = await p.evaluate(() => ({ hits: __drum.hits.map(h => ({ t: h.t, d: h.d, a: h.a, db: h.db, sp: h.sp })), ev: (__drum.stemEvents || []), sep: __drum.sepOk, why: window.S && S.sepWhy || '', dur: __drum.duration, crowd: __drum.crowd || [] }));
       await ctx.close();
       secs += r.dur || 0; if (!r.sep) { if (sepFail < 5) console.error('no drum track', f, r.why); sepFail++; }
       // the hi-hat pedal (d 10) is scored on its own, against the songs' pedal times (30 ms, as the rows)
       const pHits = r.hits.filter(h => h.d === 10), pTrue = (meta.pedal || []).map(p => p[0]), used = new Set();
       pHits.forEach(h => { const k = pTrue.findIndex((t, i) => !used.has(i) && Math.abs(t - h.t) < 0.03); if (k >= 0) { used.add(k); ped.tp++; } else ped.fp++; });
       ped.fn += pTrue.length - used.size; r.hits = r.hits.filter(h => h.d !== 10);
+      if (process.env.DUMP) console.log('DUMP ' + JSON.stringify([path.basename(m), f, r.hits.map(h => [+h.t.toFixed(3), h.d === 9 ? 8 : h.d].concat(h.d === 1 ? [h.a === 'ghost' ? 1 : 0, +(h.db || 0).toFixed(1), (h.sp || []).map(x => Math.round(100 * x))] : [])), meta.labels.map(l => [+l[0].toFixed(3), l[1], +(l[2] || 0).toFixed(2)])]));
       S.score(acc, meta.labels, r.hits); if (hitsFile && mi === 0) allHits[f] = r.hits;
       // concert recordings: hits drawn where there is only audience (before the music, and after it)
       const lv = meta.live, spans = lv ? [[0, lv.musicStart - 0.05]].concat(lv.outro > 0 ? [[lv.musicEnd + 0.3, r.dur || meta.duration]] : []) : [];

@@ -880,7 +880,7 @@ function classify(frames, spec, Sp, env){
     if(!kick && !snare && !tom && !cymbal) return;
     var lowOnly = kick && !snare && !cymbal && !tom, n0=hits.length;
     if(kick) hits.push({t:tS, d:0, v:vel(low), lp:lowOnly});
-    if(snare) hits.push({t:tS, d:1, v:vel(Math.max(mid,mh)), lp:false, ax:e.ax, xa:e.x});
+    if(snare) hits.push({t:tS, d:1, v:vel(Math.max(mid,mh)), lp:false, ax:e.ax, xa:e.x, sp:pr?pr:0});
     if(tom){ var h={t:tS, d:tomCls>0?tomCls:5, v:vel(Math.max(lmid,mid,low)), lp:false, pitch:e.pitch, fixed:tomCls>0}; hits.push(h); if(!h.fixed) toms.push(h); }
     if(STEM) for(var hx=n0;hx<hits.length;hx++) hits[hx].x=e.x;
     if(LIVE) for(var hl=n0;hl<hits.length;hl++) hits[hl].lv=e.ax[20];
@@ -1047,7 +1047,7 @@ function articulate(hits){
     var lv=hs.map(function(h){ return h.ax[20]; }).sort(function(a,b){ return a-b; }), med=lv[lv.length>>1];
     var M=(typeof ART!=='undefined' && ART[pair[1]]) || null;
     hs.forEach(function(h){
-      var f=h.ax.slice(); f[20]-=med; var cls;
+      var f=h.ax.slice(); f[20]-=med; h.db=f[20]; var cls;
       if(M){ // the plain stroke unless the network is sure enough of another one (thresholds chosen for precision)
         var p=artNet(M, h.xa.concat(f)), best=0; cls=M.default;
         for(var i=0;i<p.length;i++){ if(M.labels[i]===M.default || !(p[i]>=M.th[i])) continue;
