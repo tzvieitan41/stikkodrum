@@ -1,0 +1,61 @@
+# Training rows for the second look (songs no model has heard): seeds 751-770, 150 songs each, through the iPhone app's
+# separation (htd) and the site's own (umx) -> branch train-ctx (ctx-htd.csv.gz, ctx-umx.csv.gz). E-GMD train split, CC BY 4.0.
+name: Second look rows
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/ctx-rows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        sep: [htd, umx]
+        seed: [751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy
+          S=${{ matrix.seed }}
+          case $((S % 5)) in 0) A="--perc 0.3 --fills 0.3";; 1) A="--perc 0.4 --live 0.3 --fills 0.6";; 2|3) A="--produced 0.35 --dance 0.45 --perc 0.4 --live 0.1 --fills 0.3";; *) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; esac
+          python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $S --max-dur 30 $A
+      - name: Separate with HTDemucs
+        if: matrix.sep == 'htd'
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 soundfile
+          python tools/sep/exp_separate.py htdemucs songs stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Rows
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p out && node tools/bench/songs_eval.js songs out/part --rows out/raw.csv ${{ matrix.sep == 'htd' && '--stem stems' || '' }}
+          sed "s/^/p${{ matrix.seed }}-/" out/raw.csv | gzip -9 > out/rows-${{ matrix.sep }}-${{ matrix.seed }}.csv.gz && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'rows-${{ matrix.sep }}-${{ matrix.seed }}', path: 'out/rows-${{ matrix.sep }}-${{ matrix.seed }}.csv.gz', retention-days: 7 }
+  publish:
+    needs: rows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'rows-*', merge-multiple: true }
+      - run: |
+          mkdir -p out && ls -la parts
+          for k in htd umx; do cat $(ls parts/rows-$k-*.csv.gz | sort) > out/ctx-$k.csv.gz; done
+          cd out && printf 'Training rows for the second look: E-GMD train split (CC BY 4.0) with generated accompaniment, seeds 751-770.\n' > README.md
+          git init -q && git checkout -q -b train-ctx
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Second look rows (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-ctx
