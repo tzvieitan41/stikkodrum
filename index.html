@@ -1292,8 +1292,13 @@ function artNet(M, x){
 // ---------- move each onset back to the start of its attack (time domain, ~1 ms) ----------
 function refineTimes(hits, x){
   var byT={}; hits.forEach(function(h){ var k=Math.round(h.t*1000); (byT[k]=byT[k]||[]).push(h); });
-  Object.keys(byT).forEach(function(k){
-    var g=byT[k], lp=g.every(function(h){return h.lp;}), t0=g[0].t, nt=refineOnset(x,t0,lp);
+  // The attack was already heard to within 10 ms. A start found much further than the song's usual step is a louder
+  // neighbour's, not this one's (it moved one hit in six by 12-50 ms): the usual step is used there.
+  var K=Object.keys(byT), N=K.map(function(k){ var g=byT[k]; return refineOnset(x, g[0].t, g.every(function(h){return h.lp;})); });
+  var st=K.map(function(k,i){ return N[i]-byT[k][0].t; }).sort(function(a,b){ return a-b; }), usual=st.length?st[st.length>>1]:0;
+  if(Math.abs(usual)>0.02) usual=0;
+  K.forEach(function(k,i){
+    var g=byT[k], t0=g[0].t, nt=Math.abs(N[i]-t0-usual)<0.012 ? N[i] : Math.max(0,t0+usual);
     g.forEach(function(h){ h.t=nt; delete h.lp; delete h.tau; delete h.hi; delete h.r60; delete h.ring; delete h.pitch; delete h.fixed; });
   });
 }

@@ -435,7 +435,7 @@ function stemPut(db,key,val){ if(!db) return; try{ db.transaction('stems','readw
 // Two stores: 'files' (the song file itself, newest first, at most SONG_MAX) and 'analysis' (the hits found,
 // so the detector does not run again). Nothing leaves the phone. Removing a song also removes its drum track.
 var SONG_MAX=12, SONG_MAX_BYTES=80*1024*1024;
-var ANA_VER=(function(){ var x=document.getElementById('dsp'); return 'a2-'+(x?x.textContent.length:0); })();   // (a change that keeps the length, such as 0.5 to 0.8, needs a new number here)
+var ANA_VER=(function(){ var x=document.getElementById('dsp'); return 'a3-'+(x?x.textContent.length:0); })();   // (a change that keeps the length, such as 0.5 to 0.8, needs a new number here)
 var songDBp=null;
 function songDB(){
   if(songDBp) return songDBp;
@@ -781,7 +781,7 @@ function mergeHits(stemHits, mixHits, stemOnsets, stemAll){
 }
 // with the network trained on real drumming, the drum track decides every drum; the full song only adds a
 // crash (or tom) that the separation lost, where the drum track still has an attack and nothing similar
-var MERGE_ADD = {crash:true, tom:false};
+var MERGE_ADD = {crash:false, tom:false};   // of the crashes that only the full song's old rules heard, 1 in 100 was real (360 songs, December 2026)
 function mergeStemAll(stemHits, mixHits, stemOnsets){
   var fam=function(d){ return d>=4&&d<=6 ? 'tom' : (d>=8 ? 'crash' : (d===7 ? 'ride' : null)); };
   var out=stemHits.slice();
@@ -2429,7 +2429,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.1.3';
+var APP_VERSION = '1.2.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
