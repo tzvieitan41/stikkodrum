@@ -3,11 +3,12 @@
 // 8th-note triplets when the beat swings. Bar lines come from the beat tracker (4/4). Drum positions are the
 // usual ones for drum kit: kick in the bottom space, floor tom, snare in the third space, toms above it, ride on
 // the top line, hi-hat above the staff and crash on a ledger line (cymbals with x noteheads).
-// Which drums are written: the basic ones (kick, snare, hi-hat), which the app hears well, or all of them (remembered).
+// Which drums are written: the basic ones (kick, snare, hi-hat, ride), which the app hears well, or the toms and
+// crashes too (remembered).
 // A drum the person put there while correcting (h.u) is always written.
 var SCORE={full:false};
 try{ SCORE.full=localStorage.getItem('drumScore')==='full'; }catch(e){}
-function scoreHits(H){ return SCORE.full ? H : (H||[]).filter(function(h){ return h.d<=3 || h.u; }); }
+function scoreHits(H){ return SCORE.full ? H : (H||[]).filter(function(h){ return h.d<=3 || h.d===7 || h.u; }); }
 function setScore(full){
   SCORE.full=!!full; try{ localStorage.setItem('drumScore', SCORE.full?'full':'basic'); }catch(e){}
   if(window.K3) K3.prep(); showScore();
@@ -171,18 +172,22 @@ var NOTA=(function(){
 
   // the key at the start of the staff: the names of the instruments the song is built on, each on its own place on
   // the staff. Rare ones (under 4% of the hits) are left out, and where two would overlap the more used one wins.
+  // The hi-hat and the ride are half a space apart, so the second of them is written next to the first.
   var KEY_OF=['kick','snare','hh','hh','t1','t2','ft','ride','crash','crash'];
   function key(){
     if(!M.used || typeof t!=='function') return;
     var names=t('laneNames'), fs=Math.max(7.5, Math.min(9.5, g*1.1)), tot=0, by={}, L=[], d;
     for(d=0;d<10;d++) tot+=M.used[d];
-    for(d=0;d<10;d++){ var k=KEY_OF[d]; if(!by[k]) by[k]={d:d, n:0, txt:names[k]}; by[k].n+=M.used[d]; }
+    for(d=0;d<10;d++){ var k=KEY_OF[d]; if(!by[k]) by[k]={k:k, d:d, n:0, txt:names[k], x:4}; by[k].n+=M.used[d]; }
     Object.keys(by).forEach(function(k){ var o=by[k]; if(o.n>=Math.max(2, tot*0.04)){ o.y=Y(STEP[o.d]); L.push(o); } });
     L.sort(function(a,b){ return b.n-a.n; });
     var keep=[]; L.forEach(function(o){ if(keep.every(function(q){ return Math.abs(q.y-o.y)>=fs*1.05; })) keep.push(o); });
     c.font='700 '+fs.toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='left'; c.textBaseline='middle';
     c.lineJoin='round'; c.lineWidth=3; c.strokeStyle='rgba(10,12,18,.9)';
-    keep.forEach(function(o){ c.strokeText(o.txt, 4, o.y+0.5); c.fillStyle=hexA(cols[o.d]||'#dddddd', 0.95); c.fillText(o.txt, 4, o.y+0.5); });
+    var hat=by.hh, ride=by.ride, two=L.indexOf(hat)>=0 && L.indexOf(ride)>=0 && (keep.indexOf(hat)<0)!==(keep.indexOf(ride)<0);
+    if(two){ var a=keep.indexOf(hat)>=0?hat:ride, b=a===hat?ride:hat, bx=4+c.measureText(a.txt).width+fs*0.6;
+      if(bx+c.measureText(b.txt).width<nowX-3){ b.x=bx; b.y=a.y; keep.push(b); } }
+    keep.forEach(function(o){ c.strokeText(o.txt, o.x, o.y+0.5); c.fillStyle=hexA(cols[o.d]||'#dddddd', 0.95); c.fillText(o.txt, o.x, o.y+0.5); });
   }
 
   function render(ctx, w, h, v, colors, sel, sh){
