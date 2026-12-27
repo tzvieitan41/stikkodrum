@@ -762,7 +762,7 @@ function prepUsed(){
 }
 var NOTE_COL=[ACC.kick,ACC.snare,ACC.hh,ACC.hh,ACC.t1,ACC.t2,ACC.ft,ACC.ride,ACC.c1,ACC.c2];
 var DOWN=0, PERIOD=0.5;
-function prep(){ prepBars(); prepUsed(); if(window.NOTA) NOTA.prep(S.beats, S.hits, DOWN, PERIOD); }
+function prep(){ prepBars(); prepUsed(); if(window.NOTA){ NOTA.prep(S.beats, scoreHits(S.hits), DOWN, PERIOD); showScore(); } }
 function prepBars(){
   // the beat period, and which beat starts the bar: kicks on 1 (and 3), snare on 2 and 4, crashes on 1
   var B=S.beats||[], hits=S.hits||[];
@@ -944,6 +944,7 @@ function init(){
   });
   $('viewBtn').addEventListener('click', function(){ setView(!api.on); });
   var nb=$('notesBtn'); if(nb) nb.addEventListener('click', function(){ setNotes(!api.notes); });
+  $('scoreBtn').addEventListener('click', function(){ setScore(!SCORE.full); setMsg(t(SCORE.full?'scoreFullMsg':'scoreBasicMsg')); });
   var nm='lane'; try{ nm=localStorage.getItem('laneMode')||'lane'; }catch(e){}
   setNotes(nm==='notes', true);
   api.setTheme(S.kit);

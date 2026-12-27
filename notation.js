@@ -3,6 +3,19 @@
 // 8th-note triplets when the beat swings. Bar lines come from the beat tracker (4/4). Drum positions are the
 // usual ones for drum kit: kick in the bottom space, floor tom, snare in the third space, toms above it, ride on
 // the top line, hi-hat above the staff and crash on a ledger line (cymbals with x noteheads).
+// Which drums are written: the basic ones (kick, snare, hi-hat), which the app hears well, or all of them (remembered).
+// A drum the person put there while correcting (h.u) is always written.
+var SCORE={full:false};
+try{ SCORE.full=localStorage.getItem('drumScore')==='full'; }catch(e){}
+function scoreHits(H){ return SCORE.full ? H : (H||[]).filter(function(h){ return h.d<=3 || h.u; }); }
+function setScore(full){
+  SCORE.full=!!full; try{ localStorage.setItem('drumScore', SCORE.full?'full':'basic'); }catch(e){}
+  if(window.K3) K3.prep(); showScore();
+}
+function showScore(){
+  var b=$('scoreBtn'), k=SCORE.full?'scoreFull':'scoreBasic'; if(!b) return;
+  b.hidden=!NOTA.model(); b.setAttribute('data-i18n',k); b.textContent=t(k); b.setAttribute('aria-label', t('scoreAria')+': '+t(k)); $('expFull').checked=SCORE.full;
+}
 var NOTA=(function(){
   //           kick snare hhC hhO  t1  t2  ft ride  c1  c2
   var STEP  = [  1,   5,   9,  9,  7,  6,  3,  8,  10, 10];   // half-spaces above the bottom line

@@ -206,7 +206,7 @@ var SHEET=(function(){
     var o=opts(), D=SHEET.plan(o), base=(o.title.replace(/[^\p{L}\p{N} _-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,60)||'StikkoDrum'), F=function(b,n){ return {name:n, blob:b}; };
     var get = kind==='pdf' ? SHEET.pdf(D).then(function(b){ return [F(b,base+'.pdf')]; })
       : kind==='img' ? SHEET.pngs(D).then(function(a){ return a.map(function(b,i){ return F(b, base+(a.length>1?' '+(i+1):'')+'.png'); }); })
-      : Promise.resolve([F(SHEET.midi(S.hits,o),base+'.mid')]);
+      : Promise.resolve([F(SHEET.midi(scoreHits(S.hits),o),base+'.mid')]);
     return get.then(function(a){ made[kind]=a; return a; });
   }
   function save(a){ a.forEach(function(f,i){ setTimeout(function(){ var l=document.createElement('a'); l.href=URL.createObjectURL(f.blob); l.download=f.name; document.body.appendChild(l); l.click(); setTimeout(function(){ URL.revokeObjectURL(l.href); l.remove(); }, 4000); }, i*350); }); }
@@ -227,7 +227,7 @@ var SHEET=(function(){
   function go(kind, btn){ return function(){ if(busy) return; busy=true; btn.classList.add('busy'); $('expNote').textContent=t($('expColors').checked?'expTip':'expNote');
     files(kind).then(deliver).catch(function(e){ console.warn('export: '+(e && e.message || e)); $('expNote').textContent=t('expFail'); if(window.reportProblem) reportProblem('export '+kind, e, false); }).then(function(){ busy=false; btn.classList.remove('busy'); }); }; }
   $('expBtn').addEventListener('click', open); $('expDone').addEventListener('click', closeExport);
-  $('expName').addEventListener('change', paint); $('expHands').addEventListener('change', paint);
+  $('expName').addEventListener('change', paint); $('expHands').addEventListener('change', paint); $('expFull').addEventListener('change', function(){ setScore(this.checked); paint(); });
   try{ $('expColors').checked=localStorage.getItem('drumExpColors')==='1'; }catch(e){}
   $('expColors').addEventListener('change', function(){ try{ localStorage.setItem('drumExpColors', this.checked?'1':'0'); }catch(e){} paint(); }); $('expLoop').addEventListener('change', paint);
   $('expPdf').addEventListener('click', go('pdf',$('expPdf'))); $('expImg').addEventListener('click', go('img',$('expImg'))); $('expMidi').addEventListener('click', go('midi',$('expMidi')));

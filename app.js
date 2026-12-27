@@ -2199,7 +2199,7 @@ function groupAt(t){ return S.hits.filter(function(h){ return Math.abs(h.t-t)<0.
 function replaceAt(t, set){
   S.clean=null;
   S.hits=S.hits.filter(function(h){ return Math.abs(h.t-t)>=0.025; });
-  set.forEach(function(d){ S.hits.push({t:t, d:d, v:0.85}); });
+  set.forEach(function(d){ S.hits.push({t:t, d:d, v:0.85, u:1}); });   // u: the person's own
   S.hits.sort(function(a,b){ return a.t-b.t || a.d-b.d; });
 }
 function groupsAround(t0,t1){
@@ -2416,7 +2416,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.0.1';
+var APP_VERSION = '1.1.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
