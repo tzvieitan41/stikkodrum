@@ -46,5 +46,5 @@ jobs:
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
           M=$(jq -r '.models | map(if . == "current" then . else "tools/bench/models/" + . end) | join(",")' tools/bench/models/eval.json)
-          [ ${{ matrix.sep }} = htd ] && M=tools/bench/models/htd/mix-e5j-p2.json
+          [ ${{ matrix.sep }} = htd ] && M=tools/bench/models/htd/mix-e5j-2.json
           mkdir -p res && DUMP=1 node tools/bench/songs_eval.js data res/${{ matrix.sep }}-${{ matrix.set }} ${{ matrix.sep != 'umx' && '--stem stems' || '' }} --models "$M"
