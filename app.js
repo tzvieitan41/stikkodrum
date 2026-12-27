@@ -435,7 +435,7 @@ function stemPut(db,key,val){ if(!db) return; try{ db.transaction('stems','readw
 // Two stores: 'files' (the song file itself, newest first, at most SONG_MAX) and 'analysis' (the hits found,
 // so the detector does not run again). Nothing leaves the phone. Removing a song also removes its drum track.
 var SONG_MAX=12, SONG_MAX_BYTES=80*1024*1024;
-var ANA_VER=(function(){ var x=document.getElementById('dsp'); return 'a1-'+(x?x.textContent.length:0); })();
+var ANA_VER=(function(){ var x=document.getElementById('dsp'); return 'a2-'+(x?x.textContent.length:0); })();   // (a change that keeps the length, such as 0.5 to 0.8, needs a new number here)
 var songDBp=null;
 function songDB(){
   if(songDBp) return songDBp;
@@ -455,12 +455,20 @@ function idbReq(store, mode, fn){
 }
 function anaGet(key){ return idbReq('analysis','readonly',function(st){ return st.get(key); }).then(function(a){ return a && a.ver===ANA_VER ? a : null; }); }
 function anaPut(key, a){ a.ver=ANA_VER; return idbReq('analysis','readwrite',function(st){ return st.put(a,key); }); }
-// a file name whose UTF-8 was read as Latin letters on its way to the phone ("×©×™×¨" for "שיר"): read it again as it was meant
+// a file name whose UTF-8 was read as other letters on its way to the phone: read it again as it was meant. "שיר" arrives as
+// "×©×™×¨" (Windows), "◊©◊ô◊®" (Mac), "╫⌐╫Ö╫¿" (a zip file), "%D7%A9..." (a link), or as "ùéø" when it was old Windows Hebrew.
 var CP1252='€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+var MACROMAN='ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\u00a0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›\ufb01\ufb02‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\uf8ffÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ', CP437='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0';
 function niceName(n){
-  n=String(n||''); if(!/[\u00c2-\u00f4]/.test(n) || !window.TextDecoder) return n;
-  var b=[], i, c, k; for(i=0;i<n.length;i++){ c=n.charCodeAt(i); k=CP1252.indexOf(n[i]); if(k>=0) c=0x80+k; if(c>255) return n; b.push(c); }
-  try{ return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(b)); }catch(e){ return n; }
+  n=String(n||''); if(/%[c-fC-F][0-9a-fA-F]%[89abAB]/.test(n)) try{ n=decodeURIComponent(n); }catch(e){}
+  if(!/[^\u0000-\u007f]/.test(n) || !window.TextDecoder) return n;
+  function again(tab){ var b=[], i, c, k; for(i=0;i<n.length;i++){ c=n.charCodeAt(i); if(c>127){ k=tab.indexOf(n[i]); if(k>=0) c=0x80+k; else if(tab!==CP1252) return null; } if(c>255) return null; b.push(c); }
+    try{ return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(b)); }catch(e){ return null; } }
+  var r=again(CP1252) || again(MACROMAN) || again(CP437); if(r) return r;
+  // old Hebrew: whole words of à to ú, and none that mixes them with plain letters (so "Café" and "où" stay as they are)
+  if(!/[^\u0000-\u00ff]/.test(n) && /[à-ú]{2}/.test(n) && !/[a-zA-Z][à-ú]|[à-ú][a-zA-Z]/.test(n))
+    try{ return new TextDecoder('windows-1255').decode(new Uint8Array(n.split('').map(function(x){ return x.charCodeAt(0); }))); }catch(e){}
+  return n;
 }
 function songId(f){ return (f.name||'song')+'|'+(f.size||0)+'|'+(f.lastModified||0); }
 function songList(){ return idbReq('files','readonly',function(st){ return st.getAll ? st.getAll() : null; }).then(function(l){ return (l||[]).sort(function(a,b){ return b.last-a.last; }); }); }
@@ -2421,7 +2429,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.1.2';
+var APP_VERSION = '1.1.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

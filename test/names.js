@@ -1,0 +1,6 @@
+// Song names that arrive garbled are shown as they were meant, and good names in every language stay as they are.
+const {chromium}=require('playwright');
+const C=[["×œ×©× ×©×ž×™×™× - ×¨×ž×™.mp3", "לשם שמיים - רמי.mp3"], ["◊ú◊©◊ù ◊©◊û◊ô◊ô◊ù - ◊®◊û◊ô.mp3", "לשם שמיים - רמי.mp3"], ["╫£╫⌐╫¥ ╫⌐╫₧╫Ö╫Ö╫¥ - ╫¿╫₧╫Ö.mp3", "לשם שמיים - רמי.mp3"], ["ìùí ùîééí - øîé.mp3", "לשם שמיים - רמי.mp3"], ["%D7%9C%D7%A9%D7%9D.mp3", "לשם.mp3"], ["לשם שמיים - רמי.mp3", "לשם שמיים - רמי.mp3"], ["Leshem Shamaim.mp3", "Leshem Shamaim.mp3"], ["Café où été.mp3", "Café où été.mp3"], ["Señor niño.mp3", "Señor niño.mp3"], ["Über alles.mp3", "Über alles.mp3"], ["São João – ação.mp3", "São João – ação.mp3"], ["Déjà vu.mp3", "Déjà vu.mp3"], ["À la carte.mp3", "À la carte.mp3"], ["Björk – Jóga.mp3", "Björk – Jóga.mp3"], ["100% Drums.mp3", "100% Drums.mp3"], ["夜.mp3", "夜.mp3"], ["%D7%9C%D7%A9%D7%9D 100%.mp3", "%D7%9C%D7%A9%D7%9D 100%.mp3"]];
+(async()=>{ const b=await chromium.launch(), p=await b.newPage(); await p.goto('http://localhost:8766/index.html'); let ok=true;
+  for(const [a,w] of C){ const g=await p.evaluate(x=>niceName(x),a); if(g!==w) ok=false; console.log(g===w?'ok  ':'FAIL',a,'->',g); }
+  console.log(ok?'all passed':'FAILED'); await b.close(); process.exit(ok?0:1); })();
