@@ -1,1 +1,1 @@
-{"sets": ["songs", "songs-perc", "songs-live", "songs-fills", "songs-room", "songs-prod", "songs-kits"], "seps": ["umx"], "models": ["current", "htd/site-u6a.json", "htd/site-u6ak.json"]}
+{"sets": ["songs", "songs-perc", "songs-live", "songs-fills", "songs-room", "songs-prod", "songs-kits"], "seps": ["htd", "scn"], "models": ["htd/mix-e5j.json", "htd/mix-e5j-s1.json", "htd/mix-e5j-s2.json"]}
