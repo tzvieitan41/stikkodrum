@@ -1,0 +1,56 @@
+# Pictures of every attack (tools/bench/ear.py patch) for the ear, through the three separations: HTDemucs (iPhone app), SCNet
+# (Android app) and the site's own. Seeds 1001-1014 to learn from, 1015-1018 kept for the second look, and the seven test sets
+# (songs-stage: shows filmed on a phone). E-GMD (CC BY 4.0) with generated accompaniment, and recorded kits (branch train-kits).
+# The training itself: ear-train.yml, from this run's artifacts.
+name: Ear data
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/ear-data.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 19
+      matrix:
+        sep: [htd, scn, umx]
+        set: [songs, songs-perc, songs-live, songs-fills, songs-prod, songs-kits, songs-stage, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy soundfile
+          git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
+          S=${{ matrix.set }}; W=test; C="--split test --n 60"
+          case $S in
+            songs) A='--seed 3';; songs-perc) A='--seed 5 --perc 1';; songs-live) A='--seed 7 --perc 0.3 --live 1';; songs-fills) A='--seed 9 --perc 0.3 --fills 1';;
+            songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; songs-stage) A='--seed 17 --perc 0.2 --fills 0.4 --sampled 0.6 --stage 1';;
+            *) W=train; C="--split train --n 130 --seed $S"; case $((S % 4)) in 0) A="--stage 0.5 --sampled 0.6 --kit-vary --perc 0.3 --fills 0.3";; 1) A="--stage 0.4 --fills 0.6 --perc 0.3 --live 0.2";;
+               2) A="--stage 0.3 --produced 0.3 --dance 0.4 --perc 0.3 --fills 0.3";; *) A="--stage 0.5 --sampled 1 --kit-vary --perc 0.2 --room 0.3";; esac;;
+          esac
+          [ $W = train ] && [ $S -gt 1014 ] && W=held
+          echo "OUT=$W-${{ matrix.sep }}-$S" >> $GITHUB_ENV
+          python3 tools/bench/egmd_songs.py data $C --max-dur 30 $A
+      - name: Separate
+        if: matrix.sep != 'umx'
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 onnxruntime soundfile
+          python tools/sep/exp_separate.py ${{ matrix.sep == 'htd' && 'htdemucs' || 'scnet-q8' }} data stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Attacks and their pictures
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p res out && node tools/bench/songs_eval.js data res/part --rows raw.csv ${{ matrix.sep != 'umx' && '--stem stems' || '--savestem stems' }}
+          python tools/bench/ear.py patch data stems raw.csv out/$OUT.npz
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ear-${{ matrix.sep }}-${{ matrix.set }}', path: 'out/*.npz', retention-days: 21, compression-level: 0 }

@@ -218,6 +218,40 @@ def room(mix, rnd):
                                  'directToEcho': round(drr, 1), 'snr': round(snr, 1)}
 
 
+def stage(d, band, rnd):
+    """A show filmed on a phone: the drums in the room, near or far, the band over the loudspeakers, and what a phone's
+    microphone and its automatic level make of it (the lows gone, a hump in the middle, the highs down, everything
+    pulled up between the loud hits, a little distortion). Mono. The direct sound arrives first: labels stay."""
+    mono = lambda x: x.mean(1) if x.ndim == 2 else x
+    U = lambda a, b: float(rnd.uniform(a, b))
+    def hall(x, rt60, drr, top):
+        n = int(1.1 * rt60 * SR); t = np.arange(n) / SR; ir = rnd.standard_normal(n) * np.exp(-6.9 * t / rt60); ir[:int(0.004 * SR)] = 0
+        b, a = butter(1, top / (SR / 2), 'low'); ir = lfilter(b, a, ir); e = np.sqrt((ir ** 2).sum())
+        for _ in range(rnd.randint(4, 10)): ir[int(U(0.002, 0.04) * SR)] += U(0.1, 0.35) * rnd.choice([-1, 1]) * e
+        ir *= np.sqrt(10 ** (-drr / 10) / ((ir ** 2).sum() + 1e-12)); ir[0] = 1.0
+        return fftconvolve(x, ir)[:len(x)]
+    def bell(x, f, g, q):
+        A = 10 ** (g / 40); w = 2 * np.pi * f / SR; al = np.sin(w) / (2 * q); c = np.cos(w)
+        return lfilter(np.array([1 + al * A, -2 * c, 1 - al * A]) / (1 + al / A), np.array([1 + al / A, -2 * c, 1 - al / A]) / (1 + al / A), x)
+    rms = lambda x: float(np.sqrt((x ** 2).mean()) + 1e-9)
+    d, band = mono(d), mono(band); rt = U(0.3, 1.3); near = U(-4, 12); far = U(-9, 3); lev = U(0.5, 2.6)
+    b, a = butter(2, [U(50, 110) / (SR / 2), U(8000, 15000) / (SR / 2)], 'band'); pa = lfilter(b, a, band)
+    x = hall(d / rms(d), rt, near, U(4000, 9000)) + lev * hall(pa / rms(pa), rt * U(1, 1.5), far, U(3000, 7000))
+    cut = U(50, 260); b, a = butter(rnd.randint(1, 3), cut / (SR / 2), 'high'); x = lfilter(b, a, x)
+    for f, g, q in ((U(250, 900), U(-4, 10), U(.5, 1.2)), (U(1000, 3500), U(-6, 10), U(.5, 1.5)), (U(4000, 9000), U(-10, 7), U(.5, 1.2))): x = bell(x, f, g, q)
+    air = U(-16, 3); b, a = butter(1, U(6000, 11000) / (SR / 2), 'low'); lo = lfilter(b, a, x); x = lo + (x - lo) * 10 ** (air / 20)
+    x = x / (np.percentile(np.abs(x), 99.8) + 1e-9)
+    # the automatic level: fast down, slow up, worked out every 1.5 ms
+    H = 64; m = len(x) // H + 1; p = np.sqrt((np.pad(x, (0, m * H - len(x))).reshape(m, H) ** 2).mean(1)); up = np.exp(-H / SR / U(0.06, 0.4)); env = np.empty(m); e = 0.0
+    for i in range(m): e = max(p[i], e * up); env[i] = e
+    th, ratio = 10 ** (U(-30, -8) / 20), U(2, 9); g = np.minimum(1, (np.maximum(env, 1e-6) / th) ** (1 / ratio - 1)); x = x * np.interp(np.arange(len(x)), np.arange(m) * H + H / 2, g)
+    x = x / (np.percentile(np.abs(x), 99.9) + 1e-9); dr = U(0.6, 2.2); x = np.tanh(dr * x) / np.tanh(dr)
+    top = U(12500, 18000); b, a = butter(6, top / (SR / 2), 'low'); x = lfilter(b, a, x)
+    snr = U(24, 48); pink = lfilter([0.049922035, -0.095993537, 0.050612699, -0.004408786], [1, -2.494956002, 2.017265875, -0.522189400], rnd.standard_normal(len(x)))
+    x = (x + pink * rms(x) / rms(pink) * 10 ** (-snr / 20)).astype(np.float32)
+    return np.stack([x, x], 1), {'rt60': round(rt, 2), 'drums': round(near, 1), 'band': round(far, 1), 'level': round(lev, 2), 'lowCut': round(cut), 'air': round(air, 1), 'top': round(top)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out'); ap.add_argument('--split', default='test'); ap.add_argument('--n', type=int, default=60)
@@ -226,6 +260,7 @@ def main():
     ap.add_argument('--live', type=float, default=0, help='share of songs made into a concert recording: applause before/after, the hall, clapping along (crowd.py)')
     ap.add_argument('--fills', type=float, default=0, help='share of songs with 1-3 drum fills (toms, crashes) spliced into the groove, as in real songs')
     ap.add_argument('--room', type=float, default=0, help='share of songs heard by a phone from a speaker across a room (listening to a song)')
+    ap.add_argument('--stage', type=float, default=0, help='share of songs filmed on a phone at a show: drums in the room, the band over loudspeakers')
     ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
     ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
     ap.add_argument('--sampled', type=float, default=0, help="share of songs whose drummer's notes (with fills) are played on recorded acoustic kits (sampled.py; training and test songs have different kits)")
@@ -371,8 +406,11 @@ def main():
             pedal = [[round(t + pre, 4), v] for t, v in pedal]
             live['musicStart'] = round(pre, 3); live['musicEnd'] = round(pre + len(d) / SR, 3)
         heard = None
+        grnd = np.random.RandomState(a.seed * 1000 + i + 800000)   # own random stream again
+        if a.stage > 0 and live is None and grnd.random_sample() < a.stage:
+            mix, heard = stage(d, mix - d if mix.ndim == d.ndim else mix, grnd)
         rrnd = np.random.RandomState(a.seed * 1000 + i + 700000)   # own random stream again
-        if a.room > 0 and rrnd.random_sample() < a.room:
+        if a.room > 0 and heard is None and rrnd.random_sample() < a.room:
             mix, heard = room(mix, rrnd)
         gain = 0.89 / max(1e-6, np.abs(mix).max()); mix *= gain
         if not a.labels_only:

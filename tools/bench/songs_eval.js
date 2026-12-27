@@ -6,6 +6,7 @@
 //   --crowd:  also writes the audience numbers of every half second (8 numbers + 1 = audience only, 0 = music,
 //             2 = both), first model only: what the audience detector (CROWD in index.html) is trained on.
 //   --hits FILE: also writes every drawn hit of every song (first model only).
+//   --savestem DIR: writes the app's own drum track of every song there (16-bit mono wav, first model only).
 //   --stem DIR: the drum track comes from DIR/<song>.wav (made elsewhere, e.g. by another separation model, or the
 //             drums alone) instead of the app's own separation; everything after it runs as in the app.
 // Needs the app served at http://localhost:8766/ (python3 -m http.server 8766 in the repo).
@@ -14,7 +15,8 @@ const fs = require('fs'), path = require('path');
 const S = require('./score.js');
 const args = process.argv.slice(2), dir = args[0], out = args[1];
 const opt = k => { const i = args.indexOf(k); return i > 0 ? args[i + 1] : null; };
-const models = (opt('--models') || 'current').split(','), rowsFile = opt('--rows'), crowdFile = opt('--crowd'), stemDir = opt('--stem'), hitsFile = opt('--hits'), allHits = {};
+const models = (opt('--models') || 'current').split(','), rowsFile = opt('--rows'), crowdFile = opt('--crowd'), stemDir = opt('--stem'), hitsFile = opt('--hits'), allHits = {}, saveStem = opt('--savestem');
+if (saveStem) fs.mkdirSync(saveStem, { recursive: true });
 const root = path.join(__dirname, '..', '..');
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith('.drums.wav')).sort();
 (async () => {
@@ -53,6 +55,11 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav') && !f.endsWith(
       try { await p.waitForFunction(() => window.__drum && (__drum.hits.length > 0 || __drum.loading === false) && document.getElementById('overlay').hidden, { timeout: 600000 }); }
       catch (e) { console.error('timeout', f); await ctx.close(); continue; }
       const r = await p.evaluate(() => ({ hits: __drum.hits.map(h => ({ t: h.t, d: h.d, a: h.a, db: h.db, sp: h.sp })), raw: __drum.rawP, beats: (__drum.beats||[]).map(t => +(+t).toFixed(3)), down: __drum.down, tempi: __drum.tempi, ev: (__drum.stemEvents || []), sep: __drum.sepOk, why: window.S && S.sepWhy || '', dur: __drum.duration, crowd: __drum.crowd || [] }));
+      if (saveStem && mi === 0) {
+        const g = await p.evaluate(() => { const b = S.stem; if (!b) return null; const n = b.length, a = b.getChannelData(0), c = b.numberOfChannels > 1 ? b.getChannelData(1) : a, o = new Int16Array(n);
+          for (let i = 0; i < n; i++) o[i] = Math.max(-32768, Math.min(32767, Math.round((a[i] + c[i]) * 16384))); const u = new Uint8Array(o.buffer); let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return [b.sampleRate, btoa(t)]; });
+        if (g) { const d = Buffer.from(g[1], 'base64'), h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(g[0], 24); h.writeUInt32LE(g[0] * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); fs.writeFileSync(path.join(saveStem, f), Buffer.concat([h, d])); }
+      }
       await ctx.close();
       secs += r.dur || 0; if (!r.sep) { if (sepFail < 5) console.error('no drum track', f, r.why); sepFail++; }
       // the hi-hat pedal (d 10) is scored on its own, against the songs' pedal times (30 ms, as the rows)
