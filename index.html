@@ -837,6 +837,7 @@ function classify(frames, spec, Sp, env){
   // reads it best on held-out drummers. MODEL.th then holds, per drum, the threshold of the network it comes from.
   if(PRS && MODEL.base) ev.forEach(function(e,i){ var pb=mlp(e.x, MODEL.base); MODEL.base.use.forEach(function(c){ PRS[i][c]=pb[c]; }); });
   if(PRS && MODEL.th && MODEL.tomRun) tomRun(ev, PRS, MODEL.th, MODEL.tomRun);
+  if(PRS && MODEL.th && MODEL.pulse) steadyCymbals(ev, PRS, MODEL.th, MODEL.pulse);
 
   // adaptive threshold for "how percussive is the low band" (kick vs. bass-note change)
   var strongPm=ev.filter(function(e){return e.r[0]>0.7&&e.dec[0]<0.45;}).map(function(e){return e.pm;}).sort(function(a,b){return a-b;});
@@ -963,6 +964,25 @@ function tomRun(ev, PRS, th, R){
     while(j<sure.length-1 && sure[j+1]<=t) j++;
     var d=Math.min(Math.abs(sure[j]-t), j+1<sure.length ? Math.abs(sure[j+1]-t) : 9);
     if(d<=R.w) e.runTom=true; });
+}
+// Better a cymbal missing than one nobody played. A drummer plays the hi-hat and the ride as a steady pulse, so an attack
+// the network half hears is drawn when it falls into a pulse of sure ones, and one it is fairly sure of, but which stands
+// alone, is not. R[drum] = {sure, half, lone}; the pulse: the hit's distance to some sure one (up to 1.05 s) repeats itself
+// at 3 or more of the places one and two steps before and after. A crash comes with a kick or a snare (R.crash).
+function steadyCymbals(ev, PRS, th, R){
+  var T=ev.map(function(e){ return e.t*HOP/SR; });
+  [[2,R.hat],[7,R.ride]].forEach(function(q){ var c=q[0], K=q[1]; if(!K) return;
+    var p=PRS.map(function(r){ return r[c]; }), s=T.filter(function(t,i){ return p[i]>K.sure; });
+    var near=function(x){ var a=0, b=s.length; while(a<b){ var m=(a+b)>>1; if(s[m]<x) a=m+1; else b=m; }
+      return Math.min(a<s.length ? s[a]-x : 9, a>0 ? x-s[a-1] : 9); };
+    p.forEach(function(v,i){ var on=v>K.lone;
+      if(!on && v>K.half && s.length>=4){ var best=0, need=v>K.sure?2:3;
+        for(var j=0;j<s.length && best<need;j++){ var d=Math.abs(s[j]-T[i]); if(d<0.1 || d>1.05) continue;
+          for(var k=0,m=-2;m<=2;m++) if(m && near(T[i]+m*d)<0.03) k++;
+          if(k>best) best=k; }
+        on=best>=need; }
+      PRS[i][c] = on ? Math.max(v, th[c]*1.001) : Math.min(v, th[c]*0.999); }); });
+  if(R.crash) PRS.forEach(function(r){ if(Math.max(r[0],r[1])<R.crash) r[8]=Math.min(r[8], th[8]*0.999); });
 }
 function mlp(x, net){
   var M=net||MODEL, a=x.map(function(v,i){ return (v-M.mean[i])/(M.scale[i]||1); });
