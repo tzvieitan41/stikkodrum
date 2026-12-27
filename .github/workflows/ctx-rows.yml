@@ -24,7 +24,7 @@ jobs:
         with: { python-version: '3.11' }
       - name: Songs
         run: |
-          pip install --quiet remotezip "numpy<2" scipy
+          pip install --quiet remotezip "numpy<2" scipy soundfile
           S=${{ matrix.seed }}
           case $((S % 5)) in 0) A="--perc 0.3 --fills 0.3";; 1) A="--perc 0.4 --live 0.3 --fills 0.6";; 2|3) A="--produced 0.35 --dance 0.45 --perc 0.4 --live 0.1 --fills 0.3";; *) A="--perc 0.4 --live 0.2 --fills 0.6 --room 0.4";; esac
           python3 tools/bench/egmd_songs.py songs --split train --n 150 --seed $S --max-dur 30 $A
