@@ -12,7 +12,7 @@ var SHEET=(function(){
   function plan(opts){
     var M=NOTA.model(); if(!M) return null;
     var n, first=1e9, last=-1, lo=M.down>0?-1:0, hi=Math.floor((M.nb-1-M.down)/4), k0=function(n){ return M.down+4*n; };
-    var rest=function(n){ for(var k=k0(n);k<k0(n)+4;k++) if(!NOTA.empty(k)) return false; return true; };
+    var rest=function(n){ if(M.fill(n)) return false; for(var k=k0(n);k<k0(n)+4;k++) if(!NOTA.empty(k)) return false; return true; };
     for(n=lo;n<=hi;n++) if(!rest(n)){ first=Math.min(first,n); last=n; }
     if(last<first) return null;
     if(first>=0) first=0;                                  // a song whose drums come in late starts with a rest of so many bars
@@ -52,6 +52,7 @@ var SHEET=(function(){
       if(row.items[0].n>0) text(String(row.items[0].n+1), L, b-4*G-9, 16, {col:'#555'});
       row.items.forEach(function(it, i){
         var x0=x+i*w, last=(it.n+Math.max(1,it.rest)-1===D.last);
+        if(!(it.rest>1) && D.M.fill(it.n)) text(t('fillMark'), x0+w/2, y+4, 15, {a:'center', w:600, col:'#555'});
         D.marks.forEach(function(m){ if(m[0]>=it.n && m[0]<it.n+Math.max(1,it.rest)) mark(m[1], x0+6, y+6, 0.8); });
         if(it.rest>1){ c.fillStyle=ink; c.fillRect(x0+w*0.2,b-2.45*G,w*0.6,0.9*G); line(x0+w*0.2,b-3*G,x0+w*0.2,b-G,2); line(x0+w*0.8,b-3*G,x0+w*0.8,b-G,2);
           text(String(it.rest), x0+w/2, b-4*G-8, 26, {a:'center',w:700,f:'Times New Roman,Times,serif'}); }
