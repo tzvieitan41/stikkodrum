@@ -880,9 +880,9 @@ function classify(frames, spec, Sp, env){
     }
     // the left foot closing the hi-hat ("chick"), when no stick plays the hi-hat here: d 10
     if(ped && !(cyms && (cyms.indexOf(2)>=0 || cyms.indexOf(3)>=0))) hits.push({t:tS, d:10, v:vel(Math.min(1,hi)), lp:false});
+    e.vs=[vel(low), vel(Math.max(mid,mh)), vel(Math.max(lmid,mid,low)), vel(hi)];   // how loud, as each kind of drum (secondLook)
     if(!kick && !snare && !tom && !cymbal) return;
     var lowOnly = kick && !snare && !cymbal && !tom, n0=hits.length;
-    e.vs=[vel(low), vel(Math.max(mid,mh)), vel(Math.max(lmid,mid,low)), vel(hi)];   // how loud, as each kind of drum (secondLook)
     if(kick) hits.push({t:tS, d:0, v:vel(low), lp:lowOnly});
     if(snare) hits.push({t:tS, d:1, v:vel(Math.max(mid,mh)), lp:false, ax:e.ax, xa:e.x, sp:pr?pr:0});
     if(tom){ var h={t:tS, d:tomCls>0?tomCls:5, v:vel(Math.max(lmid,mid,low)), lp:false, pitch:e.pitch, fixed:tomCls>0}; hits.push(h); if(!h.fixed) toms.push(h); }
