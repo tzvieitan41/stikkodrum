@@ -585,7 +585,7 @@ function analyze(input, inSr){
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
   var gshift = LIVE ? 0 : (snapToGrid(hits, tempo.beats) || 0);
   hits.sort(function(a,b){return a.t-b.t || a.d-b.d;});
-  var out = hits.map(function(h){ var o={t:Math.round(h.t*10000)/10000, d:h.d, v:Math.round(h.v*100)/100}; if(h.a) o.a=h.a; if(LIVE) o.L=Math.round((h.lv||-99)*10)/10; if(h.x) o.x=h.x.map(function(v){return Math.round(v*1e4)/1e4;}); return o; });
+  var out = hits.map(function(h){ var o={t:Math.round(h.t*10000)/10000, d:h.d, v:Math.round(h.v*100)/100}; if(h.a) o.a=h.a; if(h.sp){ o.sp=h.sp; o.db=h.db; } if(LIVE) o.L=Math.round((h.lv||-99)*10)/10; if(h.x) o.x=h.x.map(function(v){return Math.round(v*1e4)/1e4;}); return o; });
   progress(1);
   return {crowd:crowd, hits:out, bpm:tempo.bpm, beats:tempo.beats.map(function(b){ return Math.round((b+gshift)*1000)/1000; }), onsets:frames.map(function(f){return Math.round(f*HOP/SR*1000)/1000;}), model:(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.th)?'real':''};
 }
