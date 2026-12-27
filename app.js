@@ -273,7 +273,7 @@ function loadFile(file, fromList){
         if(token!==S.fileToken) return null;
         return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, (long||lowMem)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
-          if(rm) S.crowd=rm.crowd||null;
+          S.rawP=rs.raw; if(rm) S.crowd=rm.crowd||null;
           var out = rm && {hits:crowdGate(timeFix(mergeHits(rs.hits, rm.hits, rs.onsets||[], rs.model==='real')), rm.crowd), bpm:rs.bpm||rm.bpm, beats:(rs.beats&&rs.beats.length?rs.beats:rm.beats)||[]};
           if(out && token===S.fileToken) anaPut(S.songKey, {hits:out.hits, bpm:out.bpm, beats:out.beats, stemOnsets:S.stemOnsets, stemEvents:S.stemEvents, stemRel:S.stemRel});
           return out;

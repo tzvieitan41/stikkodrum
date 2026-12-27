@@ -566,7 +566,7 @@ self.onmessage = function(e){
     var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; })}; }) : null;
     // with a song-relative model: this song's snare and kick (46 numbers each), so a correction can be retrained on
     var rnd=function(a){ return a ? a.map(function(v){ return Math.round(v*1e4)/1e4; }) : null; }, rel = STEM && self.__rel ? {s:rnd(self.__rel.s), k:rnd(self.__rel.k)} : null;
-    self.postMessage({type:'done', crowd:r.crowd, hits:r.hits, bpm:r.bpm, beats:r.beats, onsets:r.onsets, model:r.model, events:evs, rel:rel, debug:e.data.debug?{ev:self.__ev, frames:self.__frames}:null}); self.__ev=null; self.__rel=null;
+    self.postMessage({type:'done', crowd:r.crowd, hits:r.hits, bpm:r.bpm, beats:r.beats, onsets:r.onsets, model:r.model, raw:self.__raw, events:evs, rel:rel, debug:e.data.debug?{ev:self.__ev, frames:self.__frames}:null}); self.__ev=null; self.__rel=null;
   }catch(err){ self.postMessage({type:'error', message:String(err && err.stack || err)}); }
 };
 function progress(p){ self.postMessage({type:'progress', p:p}); }
@@ -836,6 +836,7 @@ function classify(frames, spec, Sp, env){
   // some drums can come from a second, plain network (MODEL.base, its own thresholds): each drum from the one that
   // reads it best on held-out drummers. MODEL.th then holds, per drum, the threshold of the network it comes from.
   if(PRS && MODEL.base) ev.forEach(function(e,i){ var pb=mlp(e.x, MODEL.base); MODEL.base.use.forEach(function(c){ PRS[i][c]=pb[c]; }); });
+  self.__raw = PRS ? ev.map(function(e,i){ return [+(e.t*HOP/SR).toFixed(3)].concat(PRS[i].map(function(p){ return Math.round(100*p); })); }) : null;
   if(PRS && MODEL.th && MODEL.tomRun) tomRun(ev, PRS, MODEL.th, MODEL.tomRun);
   if(PRS && MODEL.th && MODEL.pulse) steadyCymbals(ev, PRS, MODEL.th, MODEL.pulse);
 
