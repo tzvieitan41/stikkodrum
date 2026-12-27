@@ -1,1 +1,1 @@
-{"sets": ["songs", "songs-perc", "songs-live", "songs-fills", "songs-room", "songs-prod", "songs-kits"], "seps": ["htd", "scn"], "models": ["htd/mix-e5j-p1.json", "htd/mix-e5j-p2.json"], "note": "with steadyCymbals in the page"}
+{"sets": ["songs", "songs-perc", "songs-live", "songs-fills", "songs-room", "songs-prod", "songs-kits"], "seps": ["umx"], "models": ["htd/site-h7b-p1.json", "htd/site-h7b-p2.json"]}
