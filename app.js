@@ -358,7 +358,7 @@ function loadFile(file, fromList){
       if(stem){ S.stem=stem; S.sepOk=true; listenReady(100); if(S.htdEarly) setMsg(t('htdLast')); }
       if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null;   // the demo song comes with its own hits and drum track
         return file.demo.drums.then(function(ab){ return ab && decode(ab); }).then(function(b){ if(b && token===S.fileToken) S.ownDrums=b; }, function(){}).then(function(){ return demoInTime(file.demo, buf); }); }
-      if(!stem){ setMsg(t('sepFailed')); if(window.reportProblem) reportProblem('separation', S.sepWhy||'unknown', true, t('sepFailed')); }
+      if(!stem){ var why=S.sepWhy||'unknown', say=t(/fetch|load failed|import|MIME|network/i.test(why)?'sepNet':'sepFailed'); setMsg(say); if(window.reportProblem) reportProblem('separation', why, true, say); }
       // 2) find every hit in the drum track
       if(!S.htdEarly) overlay(true,t('analyzing'),0.05);
       if(!stem) return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false); }); })
@@ -706,7 +706,12 @@ function separatePool(mix, token){
       if(w.cur>=0) queue.unshift(w.cur); w.cur=-1; try{ w.terminate(); }catch(e){}
       S.sepWorkers=S.sepWorkers.filter(function(x){ return x!==w; });
       console.warn('separation worker stopped', why);
-      if(!S.sepWorkers.length) return end(null, why);
+      if(!S.sepWorkers.length){
+        if(done || loadP>=0.18 || tries>=2) return end(null, why);
+        tries++; more=false;   // the engine or the model did not come down: a new worker asks for it again
+        setTimeout(function(){ if(finished) return; if(token!==S.fileToken){ finished=true; return res(null); } spawn(); }, 1500*tries);
+        return;
+      }
       S.sepWorkers.forEach(function(x){ if(x.cur<0) give(x); });
     }
     function got(w, m){
@@ -719,7 +724,7 @@ function separatePool(mix, token){
     }
     // the first copy starts alone: the first time, it downloads the model and keeps it on the phone, and the
     // others then load it from there (and their start-up memory does not all land at once)
-    var more=false;
+    var more=false, tries=0;
     function spawn(){
       var w; try{ w=new Worker('separator-worker.js'); }catch(e){ if(!S.sepWorkers.length) end(null, 'worker: '+e.message); return; }
       w.cur=-1; S.sepWorkers.push(w);
@@ -2416,7 +2421,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.1.1';
+var APP_VERSION = '1.1.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

@@ -188,7 +188,7 @@ var SHEET=(function(){
   function paint(){ made={}; var D=SHEET.plan(opts()), box=$('expPages'); box.textContent='';
     ['expPdf','expImg','expMidi'].forEach(function(id){ $(id).disabled=!D; });
     if(!D){ $('expNote').textContent=t('expEmpty'); return; }
-    $('expNote').textContent=t(D.colors?'expTip':'expNote');
+    note(D.colors);
     var w=box.clientWidth||320, dpr=Math.min(2,window.devicePixelRatio||1);
     for(var p=0;p<D.pages.length && p<3;p++){ var v=SHEET.canvasPage(D,p,w*dpr/D.W); v.style.width='100%'; box.appendChild(v); }   // the first pages are enough to look at
     if(D.colors){ v=SHEET.canvasPage(D,D.pages.length,w*dpr/D.W); v.style.width='100%'; box.appendChild(v); }
@@ -224,7 +224,9 @@ var SHEET=(function(){
       if(e && e.name==='AbortError') return; if(e && e.name==='NotAllowedError'){ $('expNote').textContent=t('expReady'); return; } save(a); });   // making the file took longer than the browser lets a tap last: it is ready for a second tap
     save(a); return Promise.resolve();
   }
-  function go(kind, btn){ return function(){ if(busy) return; busy=true; btn.classList.add('busy'); $('expNote').textContent=t($('expColors').checked?'expTip':'expNote');
+  // under the page: a tip or, when the drums could not be separated, that this page has many mistakes and what to do
+  function note(colors){ var bad=!S.sepOk && !S.isDemo; $('expNote').textContent=t(bad?'expNoSep':(colors?'expTip':'expNote')); $('expNote').classList.toggle('bad', bad); }
+  function go(kind, btn){ return function(){ if(busy) return; busy=true; btn.classList.add('busy'); note($('expColors').checked);
     files(kind).then(deliver).catch(function(e){ console.warn('export: '+(e && e.message || e)); $('expNote').textContent=t('expFail'); if(window.reportProblem) reportProblem('export '+kind, e, false); }).then(function(){ busy=false; btn.classList.remove('busy'); }); }; }
   $('expBtn').addEventListener('click', open); $('expDone').addEventListener('click', closeExport);
   $('expName').addEventListener('change', paint); $('expHands').addEventListener('change', paint); $('expFull').addEventListener('change', function(){ setScore(this.checked); paint(); });
