@@ -580,6 +580,7 @@ function analyze(input, inSr){
   var frames = detectEvents(env);     progress(0.76); self.__frames=frames;
   var hits = classify(frames, spec, Sp, env); progress(0.82);
   var crowd = (STEM || LIVE) ? null : crowdFeatures(spec, Sp, env, frames);
+  if(STEM && self.__sec && MODEL.second){ var B2=trackBars(hits, x.length/SR), hh=B2 && secondLook(self.__sec, B2, MODEL.second); if(hh) hits=hh; } self.__sec=null;
   refineTimes(hits, x); hits=dedupe(hits); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
@@ -837,6 +838,7 @@ function classify(frames, spec, Sp, env){
   // reads it best on held-out drummers. MODEL.th then holds, per drum, the threshold of the network it comes from.
   if(PRS && MODEL.base) ev.forEach(function(e,i){ var pb=mlp(e.x, MODEL.base); MODEL.base.use.forEach(function(c){ PRS[i][c]=pb[c]; }); });
   self.__raw = PRS ? ev.map(function(e,i){ return [+(e.t*HOP/SR).toFixed(3)].concat(PRS[i].map(function(p){ return Math.round(100*p); })); }) : null;
+  self.__sec = PRS && MODEL.second ? {ev:ev, P:PRS.map(function(p){ return p.map(function(v){ return Math.round(v*100)/100; }); })} : null;
   if(PRS && MODEL.th && MODEL.tomRun) tomRun(ev, PRS, MODEL.th, MODEL.tomRun);
   if(PRS && MODEL.th && MODEL.pulse) steadyCymbals(ev, PRS, MODEL.th, MODEL.pulse);
 
@@ -880,6 +882,7 @@ function classify(frames, spec, Sp, env){
     if(ped && !(cyms && (cyms.indexOf(2)>=0 || cyms.indexOf(3)>=0))) hits.push({t:tS, d:10, v:vel(Math.min(1,hi)), lp:false});
     if(!kick && !snare && !tom && !cymbal) return;
     var lowOnly = kick && !snare && !cymbal && !tom, n0=hits.length;
+    e.vs=[vel(low), vel(Math.max(mid,mh)), vel(Math.max(lmid,mid,low)), vel(hi)];   // how loud, as each kind of drum (secondLook)
     if(kick) hits.push({t:tS, d:0, v:vel(low), lp:lowOnly});
     if(snare) hits.push({t:tS, d:1, v:vel(Math.max(mid,mh)), lp:false, ax:e.ax, xa:e.x, sp:pr?pr:0});
     if(tom){ var h={t:tS, d:tomCls>0?tomCls:5, v:vel(Math.max(lmid,mid,low)), lp:false, pitch:e.pitch, fixed:tomCls>0}; hits.push(h); if(!h.fixed) toms.push(h); }
@@ -1083,6 +1086,138 @@ function artNet(M, x){
 }
 
 // ---------- move each onset back to the start of its attack (time domain, ~1 ms) ----------
+// ---------- the second look ----------
+// The hit model hears one attack at a time. A drummer repeats himself: what sounded at the same place one beat, one bar
+// or four bars away says a lot about an attack that is hard to hear. A small network (MODEL.second, tools/bench/second.py)
+// reads the first model's answers around every attack and the place in the bar, and decides every drum again.
+var LAGS=[-.25,.25,-.5,.5,-.75,.75,-1,1,-1.5,1.5,-2,2,-3,3,-4,4,-8,8,-12,12,-16,16];
+function secondLook(R, B, N){
+  var ev=R.ev, P=R.P, n=ev.length, b=B.beats, nb=b.length, down=B.down||0, i, j, k, d, l; if(n<12 || nb<8) return null;
+  var lg=function(p){ return Math.log((p+0.01)/(1.01-p)); }, T=ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }), U=new Float64Array(n);
+  for(i=0,j=0;i<n;i++){ while(j<nb-2 && b[j+1]<=T[i]) j++; U[i]=j+(T[i]-b[j])/(b[j+1]-b[j]); }
+  var mean=new Float64Array(9), tot=new Float64Array(16*9), slot=new Int32Array(n), res=new Float64Array(n), lo=Infinity, hi=-Infinity;
+  for(i=0;i<n;i++){ var q=((U[i]-down)%4+4)%4, r4=even(q*4), bar=Math.floor((U[i]-down)/4+1e-6); slot[i]=((r4%16)+16)%16; res[i]=Math.abs(q*4-r4); if(bar<lo) lo=bar; if(bar>hi) hi=bar; for(d=0;d<9;d++){ mean[d]+=P[i][d]/n; tot[slot[i]*9+d]+=P[i][d]; } }
+  var bars=Math.max(1,hi-lo+1), out=[];
+  for(i=0;i<n;i++){
+    var x=[]; for(d=0;d<9;d++) x.push(lg(P[i][d]));
+    for(l=0;l<LAGS.length;l++){ var a=low(U[i]+LAGS[l]-.09), z=low(U[i]+LAGS[l]+.09), m=[0,0,0,0,0,0,0,0,0]; for(k=a;k<z;k++) for(d=0;d<9;d++) if(P[k][d]>m[d]) m[d]=P[k][d]; for(d=0;d<9;d++) x.push(m[d]); x.push(z>a?1:0); }
+    for(k=0;k<16;k++) x.push(slot[i]===k?1:0); x.push(res[i]);
+    for(d=0;d<9;d++) x.push((tot[slot[i]*9+d]-P[i][d])/Math.max(1,bars-1));
+    for(d=0;d<9;d++) x.push(mean[d]);
+    x.push(Math.min(1,i?U[i]-U[i-1]:1), Math.min(1,i<n-1?U[i+1]-U[i]:1));
+    out.push(net(x)); }
+  function even(v){ var f=Math.floor(v), e=v-f; return e<.5?f:e>.5?f+1:(f%2?f+1:f); }   // halves go to the even side, as in numpy
+  function low(v){ var p=0, h=n; while(p<h){ var c=(p+h)>>1; if(U[c]<v) p=c+1; else h=c; } return p; }
+  function lin(v,W,o){ var y=o.slice(), a, c; for(a=0;a<W.length;a++){ var w=W[a], t=y[a]; for(c=0;c<w.length;c++) t+=v[c]*w[c]; y[a]=t; } return y; }
+  function net(x){ var v=x.map(function(u,c){ return (u-N.mu[c])/N.sd[c]; }), y=lin(lin(v,N.a,N.ab).map(function(u){ return Math.max(0,u); }),N.b,N.bb).map(function(u){ return Math.max(0,u); }), o=lin(y,N.c,N.cb); return o.map(function(u,c){ return 1/(1+Math.exp(-(x[c]*N.k[c]+u))); }); }
+  var th=N.th, hits=[];
+  ev.forEach(function(e,i){
+    var p=out[i], t=e.t*HOP/SR, on=function(c){ return p[c]>th[c]; }, best=function(a){ var w=-1, v=1; a.forEach(function(c){ if(p[c]/th[c]>v){ v=p[c]/th[c]; w=c; } }); return w; };
+    var tom=best([4,5,6]), hat=best([2,3]), cym=best([7,8]), only=on(0) && !on(1) && tom<0 && hat<0 && cym<0;
+    if(on(0)) hits.push({t:t, d:0, v:e.vs[0], lp:only, x:e.x});
+    if(on(1)) hits.push({t:t, d:1, v:e.vs[1], lp:false, ax:e.ax, xa:e.x, x:e.x});
+    if(tom>0) hits.push({t:t, d:tom, v:e.vs[2], lp:false, x:e.x});
+    [hat,cym].forEach(function(c){ if(c>0) hits.push({t:t, d:c, v:e.vs[3], lp:false, ax:e.ax, xa:e.x, lv:e.ax[20], x:e.x}); }); });
+  hits.filter(function(h){ return h.d===8; }).forEach(function(c,i,a){ if(i>0 && c.t-a[i-1].t<0.6 && a[i-1].d===8) c.d=9; });   // two crash cymbals take turns
+  return hits;
+}
+
+// ---------- beats and bars ----------
+// The beats and the bar lines come from the hits themselves: how likely a kick, a snare, a tom, a time-keeping cymbal
+// or a crash is at every place of a bar (BARS: three kinds of bars, learned from the Groove MIDI Dataset, CC BY 4.0,
+// tools/bench/bars.py), at any tempo from 54 to 216. The best path through the song is found over tempo and place in the bar
+// together, so a song may change its tempo, and bars of rest do not lose the count.
+var BARS=[182,124,58,22,9,6,6,8,10,15,27,38,39,30,24,28,40,53,53,38,24,22,33,44,43,29,14,8,11,17,21,18,16,22,39,56,55,40,28,27,31,35,37,34,31,39,67,101,103,68,31,15,16,24,27,23,19,27,48,69,71,52,34,27,28,30,27,20,16,21,35,46,43,28,14,9,14,23,26,22,17,21,36,51,52,39,27,24,25,26,25,23,29,58,118,178,13,9,5,4,4,6,8,9,7,6,5,5,6,5,6,7,7,7,6,6,13,39,98,165,182,126,57,20,8,6,5,5,4,4,7,9,9,8,8,11,16,20,21,16,12,14,21,29,27,18,9,5,8,13,18,19,15,12,11,13,14,16,20,22,21,17,13,10,14,39,94,155,168,117,54,21,11,12,14,14,12,12,16,22,23,20,18,20,24,26,23,17,12,11,12,14,189,133,65,33,36,53,62,55,47,56,90,133,139,101,66,61,72,80,71,48,33,47,99,163,181,130,63,31,39,64,80,76,64,63,91,137,152,120,87,83,92,95,81,53,35,51,110,180,195,137,66,35,45,73,89,84,69,68,99,144,150,105,60,49,60,71,63,42,30,49,106,173,188,132,63,32,39,61,69,59,47,53,85,129,140,108,75,68,77,80,68,45,32,53,112,178,6,6,5,3,2,2,2,3,2,2,2,2,2,2,1,1,1,1,1,1,1,1,2,2,2,1,1,1,1,1,2,2,2,2,3,3,3,3,5,8,9,8,7,5,4,2,2,3,4,5,4,3,2,2,3,4,4,4,5,5,4,3,3,4,4,4,3,3,3,5,9,12,10,6,3,1,2,4,7,9,9,8,8,9,9,10,11,12,10,8,8,7,6,4,5,5,19,13,6,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,3,3,2,1,0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,1,1,2,2,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,2,3,3,2,1,0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,1,2,5,12,18,194,132,72,39,22,14,9,7,8,14,24,29,25,17,16,26,45,64,68,56,42,44,74,110,113,79,41,22,17,17,18,17,20,32,50,61,54,37,25,22,25,28,30,31,34,51,91,134,138,99,57,35,28,24,20,15,14,21,32,38,34,25,21,28,40,50,51,44,38,44,72,103,104,72,39,23,19,20,20,19,20,29,45,56,52,38,29,29,30,29,29,32,46,82,146,202,138,102,69,65,85,112,126,119,103,105,137,167,156,110,74,74,102,133,137,115,93,99,136,168,155,108,69,64,88,119,134,121,99,98,129,162,153,107,71,74,107,139,141,114,88,92,127,159,149,104,67,65,91,122,137,127,105,103,133,157,139,95,68,73,98,120,120,100,84,98,140,175,163,113,73,67,88,115,128,117,99,99,123,145,133,100,78,82,108,130,130,110,89,90,115,143,28,18,8,3,3,3,3,3,3,5,9,11,9,6,4,3,2,2,1,1,2,4,7,9,8,5,2,1,1,1,1,1,1,2,3,3,3,2,1,1,1,2,1,1,1,1,3,4,4,2,1,1,1,2,1,1,0,0,1,1,2,1,1,1,1,1,1,1,1,1,2,3,2,2,1,1,1,1,1,0,0,1,2,3,3,3,2,2,3,3,3,2,5,12,22,30,46,32,17,12,15,22,25,22,19,23,36,47,43,30,19,16,20,25,26,20,16,24,44,62,57,36,18,14,22,32,34,26,20,28,48,63,58,40,26,23,26,26,22,16,15,27,50,68,64,42,23,20,29,40,43,35,28,32,47,58,53,39,29,29,34,39,35,27,25,38,66,89,83,54,29,25,35,43,39,30,28,43,70,88,80,55,38,35,35,31,25,19,16,21,33,46,28,14,5,2,1,1,1,1,2,3,5,7,6,3,1,1,1,1,1,1,2,3,6,9,9,5,2,1,1,1,1,1,1,3,6,9,8,5,3,2,1,1,1,1,1,4,7,10,9,6,3,2,2,2,2,1,1,2,4,6,6,4,2,1,0,0,0,1,1,3,6,9,9,6,2,1,1,1,1,0,1,2,4,7,8,6,4,2,2,2,2,4,9,18,31,36,210,139,68,31,16,11,8,8,10,20,39,55,52,33,21,27,55,89,99,74,42,30,44,64,66,46,25,15,14,18,22,21,21,33,57,75,68,48,31,24,23,27,32,33,30,44,89,138,138,91,44,26,28,36,36,26,20,31,57,79,72,47,28,28,41,56,58,43,29,33,59,83,80,52,29,19,19,22,22,19,19,29,48,61,54,37,23,17,17,18,18,17,28,69,145,213,36,23,16,22,41,64,73,63,46,40,52,64,57,35,20,24,45,72,81,64,44,49,85,130,136,92,45,32,50,80,96,88,70,60,67,75,65,40,26,37,76,124,145,125,91,71,65,62,51,34,25,38,75,118,132,107,71,52,57,66,56,36,25,35,64,94,98,75,53,56,90,128,128,87,48,42,63,89,96,80,61,61,84,107,97,62,39,47,81,118,129,108,77,57,50,46,210,143,62,22,19,29,34,28,27,55,122,192,194,122,50,21,25,39,45,36,30,51,119,204,224,151,64,24,24,38,42,34,30,57,127,200,201,128,55,27,31,46,51,43,35,58,131,215,223,144,59,22,24,37,40,30,27,58,128,194,186,112,45,21,25,35,35,25,22,48,113,182,186,118,48,18,19,28,29,22,20,43,98,153,155,99,43,19,18,24,24,19,20,47,115,194,5,3,1,1,2,2,2,2,1,2,2,2,2,1,1,1,1,1,1,0,0,1,1,2,2,1,1,1,2,3,3,2,1,2,3,4,4,2,1,1,3,4,5,3,2,2,3,5,5,3,2,3,6,9,9,6,4,5,9,13,12,8,4,5,7,10,9,6,4,7,15,21,20,12,7,6,10,14,14,11,10,15,26,35,31,19,12,12,17,20,18,12,7,6,6,7,20,11,5,2,1,1,1,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0,0,1,1,0,0,0,1,2,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,1,1,2,1,1,0,0,1,1,1,2,5,13,22,26];
+function trackBars(hits, dur){
+  var FR=50, STEP=0.02, LAM=1, CAP=20, JIT=0.4, PAT=2, RS=2, WT=[1,1,0.6,0.5,0.8], CLS=[0,1,2,2,3,3,3,2,4,4], K=3, B=24, NC=5, i, j, k, c, b, t, h, q, d;
+  var H=hits.filter(function(x){ return x.d>=0 && x.d<10; }).sort(function(x,y){ return x.t-y.t; }), nh=H.length; if(nh<12 || !(dur>4) || dur>1800) return null;
+  // pass 1: any tempo; pass 2: near the tempo that pass 1 found around every moment (ref), so that a syncopated part does not pull the count off
+  var L=new Float64Array(K*4*NC*B), E=new Float64Array(K*4), KJ=K*4;
+  for(k=0;k<K;k++) for(c=0;c<NC;c++) for(b=0;b<4*B;b++){ var r=BARS[(k*NC+c)*4*B+b]/1000+0.002; j=(b/B)|0; L[((k*4+j)*NC+c)*B+b-j*B]=WT[c]*Math.log(r); E[k*4+j]+=WT[c]*r; }
+  function pass(ref){
+    var NI=ref?25:Math.ceil(Math.log(4)/STEP)+1, NS=KJ*NI, I=new Float64Array(NI), lI=new Float64Array(NI), pr=new Float64Array(NI), PAD=70, n=Math.ceil(dur*FR)+PAD+1, ht=new Float64Array(nh), hc=new Int32Array(nh);
+    var len=function(t){ var rt, i; if(ref){ rt=ref(Math.max(0,(t-PAD)/FR)); for(i=0;i<NI;i++){ I[i]=rt[0]*FR*Math.exp((i-12)*0.01); pr[i]=rt[1]*(i-12)*(i-12); lI[i]=Math.log(I[i]/B); } }
+      else for(i=0;i<NI;i++){ I[i]=60/216*FR*Math.exp(i*STEP); pr[i]=2*Math.pow(Math.log(60*FR/I[i]/100)/Math.LN2,2); lI[i]=Math.log(I[i]/B); } };   // (songs are counted around 100)
+    len(0);
+    for(h=0;h<nh;h++){ ht[h]=H[h].t*FR+PAD; hc[h]=CLS[H[h].d]; }
+    // where nobody drums, nothing is expected
+    var act=new Float64Array(n+PAD+2), m=new Uint8Array(n+PAD+2);
+    for(h=0;h<nh;h++) for(t=Math.max(0,Math.floor(ht[h])-FR);t<=Math.min(n+PAD,ht[h]+FR);t++) m[t]=1;
+    for(t=0;t<n+PAD+1;t++) act[t+1]=act[t]+m[t];
+    // the drums come in after a rest (one stray hit at most in the last 2.5 s): the bar may start anew there, for the count through a rest is a guess
+    var fresh=new Uint8Array(n+PAD+2), lo=0; for(h=1;h<nh;h++){ while(ht[lo]<ht[h]-2.5*FR) lo++; if(h-lo<=1 && ht[h]>PAD+2.5*FR) for(t=Math.floor(ht[h]-1.4*FR);t<=ht[h]+3;t++) fresh[t]=1; }
+    var RING=PAD+2, A=[], bi=new Uint8Array(n*NS), bk=new Uint8Array(n*NS), bl=new Uint8Array(n*NS);   // where every state came from: tempo; kind and beat (255: start); the length of the beat that ended
+    for(t=0;t<RING;t++) A.push(new Float64Array(NS).fill(-Infinity));
+    var V=new Float64Array(NS), best=new Float64Array(NI), src=new Uint8Array(NI), from=new Uint8Array(NI), h0=0, top=-Infinity, eT=0, eS=0;
+    for(t=0;t<n;t++){
+      var a=A[t%RING], T=t*NS; if(ref && t%25===0) len(t);
+      for(k=0;k<K;k++) for(j=0;j<4;j++){
+        var v0=(k*4+j)*NI, pj=k*4+(j+3)%4, gm=-Infinity, gi=0;
+        for(i=0;i<NI;i++){ var bm=a[pj*NI+i]; q=pj;
+          if(j===0) for(var k2=0;k2<K;k2++) if(k2!==k){ var x=a[(k2*4+3)*NI+i]-PAT; if(x>bm){ bm=x; q=k2*4+3; } }
+          if(fresh[t]) for(var j2=0;j2<4;j2++) if(j2!==(j+3)%4){ var y=a[(k*4+j2)*NI+i]-RS; if(y>bm){ bm=y; q=k*4+j2; } }
+          best[i]=bm; from[i]=q; src[i]=i; if(bm>gm){ gm=bm; gi=i; } }
+        for(i=1;i<NI;i++) if(best[i-1]-LAM>best[i]){ best[i]=best[i-1]-LAM; src[i]=src[i-1]; }
+        for(i=NI-2;i>=0;i--) if(best[i+1]-LAM>best[i]){ best[i]=best[i+1]-LAM; src[i]=src[i+1]; }
+        for(i=0;i<NI;i++){ var v=best[i], s0=src[i]; if(gm-CAP>v){ v=gm-CAP; s0=gi; }
+          q=from[s0]; if(t<=PAD && t>PAD-I[i] && -pr[i]>v){ v=-pr[i]; q=255; }
+          bi[T+v0+i]=s0; bk[T+v0+i]=q; V[v0+i]=v; } }
+      a.fill(-Infinity);
+      if(t>=n-1-PAD) for(i=0;i<NS;i++) if(t+I[i%NI]>=n && V[i]>top){ top=V[i]; eT=t; eS=i; }
+      while(h0<nh && ht[h0]<t-2) h0++;
+      for(i=0;i<NI;i++){
+        var Ii=I[i], lead=Ii/(2*B), z=t+Ii-lead, hs=h0, he, e0=Math.round(t+Ii), ac=(act[Math.min(n+PAD,e0)]-act[t])/(e0-t), li=lI[i];
+        while(hs<nh && ht[hs]<t-lead) hs++; he=hs; while(he<nh && ht[he]<z) he++;
+        for(q=0;q<KJ;q++){ var w=V[q*NI+i]; if(w===-Infinity) continue; w-=E[q]*ac+pr[i];
+          for(h=hs;h<he;h++){ b=Math.round((ht[h]-t)/Ii*B); c=hc[h]; w+=L[(q*NC+c)*B+(b<0?0:b>B-1?B-1:b)]-WT[c]*li; }
+          for(d=-1;d<=1;d++){ var e=e0+d; if(e<=t || e>=n || e-t>=RING) continue; var sc=d?w-JIT:w, ar=A[e%RING], ix=q*NI+i; if(sc>ar[ix]){ ar[ix]=sc; bl[e*NS+ix]=e-t; } } } } }
+    if(top===-Infinity) return null;
+    var P=[], s=eS; t=eT;
+    while(t>=0){ P.push([(t-PAD)/FR, ((s/NI)|0)%4]); q=bk[t*NS+s]; if(q===255) break; s=q*NI+bi[t*NS+s]; t-=bl[t*NS+s]; }
+    P.reverse();
+    // a bar that started anew: the rest before it gets a beat more, two more or one less, so that every bar has four
+    for(k=1;k<P.length;k++){ var miss=(P[k][1]-P[k-1][1]+7)%4; if(!miss) continue; if(miss===3) miss=-1;
+      var y0=k, cn=0; h=nh-1; while(h>0 && H[h].t>=P[k][0]-0.06) h--;
+      while(y0>1){ while(h>=0 && H[h].t>=P[y0-1][0]-0.06){ cn++; h--; } if(cn>1 && k-y0>2) break; y0--; if(k-y0>40) break; }
+      var m0=k-y0, m1=m0+miss, ta=P[y0][0], tz=P[k][0], add=[]; if(m1<1) continue;
+      for(i=1;i<m1;i++) add.push([ta+(tz-ta)*i/m1, (P[y0][1]+i)%4]); P.splice.apply(P,[y0+1,m0-1].concat(add)); k=y0+m1; }
+    return P;
+  }
+  // 20 ms steps -> the hits' own time: every beat moves to the hits next to it, as long as the tempo stays even.
+  // Then the tempo, section by section: a new one where the bars keep to another tempo
+  function fine(P){
+    var nb=P.length, X=P.map(function(p){ return p[0]; }), W=new Float64Array(nb), Z=new Float64Array(nb), w, MU=3, it; h=0;
+    for(k=0;k<nb;k++){ while(h<nh && H[h].t<X[k]-0.07) h++; for(q=h;q<nh && H[q].t<=X[k]+0.07;q++){ d=H[q].t-X[k]; w=(H[q].d<2?1:0.6)*Math.exp(-d*d/0.0018); W[k]+=w; Z[k]+=w*d; } Z[k]=W[k]?X[k]+Z[k]/W[k]:X[k]; W[k]=Math.min(2,W[k])+0.02; }
+    var Y=X.slice(); for(it=0;it<200;it++) for(k=0;k<nb;k++){ var num=W[k]*Z[k], den=W[k];
+      if(k>0 && k<nb-1){ num+=MU*2*(Y[k-1]+Y[k+1]); den+=MU*4; } if(k>1){ num+=MU*(2*Y[k-1]-Y[k-2]); den+=MU; } if(k<nb-2){ num+=MU*(2*Y[k+1]-Y[k+2]); den+=MU; }
+      Y[k]=num/den; }
+    while(P.length && Y[0]<-0.03){ Y.shift(); P.shift(); } nb=P.length; if(nb<8) return null;
+    var down=0; while(P[down][1]!==0) down++;
+    var bars=[], cnt, S0=[0], S1=[0], S2=[0], N, C=[0], bp=[0], tempi=[]; h=0;   // bars: [first beat, log tempo, does it count]: not a rest or a free fill
+    for(k=down;k+4<nb;k+=4){ cnt=0; while(h<nh && H[h].t<Y[k+4]-0.05){ if(H[h].t>=Y[k]-0.05) cnt++; h++; } bars.push([k, Math.log(240/(Y[k+4]-Y[k])), cnt>2?1:0]); }
+    N=bars.length; if(!N) return null;
+    bars.forEach(function(x,y){ var u=bars[y-1]||x, v=bars[y+1]||x; x[3]=x[2] && Math.abs(x[1]-u[1])<0.03 && Math.abs(x[1]-v[1])<0.03 ? 1 : 0.02; });
+    bars.forEach(function(x,y){ S0.push(S0[y]+x[3]); S1.push(S1[y]+x[3]*x[1]); S2.push(S2[y]+x[3]*x[1]*x[1]); });
+    for(j=1;j<=N;j++){ C[j]=Infinity; for(i=0;i<j;i++){ var w0=S0[j]-S0[i]; if((j-i<6 || w0<4) && !(i===0 && j===N)) continue; var w1=S1[j]-S1[i], e2=(S2[j]-S2[i]-w1*w1/w0)/(0.015*0.015)/2; if(C[i]+e2+12<C[j]){ C[j]=C[i]+e2+12; bp[j]=i; } } }
+    for(j=N;j>0;j=bp[j]) tempi.unshift([Y[bars[bp[j]][0]], Math.exp((S1[j]-S1[bp[j]])/(S0[j]-S0[bp[j]]))]);
+    return {Y:Y, down:down, bars:bars, tempi:tempi};
+  }
+  var P=pass(null), F=P && fine(P), G=F; if(!F) return null;
+  // a band does not jump to exactly half or double its tempo: such a part is the same tempo counted the other way, so all of it
+  // is counted as most of the song is
+  var tl=function(to){ var s=0; F.tempi.forEach(function(x,y){ if(Math.abs(Math.log(x[1]/to))<0.05) s+=(y+1<F.tempi.length?F.tempi[y+1][0]:dur)-x[0]; }); return s; };
+  var most=F.tempi.reduce(function(a,x){ return tl(x[1])>tl(a)?x[1]:a; }, F.tempi[0][1]);
+  F.tempi=F.tempi.map(function(x){ var o=Math.log(x[1]/most)/Math.LN2; return [x[0], Math.abs(Math.abs(o)-1)<0.06 ? x[1]*Math.pow(2,-Math.round(o)) : x[1]]; });
+  // the tempo around a moment, and how firmly to keep to it (not where one section turns into another)
+  P=pass(function(at){
+    var y=0, T=F.tempi, s=0, w=0; while(y+1<T.length && T[y+1][0]<=at) y++; var b=60/T[y][1], a=y>0?T[y][0]:-1e9, z=y+1<T.length?T[y+1][0]:1e9;
+    F.bars.forEach(function(x){ var u=F.Y[x[0]]; if(u>=a && u<z && Math.abs(u-at)<32*b && x[3]===1 && Math.abs(x[1]-Math.log(T[y][1]))<0.05){ s+=x[1]; w++; } });
+    return [60/(w>3?Math.exp(s/w):T[y][1]), Math.min(at-a, z-at)<10*b || w<4 ? 0.02 : 0.3];
+  });
+  F=P && fine(P) || G;
+  var main=0, long=0; F.tempi.forEach(function(x,y){ var len=(y+1<F.tempi.length?F.tempi[y+1][0]:dur)-x[0]; if(len>long){ long=len; main=x[1]; } });
+  return {beats:F.Y.map(function(y){ return Math.round(y*1000)/1000; }), down:F.down, bpm:Math.round(main*10)/10, tempi:F.tempi.map(function(x){ return [Math.round(x[0]*1000)/1000, Math.round(x[1]*10)/10]; })};
+}
 function refineTimes(hits, x){
   var byT={}; hits.forEach(function(h){ var k=Math.round(h.t*1000); (byT[k]=byT[k]||[]).push(h); });
   // The attack was already heard to within 10 ms. A start found much further than the song's usual step is a louder
