@@ -505,7 +505,7 @@ function mergeHits(stemHits, mixHits, stemOnsets, stemAll){
 }
 // with the network trained on real drumming, the drum track decides every drum; the full song only adds a
 // crash (or tom) that the separation lost, where the drum track still has an attack and nothing similar
-var MERGE_ADD = {crash:true, tom:false};
+var MERGE_ADD = {crash:false, tom:false};
 function mergeStemAll(stemHits, mixHits, stemOnsets){
   var fam=function(d){ return d>=4&&d<=6 ? 'tom' : (d>=8 ? 'crash' : (d===7 ? 'ride' : null)); };
   var out=stemHits.slice();
