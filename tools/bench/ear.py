@@ -63,6 +63,7 @@ def patch(songs, stems, rows, out):
     print(out, len(names), 'songs', sum(len(t) for t in A['T']), 'attacks', os.path.getsize(out) // 10 ** 6, 'MB', flush=True)
 
 
+STRONG = os.environ.get('STRONG') == '1'
 NAMES = ['kick', 'snare', 'hhC', 'hhO', 'tomH', 'tomM', 'tomL', 'ride', 'crash']
 
 
@@ -91,13 +92,19 @@ def inputs(D, j, rg=None):
     """the three pictures of attacks j: the drum track, the same against the song's own loudest in every band, and the whole song against its own"""
     import torch
     K = 95 / 255; s = D['sid'][j]; x = D['pic'][j].astype(np.float32) * K; r = D['ref'][s] * K; low = D['low'][j].astype(np.float32) * K; lr = D['lref'][s] * K
+    j2 = None
+    if rg is not None and STRONG:                              # two attacks of the same song at once: every drum is met together with every other
+        n = len(j); first, last = np.searchsorted(D['sid'], s), np.searchsorted(D['sid'], s, 'right'); j2 = first + (rg.random(n) * (last - first)).astype(int); two = rg.random(n) < .3; g = np.where(two, rg.uniform(-14, 4, n), -400).astype(np.float32)
+        add = lambda a, b: (10 * np.log10(10 ** (a / 10) + 10 ** (b / 10))).astype(np.float32)
+        x = add(x, D['pic'][j2].astype(np.float32) * K + g[:, None, None, None]); low = add(low, D['low'][j2].astype(np.float32) * K + g[:, None]); inputs.y2 = np.where((two & (g > -9))[:, None], D['Y'][j2], 0)
     if rg is not None:                                         # another phone and a noisier hall: what lies under a floor is not heard, and the colour of the sound changes
         n = len(j); k = np.linspace(0, 1, FB); 
         def curve(lo, hi):
             p = rg.uniform(lo, hi, (n, 5)).astype(np.float32); u = k * 4; i = np.minimum(u.astype(int), 3); return p[:, i] * (1 - (u - i)) + p[:, i + 1] * (u - i)
-        on = rg.random((n, 2)) < .45
+        on = rg.random((n, 2)) < (.6 if STRONG else .45)
         for c in (0, 1): F = np.where(on[:, c, None], r[:, c] + curve(-55, -8), -200)[:, :, None]; x[:, c] = 10 * np.log10(10 ** (x[:, c] / 10) + 10 ** (F / 10)).astype(np.float32)
-        eq = (curve(-14, 14) * (rg.random((n, 1)) < .6))[:, :, None]; x0 = x[:, 0] + eq
+        if STRONG: x += rg.normal(0, rg.uniform(0, 3.5, (n, 1, 1, 1)), x.shape).astype(np.float32)
+        eq = (curve(-18, 18) if STRONG else curve(-14, 14)) * (rg.random((n, 1)) < .6); x0 = x[:, 0] + eq[:, :, None].astype(np.float32)
     else: x0 = x[:, 0]
     X = np.stack([(x0 - 60) / 25, (x[:, 0] - r[:, 0, :, None]) / 20 + 1, (x[:, 1] - r[:, 1, :, None]) / 20 + 1], 1)
     a, b = low[:, :NLOW], low[:, NLOW:]; L = np.concatenate([(a - 60) / 25, (a - b) / 20, (a - lr) / 20 + 1], 1)
@@ -133,7 +140,7 @@ def train(out, tr, held, te, epochs, size=(16, 24, 24, 64)):
     for ep in range(epochs):
         m.train(); p = rg.permutation(len(D['Y'])); t0 = time.time(); L = 0
         for i in range(steps):
-            j = np.sort(p[i * BS:(i + 1) * BS]); x, l = inputs(D, j, rg); y = torch.from_numpy(D['Y'][j].astype(np.float32)); opt.zero_grad(); e = bce(m(x, l), y); e.backward(); opt.step(); sch.step(); L += float(e)
+            j = np.sort(p[i * BS:(i + 1) * BS]); x, l = inputs(D, j, rg); y = D['Y'][j]; y = torch.from_numpy((np.maximum(y, inputs.y2) if STRONG else y).astype(np.float32)); opt.zero_grad(); e = bce(m(x, l), y); e.backward(); opt.step(); sch.step(); L += float(e)
             with torch.no_grad():
                 for k, v in m.state_dict().items(): avg[k].lerp_(v, .001 if ep else .01)
             if i % 500 == 0: print(ep, i, steps, '%.4f' % (L / (i + 1)), '%.0fs' % (time.time() - t0), flush=True)

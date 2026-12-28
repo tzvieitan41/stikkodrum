@@ -24,7 +24,7 @@ jobs:
       - run: |
           pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
           ls -la d | head -90; free -g | head -2; nproc
-          python tools/bench/ear.py train out 'd/train-*.npz' 'd/held-*.npz' 'd/test-*.npz' ${{ steps.p.outputs.epochs }} ${{ steps.p.outputs.size }} 2>&1 | tee log.txt
+          STRONG=$(jq -r '.strong // 0' tools/bench/models/ear-train.json) python tools/bench/ear.py train out 'd/train-*.npz' 'd/held-*.npz' 'd/test-*.npz' ${{ steps.p.outputs.epochs }} ${{ steps.p.outputs.size }} 2>&1 | tee log.txt
       - if: always()
         run: |
           mkdir -p out && cp log.txt out/ && ls -la out && cd out && git init -q && git checkout -q -b $BRANCH
