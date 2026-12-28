@@ -204,11 +204,11 @@ for n_,o in O.items():
     while len(B)%4: B.append(0)
     q=len(B); B+=inv.astype('<u4' if wide else '<u2').tobytes(); H[n_]=dict(v=p,nv=len(u),i=q,ni=len(inv),wide=wide,lo=lo.round(5).tolist(),hi=hi.round(5).tolist()); tot+=len(inv)//3; print(n_,'tris',len(inv)//3,'points',len(u),'ao %.2f'%a.mean())
 # where a stick lands: the middle of a snare, a little towards him on the toms, on the bow or the edge of a cymbal; the bead of the stick rests on the surface
-AT={}; HEADS=[]
-def spot(d,D,x,y): c,r,h,rot=D; M=E(rot,c); n=M[:3,2]; p=np.array(c)+n*(h/2+.0016); HEADS.append((p).round(4).tolist()+[r]); z=p[2]-((x-p[0])*n[0]+(y-p[1])*n[1])/n[2]; AT[d]=(np.array([x,y,z])+n*.0060).round(4).tolist()
+AT={}; HEADS=[]; HN=[]
+def spot(d,D,x,y): c,r,h,rot=D; M=E(rot,c); n=M[:3,2]; p=np.array(c)+n*(h/2+.0016); HEADS.append((p).round(4).tolist()+[r]); HN.append(n.round(5).tolist()); z=p[2]-((x-p[0])*n[0]+(y-p[1])*n[1])/n[2]; AT[d]=(np.array([x,y,z])+n*.0060).round(4).tolist()
 spot(1,SN,.275,.465); spot(4,T1,.160,.135); spot(5,T2,-.160,.135); spot(6,FT,-.475,.480)
 def bow(d,C,x,y,bell,bh,bw):
     c,r=C[0],C[1]; M=E(C[2] if len(C)>2 else (0,0,0),c); g=np.linspace(-1,1,161)*r; X,Y=np.meshgrid(g,g); t=np.hypot(X,Y)/r; k=t<=1; z=bw*r*(1-t**2.1)+bh*r*np.clip(1-(t/(bell*1.06))**2.6,0,1)**.62+.0008; P=(M@np.stack([X[k],Y[k],z[k],0*z[k]+1]))[:3].T; i=np.hypot(P[:,0]-x,P[:,1]-y).argmin(); AT[d]=(P[i]+M[:3,2]*.0060).round(4).tolist()
 bow(2,HH,.500,.555,.235,.080,.052); bow(3,HH,.468,.575,.235,.080,.052); bow(7,RD,-.665,.365,.235,.082,.062); bow(8,CR,-.345,.190,.200,.075,.062); bow(9,CL,.490,.190,.200,.075,.062)
 CYMS={n_:dict(c=list(C[0]),r=C[1],n=(cymn(C) if len(C)>2 else np.array([0,0,1.])).round(4).tolist()) for n_,C in (('hhT',HH),('crashL',CL),('crashR',CR),('ride',RD))}
-open('kit.bin','wb').write(bytes(B)); json.dump(dict(at=AT,heads=HEADS,cyms=CYMS,mats=MATS,parts=H,kp=KP,hp=dict(hinge=HP['hinge'],dir=HP['dir'].round(4).tolist(),L=HP['L'],low=HP['low'],high=HP['high']),lamps=LAMPS),open('kit.json','w')); print('all',tot,'tris',len(B),'bytes')
+open('kit.bin','wb').write(bytes(B)); json.dump(dict(at=AT,heads=HEADS,tilts=HN,cyms=CYMS,mats=MATS,parts=H,kp=KP,hp=dict(hinge=HP['hinge'],dir=HP['dir'].round(4).tolist(),L=HP['L'],low=HP['low'],high=HP['high']),lamps=LAMPS),open('kit.json','w')); print('all',tot,'tris',len(B),'bytes')

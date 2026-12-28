@@ -27,20 +27,30 @@ function hand(k,t){ var a=H[k], i=idx(a,t), p=a[i], n=a[i+1], d0=p?p.d:REST[k], 
 var ST=.292, BUTT=.113, RIG={}, NB=MAN.bones.length, BONES=new Float32Array(NB*16), BI={}; MAN.bones.forEach(function(n,i){ BI[n]=i; BONES.set(ID,i*16); });
 function setBone(n,M){ BONES.set(M,BI[n]*16); }
 ['R','L'].forEach(function(k){ var a=MAN.arms[k], u=unit(sub(a.E,a.S)), f=unit(sub(a.W,a.E)), d=unit(a.stick); var ex=unit(cross(a.along,a.back)); RIG[k]={al:unit(a.along),bk:unit(a.back),ex:ex,ra:mul(ex,dot(ex,a.stick)<0?-1:1),pv:unit(cross(unit(a.stick),flat(a.back,unit(a.stick)))),u:u,f:f,hu:flat(a.hinge,u),hf:flat(a.hinge,f),d:d,b:flat(a.back,d),A:len(sub(a.E,a.S)),B:len(sub(a.W,a.E)),bf:flat(a.back,f)}; });
+// two hands on one drum do not land on the same point: a few centimetres apart, each on its own side
+var OFF={1:{R:-.046,L:.010},4:{R:-.034,L:.034},5:{R:-.034,L:.034},6:{R:-.030,L:.045}};
+function spot(k,d){ var p=T[d], o=OFF[d]; if(!o) return p; var n=D.kit.tilts[[1,4,5,6].indexOf(+d)], x=o[k]; return [p[0]+x,p[1],p[2]-x*n[0]/n[2]]; }
 // where a hand is on the average, a little before and after now: the body is slower than the hands
 function about(k,t){ var o=[0,0,0], w=[1,2,3,3,2,1]; for(var i=0;i<6;i++) o=add(o,mul(hand(k,t+(i-2.2)*.12).at,w[i]/12)); return o; }
 // the chest turns to where he plays and leans to what is far
 function torso(R,L,dip){ var hip=MAN.hip, x=(R[0]+L[0])/2, far=Math.max(0,.44-Math.min(R[1],L[1])); return mm(mm(rotAbout(hip,[0,0,1],clamp((x-.10)*.50,-.28,.22)),rotAbout(hip,[0,1,0],(x-.30)*.09)),rotAbout(hip,[1,0,0],dip+far*.62)); }
 // shoulder, elbow and wrist for a hand that is in its place: W the wrist, Hd the turn of the hand, psi how far the elbow swings out
-function limb(k,BM,W,Hd,psi){ var m=MAN.arms[k], r=RIG[k], sd=k==='R'?-1:1, S0=at(BM,m.S), rch=clamp(((W[0]-S0[0])*-sd)/.40,0,1), C=mm(BM,mm(rotAbout(m.clav,[0,0,1],-sd*.20*rch),rotAbout(m.clav,[0,1,0],-sd*.24*clamp((W[2]-.95)/.45,0,1)))), S=at(C,m.S), d=sub(W,S), L=len(d), mx=r.A+r.B-.004, far=L>mx?L-mx:0;
+var BREATH=0;
+function limb(k,BM,W,Hd,psi){ var m=MAN.arms[k], r=RIG[k], sd=k==='R'?-1:1, S0=at(BM,m.S), rch=clamp(((W[0]-S0[0])*-sd)/.40,0,1), C=mm(BM,mm(rotAbout(m.clav,[0,0,1],-sd*.20*rch),rotAbout(m.clav,[0,1,0],-sd*(.24*clamp((W[2]-.95)/.45,0,1)+.016*BREATH)))), S=at(C,m.S), d=sub(W,S), L=len(d), mx=r.A+r.B-.004, far=L>mx?L-mx:0;
   if(far){ W=add(S,mul(d,mx/L)); d=sub(W,S); L=mx; } var x=(r.A*r.A-r.B*r.B+L*L)/(2*L), h=Math.sqrt(Math.max(0,r.A*r.A-x*x)), n=mul(d,1/L), q0=flat([0,0,-1],n), q1=mul(cross(n,q0),k==='R'?1:-1), E=add(add(S,mul(n,x)),mul(add(mul(q0,Math.cos(psi)),mul(q1,Math.sin(psi))),h)), u=unit(sub(E,S)), f=unit(sub(W,E));
   var v=[dot(f,r3(Hd,r.al)),dot(f,r3(Hd,r.bk)),dot(f,r3(Hd,r.ra))]; return {C:C,S:S,E:E,W:W,u:u,f:f,far:far,ext:-Math.atan2(v[1],v[0])+.045,ul:Math.atan2(v[2],v[0])+.08}; }      // ext: the hand bent back, ul: bent to the little finger's side
 function qmix(a,b,k){ var s=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]<0?-1:1, o=a.map(function(x,i){ return x*(1-k)+b[i]*s*k; }), l=Math.hypot(o[0],o[1],o[2],o[3]); return o.map(function(x){ return x/l; }); }
 function qmat(q){ var x=q[0],y=q[1],z=q[2],w=q[3]; return [[1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w)],[2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)],[2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y)]]; }
+// with the right hand crossed over to the hi-hat, the left lifts its stick only as far as there is room under it
+function under(k,s,t){ if(k!=='L') return s.h; var r=hand('R',t), w=ease(clamp((r.at[0]-.16)/.20,0,1))*ease(clamp((s.at[1]-.22)/.16,0,1)), cap=.150+.55*r.h+(1-w)*.9, k0=cap*.62; return s.h<k0?s.h:k0+(cap-k0)*(1-Math.exp(-(s.h-k0)/(cap-k0))); }
+// two hands that pass each other: the right goes over, the left under, and only while both sticks are in the air
+function pass2(k,t){ var a=pose0('R',t), b=pose0('L',t), dx=a.W[0]-b.W[0], dy=a.W[1]-b.W[1], n=clamp(1-(dx*dx+dy*dy)/.0225,0,1), need=clamp(.115-(a.W[2]-b.W[2]),0,.14), air=ease(clamp(a.h/.05,0,1))*ease(clamp(b.h/.05,0,1)); return (k==='R'?.62:-.38)*need*n*n*(3-2*n)*air; }
+function pose0(k,t){ var s=hand(k,t), a=MAN.poses[k][s.d0], b=MAN.poses[k][s.d1], W=mix(a.W,b.W,s.m); W[2]+=.30*s.h; return {W:W,h:s.h}; }
 function arm(k,t,BM){
   var m=MAN.arms[k], r=RIG[k], s=hand(k,t), a=MAN.poses[k][s.d0], b=MAN.poses[k][s.d1], W=mix(a.W,b.W,s.m), Hd=qmat(qmix(a.q,b.q,s.m)), psi=a.psi+(b.psi-a.psi)*s.m, p=a.p+(b.p-a.p)*s.m;
+  s.h=under(k,s,t);
   // a stroke: the forearm rises a little, the wrist does most, the fingers let the stick go the rest of the way
-  var rise=.30*s.h, a0=Math.asin(clamp((s.h-rise)/.40,0,.92)), wr=a0*.74, fi=a0*.26; W=add(W,[0,.10*rise,rise]); Hd=r33(Hd,turn(r.ex,wr));
+  var rise=.30*s.h, a0=Math.asin(clamp((s.h-rise)/.40,0,.92)), wr=a0*.74, fi=a0*.26; W=add(W,[0,.10*rise,rise]); Hd=r33(Hd,turn(r.ex,wr)); W[2]+=pass2(k,t);
   var l=limb(k,BM,W,Hd,psi+.35*rise); W=l.W; var G=add(W,r3(Hd,sub(m.grip,m.W))), Dr=r3(Hd,r3(turn(r.pv,p+fi),r.d)), u=l.u, f=l.f, C3=mat3(l.C), hu=flat(unit(cross(u,f)),u), hg=flat(hu,f);
   var Ru=map3(r.u,r.hu,u,hu), Sw=r33(swing(r3(C3,r.u),u),C3), tw=ang(r3(Sw,r.hu),hu,u), Rh=r33(turn(u,tw*.45),Sw), Rf=map3(r.f,r.hf,f,hg), ta=ang(r3(Rf,r.bf),flat(r3(Hd,r.bf),f),f);
   setBone('clav'+k,l.C); setBone('up1'+k,hang(Rh,m.S,l.S)); setBone('up2'+k,hang(Ru,m.S,l.S)); setBone('fo1'+k,hang(r33(turn(f,ta*.25),Rf),m.E,l.E)); setBone('fo2'+k,hang(r33(turn(f,ta*.72),Rf),m.W,W)); setBone('hand'+k,hang(Hd,m.W,W));

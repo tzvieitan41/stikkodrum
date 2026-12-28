@@ -1,7 +1,9 @@
 // ---------- the camera: around him with a finger ----------
 var VIEWS={front:{y:0,p:.17,r:3.75,at:[-.05,.30,.82]}, top:{y:0,p:1.22,r:3.85,at:[-.08,.36,.70]}, side:{y:1.02,p:.24,r:3.75,at:[-.02,.38,.80]}, back:{y:-2.02,p:.25,r:2.75,at:[-.13,.54,.83]}, seat:{y:Math.PI,p:.66,r:1.02,at:[.06,.00,.70]}};
-var cam={y:0,p:.17,r:3.75,at:[-.05,.30,.82]}, goal=null, vy=0, vp=0, held=0, view='front', onView=null, pt={}, pd=0;
-function setView(n,now){ view=n; var g=VIEWS[n], y=g.y; while(y-cam.y>Math.PI) y-=2*Math.PI; while(y-cam.y<-Math.PI) y+=2*Math.PI; goal={y:y,p:g.p,r:g.r,at:g.at}; if(now){ cam={y:y,p:g.p,r:g.r,at:g.at}; goal=null; } vy=vp=0; if(onView) onView(n); }
+var cam={y:0,p:.17,r:3.75,at:[-.05,.30,.82]}, goal=null, CV=[0,0,0,0,0,0], FY=0, vy=0, vp=0, held=0, view='front', onView=null, pt={}, pd=0;
+// a spring without swing: starts softly, stops softly, and can be turned to another place on the way
+function ease1(i,x,g,dt,w){ var d=x-g, e=Math.exp(-w*dt), k=(CV[i]+w*d)*dt; CV[i]=(CV[i]-w*k)*e; return g+(d+k)*e; }
+function setView(n,now){ view=n; now=now||CALM; if(!goal) CV=[0,0,0,0,0,0]; var g=VIEWS[n], y=g.y; while(y-cam.y>Math.PI) y-=2*Math.PI; while(y-cam.y<-Math.PI) y+=2*Math.PI; goal={y:y,p:g.p,r:g.r,at:g.at}; if(now){ cam={y:y,p:g.p,r:g.r,at:g.at}; goal=null; } vy=vp=0; if(onView) onView(n); }
 function free(){ view=''; if(onView) onView(''); }
 function clampCam(){ cam.p=clamp(cam.p,.02,1.45); }
 function zoom(k){ goal=null; cam.r=clamp(cam.r*k,.9,6); }
@@ -21,17 +23,22 @@ function render(t,ms,on){
   // a phone that cannot keep up gets shadows every third picture, then fewer dots, never fewer pictures. If fewer dots do not help, the phone itself holds the pace (battery saving), and the full picture comes back
   if(on && !document.hidden && !api.hold){ warm+=dt; slow=slow*.96+dt*.04; if(!capped && warm>3 && slow>.0235){ if(SHQ>1) SHQ=1; else if(Q>.6){ if(Q<.8 && slow>.031 && slow<.0355 && slow>was*.95){ capped=true; Q=1; SHQ=2; } else { was=slow; Q-=.12; } size(); } warm=1.2; } }
   var k=pulse(since(0,t),.13)*on, s=pulse(since(1,t),.11)*on, cr=Math.max(pulse(since(8,t),.55),pulse(since(9,t),.55))*on, tm=Math.max(pulse(since(4,t),.16),pulse(since(5,t),.16),pulse(since(6,t),.16))*on; if(CALM){ k*=.2; s*=.2; cr*=.15; }
-  if(goal){ var e=1-Math.exp(-dt*5.5); cam.y+=(goal.y-cam.y)*e; cam.p+=(goal.p-cam.p)*e; cam.r+=(goal.r-cam.r)*e; cam.at=mix(cam.at,goal.at,e); if(Math.abs(goal.y-cam.y)+Math.abs(goal.p-cam.p)+Math.abs(goal.r-cam.r)<.002) goal=null; }
+  if(goal){ var turnLeft=clamp(Math.abs(goal.y-cam.y)/Math.PI,0,1), far1=turnLeft*(1.5-.5*turnLeft), w1=5.4; cam.y=ease1(0,cam.y,goal.y,dt,w1); cam.p=ease1(1,cam.p,goal.p+.30*far1*(goal.p<1?1:0),dt,w1); cam.r=ease1(2,cam.r,goal.r+1.5*far1,dt,w1); cam.at=[ease1(3,cam.at[0],goal.at[0],dt,w1),ease1(4,cam.at[1],goal.at[1],dt,w1),ease1(5,cam.at[2],goal.at[2],dt,w1)];      // on a long way round it goes a little higher and further out, over the cymbals
+    if(Math.abs(goal.y-cam.y)+Math.abs(goal.p-cam.p)+Math.abs(goal.r-cam.r)<.0015) goal=null; }
   else if(!held){ cam.y+=vy; cam.p+=vp; vy*=Math.exp(-dt*3.2); vp*=Math.exp(-dt*5); clampCam(); if(!api.hold) cam.at=mix(cam.at,view==='seat'?VIEWS.seat.at:[-.03,.34,.80],1-Math.exp(-dt*1.2)); }
-  var as=W/HH, sway=CALM||held?0:Math.sin(tt*.22)*.035, y=cam.y+sway, close=cam.r<1.9, r=cam.r, fy=as>1?.62:2*Math.atan(Math.tan(.30)/as*.90); if(close && as<1) fy=view==='seat'?1.62:1.35; else if(view==='seat') fy=1.12;
+  var as=W/HH, sway=CALM||held?0:Math.sin(tt*.22)*.035, y=cam.y+sway, r=cam.r, near1=ease(clamp((2.3-r)/.9,0,1)), wide=as>1?.62:2*Math.atan(Math.tan(.30)/as*.90), want1=view==='seat'?(as<1?1.62:1.12):as<1?wide+(1.35-wide)*near1:wide; if(!FY||api.hold||CALM) FY=want1; var fy=FY+=(want1-FY)*(1-Math.exp(-dt*4.2));
   var eye=add(cam.at,[r*Math.sin(y)*Math.cos(cam.p),-r*Math.cos(y)*Math.cos(cam.p),r*Math.sin(cam.p)]); if(eye[2]<.12) eye[2]=.12; if(cr>.02) eye=add(eye,[Math.sin(tt*70)*.005*cr,0,Math.cos(tt*63)*.005*cr]);
+  api.eye=[eye[0],eye[1],eye[2],fy]; if(api.dry==='eye') return;
   var VP=mm(persp(fy,as,.05,30),look(eye,cam.at)), g=[1.75+.30*k+.40*cr,1.75+.30*k+.40*cr,.55+.4*s+.5*cr+.25*tm,.50+.4*s+.5*cr+.25*tm,1.42+.05*s+.08*cr,.80+.06*s+.06*cr], LC=[], LP=[]; LCOL.forEach(function(c,i){ LC.push(c[0]*g[i],c[1]*g[i],c[2]*g[i]); LP.push.apply(LP,LPOS[i]); });
   // ----- the drummer -----
-  var bi=idxB(t), bl=(BEATS[bi+1]||BEATS[bi]+.55)-BEATS[bi], ph=BEATS.length?clamp((t-BEATS[bi])/bl,0,1):1, nod=on*Math.pow(1-ph,2), hr=hand('R',t), hl=hand('L',t), dip=(.026*nod+.03*s+.04*cr)*on, hip=MAN.hip, BM=torso(about('R',t),about('L',t),dip+.012*Math.sin(tt*1.3));
+  var bi=idxB(t), bl=(BEATS[bi+1]||BEATS[bi]+.55)-BEATS[bi], ph=BEATS.length?clamp((t-BEATS[bi])/bl,0,1):1, nod=on*Math.pow(1-ph,2), hr=hand('R',t), hl=hand('L',t), dip=(.026*nod+.03*s+.04*cr)*on, hip=MAN.hip, br=Math.sin(tt*1.45+.35*Math.sin(tt*.41)), calm=on?1:1.5, BM=torso(about('R',t),about('L',t),dip+.007*br+.006*Math.sin(tt*.53)*calm);
+  // he breathes, and his weight moves a little from side to side; the hands stay where the music needs them
+  BM=mm(BM,mm(rotAbout(hip,[0,1,0],(.010*Math.sin(tt*.37)+.006*Math.sin(tt*.83+1.))*calm),rotAbout(hip,[0,0,1],.012*Math.sin(tt*.29+.6)*calm))); BREATH=br;
+  var CH=mm(BM,frameOf([1+.004*br,0,0],[0,1+.016*br,0],[0,0,1+.003*br],[0,-.016*br*(hip[1]-.03),-.003*br*hip[2]]));
   // he looks where he plays, a little late, now and then up at the hall, and nods with the beat
   var out=on*ease(clamp(Math.sin(tt*.52)*6-4.6,0,1)), lx=(hr.at[0]+hl.at[0])/2, want=clamp((lx-.05)*1.0,-.60,.60)*(1-out)+.25*Math.sin(tt*.13)*out, up=cr*.5+out*.9; LOOKX+=(want-LOOKX)*(1-Math.exp(-dt*3.2)); if(CALM) LOOKX=0;
   var hz=LOOKX+.07*Math.sin(tt*.31)*on, hx=(.095*nod+.05*s-.22*up)*on+.05, half=function(p,q){ return mm(rotAbout(p,[0,0,1],hz*q),rotAbout(p,[1,0,0],hx*q)); }, NM=mm(BM,half(MAN.neck,.42)), HEAD=mm(NM,half(MAN.headp,.58));
-  setBone('still',ID); setBone('chest',BM); setBone('neck',NM); setBone('head',HEAD);
+  setBone('still',ID); setBone('chest',CH); setBone('neck',NM); setBone('head',HEAD);
   var aim=mix(add(mul(add(hr.at,hl.at),.35),[0,-.42,.32]),[1.2*Math.sin(tt*.13),-4,1.5],out), eR=at(HEAD,MAN.eye.R), eL=at(HEAD,MAN.eye.L), g0=r3(mat3(HEAD),MAN.gaze), gd=unit(sub(aim,mul(add(eR,eL),.5))); GAZE=frames<2||api.hold?gd:unit(mix(GAZE,gd,1-Math.exp(-dt*14))); var ga=Math.acos(clamp(dot(g0,GAZE),-1,1)), gz=ga>.42?unit(mix(g0,GAZE,.42/ga)):GAZE, SW=swing(g0,gz), down=clamp(g0[2]-gz[2],-.2,.45);
   ['R','L'].forEach(function(q){ var e0=MAN.eye[q], w=at(HEAD,e0); setBone('eye'+q,mm(hang(SW,w,w),HEAD)); });
   var bk=(tt+1.7*Math.sin(tt*.37))%3.7, blink=bk<.16?Math.sin(bk/.16*Math.PI):0; setBone('lid',mm(HEAD,rotAbout(MAN.eye.L,[1,0,0],.10+.62*blink*(1-down)+.55*down)));
@@ -74,5 +81,5 @@ function render(t,ms,on){
   gl.useProgram(PD.p); var a=RT.a, b=RT.b, c=RT.c, d=RT.d; pass(a,RT.s,1/RT.s.w,1/RT.s.h,1.45); pass(b,a,1/a.w,0); pass(a,b,0,1/a.h); pass(c,a,2/a.w,0); pass(d,c,1.6/c.w,0); pass(c,d,0,1.6/c.h); pass(d,c,2.6/c.w,0); pass(c,d,0,2.6/c.h);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,V.width,V.height); gl.useProgram(PT.p); bindT(RT.s,9); bindT(a,10); bindT(c,11); gl.uniform1f(PT.u.t,api.hold?.5:tt); gl.uniform1f(PT.u.as,as); full(); gl.bindVertexArray(null); }
 setup();
-var api={render:render, setHits:setHits, setView:setView, key:key, size:size, views:Object.keys(VIEWS), hold:false, hand:hand, arm:arm, T:T, leg:leg, kickFoot:kickFoot, cam:function(c){ if(c){ cam=c; goal=null; vy=vp=0; view=c.v||''; } return cam; }, look:function(n){ if(n!=null) LOOK=n; return LOOK; }, quality:function(){ return {dots:DPR,shadows:SHQ,hdr:HDR,pace:slow?1/slow:0}; }, set onView(f){ onView=f; }};
+var api={render:render, setHits:setHits, setView:setView, key:key, size:size, views:Object.keys(VIEWS), hold:false, hand:hand, arm:arm, T:T, leg:leg, kickFoot:kickFoot, spot:spot, cam:function(c){ if(c){ cam=c; goal=null; vy=vp=0; view=c.v||''; } return cam; }, look:function(n){ if(n!=null) LOOK=n; return LOOK; }, quality:function(){ return {dots:DPR,shadows:SHQ,hdr:HDR,pace:slow?1/slow:0}; }, set onView(f){ onView=f; }};
 return api;

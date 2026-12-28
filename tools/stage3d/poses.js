@@ -2,7 +2,7 @@
 // the page only moves between these (play.js).
 const fs=require('fs'); process.chdir(__dirname);
 const man=JSON.parse(fs.readFileSync('man_model.json')), kit=JSON.parse(fs.readFileSync('kit.json')); man.poses={R:{},L:{}};
-const src=fs.readFileSync('head.js','utf8').replace('/*PLAY*/',()=>fs.readFileSync('play.js','utf8')).replace('/*DRAW*/','return {T,CYM,RIG,MAN,ST,torso,limb,turn,r3,r33,map3,flat,unit,add,sub,mul,cross,dot,len,at,mix,ang,rotAbout,mat3};');
+const src=fs.readFileSync('head.js','utf8').replace('/*PLAY*/',()=>fs.readFileSync('play.js','utf8')).replace('/*DRAW*/','return {T,spot,CYM,RIG,MAN,ST,torso,limb,turn,r3,r33,map3,flat,unit,add,sub,mul,cross,dot,len,at,mix,ang,rotAbout,mat3};');
 const M=new Function(src+'\nreturn Stage3D;')()(null,{man,kit}); const {T,CYM,RIG,ST,torso,limb,turn,r3,r33,map3,flat,unit,add,sub,mul,cross,dot,len,ang,clamp}=M;
 const cl=(x,a,b)=>x<a?a:x>b?b:x, over=(x,a,b)=>x<a?a-x:x>b?x-b:0, rad=Math.PI/180;
 let seed=7; const R=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -10,7 +10,7 @@ const DR={}; [1,4,5,6].forEach((d,i)=>{ const h=kit.heads[i]; DR[d]=[h.slice(0,3
 function axis(a,b){ return [Math.sin(b*rad),-Math.sin(a*rad)*Math.cos(b*rad),Math.cos(a*rad)*Math.cos(b*rad)]; }
 const PITCH={1:[-13,-7,-9],4:[-14,-2,-7],5:[-14,-2,-7],6:[-13,-6,-9],2:[-12,2,-4],3:[-12,2,-4],7:[-12,3,-5],8:[-6,24,6],9:[-6,24,6]};
 function pose(k,d,x){ // x: heading, pitch, roll, elbow swing, fingers
-  const m=man.arms[k], r=RIG[k], Dr=[Math.sin(x[0])*Math.cos(x[1]),-Math.cos(x[0])*Math.cos(x[1]),Math.sin(x[1])], G=sub(T[d],mul(Dr,ST)), up=flat([0,0,1],Dr), ac=mul(cross(Dr,up),k==='R'?1:-1), U=add(mul(up,Math.cos(x[2])),mul(ac,Math.sin(x[2])));
+  const m=man.arms[k], r=RIG[k], Dr=[Math.sin(x[0])*Math.cos(x[1]),-Math.cos(x[0])*Math.cos(x[1]),Math.sin(x[1])], G=sub(M.spot(k,d),mul(Dr,ST)), up=flat([0,0,1],Dr), ac=mul(cross(Dr,up),k==='R'?1:-1), U=add(mul(up,Math.cos(x[2])),mul(ac,Math.sin(x[2])));
   const dp=r3(turn(r.pv,x[4]),r.d), Hd=map3(dp,flat(r.bk,dp),Dr,U), W=sub(G,r3(Hd,sub(m.grip,m.W))); return {Dr,G,Hd,W,U}; }
 function cost(k,d,x,info){ const sd=k==='R'?-1:1, p=pose(k,d,x), a=k==='R'?T[d]:T[d===1?3:d>3&&d<7?d:3], b=k==='L'?T[d]:T[d>3&&d<7?d:1], BM=torso(a,b,0), l=limb(k,BM,p.W,p.Hd,x[3]), r=RIG[k]; let c=0, t={};
   const put=(n,v)=>{ t[n]=v; c+=v; };
@@ -25,7 +25,7 @@ function cost(k,d,x,info){ const sd=k==='R'?-1:1, p=pose(k,d,x), a=k==='R'?T[d]:
   const ben=Math.acos(cl(dot(l.u,l.f),-1,1))/rad; put('bend',(over(ben,38,108)/10)**2);
   // the thighs and the rim
   put('low',Math.max(0,.755-l.W[2])**2*4000+Math.max(0,.72-E[2])**2*2000);
-  if(DR[d]){ const [c0,rr,ta,tb]=DR[d], n=axis(ta,tb); let mn=9; for(let q=.02;q<ST-.02;q+=.012){ const v=sub(add(T[d],mul(p.Dr,-q)),c0), w=dot(v,n), rh=len(sub(v,mul(n,w))); if(rh>rr-.012&&rh<rr+.026) mn=Math.min(mn,w); if(rh>rr-.012&&rh<rr+.05){ } } if(mn<9) put('rim',(Math.max(0,.0235-mn)/.004)**2); const v=sub(p.G,c0), w=dot(v,n), rh=len(sub(v,mul(n,w))); put('hand on rim',(Math.max(0,rr+.045-rh)/.02)**2+(w<.05&&rh<rr+.09?((.05-w)/.015)**2:0)); }
+  if(DR[d]){ const [c0,rr,ta,tb]=DR[d], n=axis(ta,tb); let mn=9; for(let q=.02;q<ST-.02;q+=.012){ const v=sub(add(M.spot(k,d),mul(p.Dr,-q)),c0), w=dot(v,n), rh=len(sub(v,mul(n,w))); if(rh>rr-.012&&rh<rr+.026) mn=Math.min(mn,w); if(rh>rr-.012&&rh<rr+.05){ } } if(mn<9) put('rim',(Math.max(0,.0235-mn)/.004)**2); const v=sub(p.G,c0), w=dot(v,n), rh=len(sub(v,mul(n,w))); put('hand on rim',(Math.max(0,rr+.045-rh)/.02)**2+(w<.05&&rh<rr+.09?((.05-w)/.015)**2:0)); }
   // how far the skin of the forearm is twisted
   const C3=M.mat3(l.C), hu=flat(unit(cross(l.u,l.f)),l.u), Rf=map3(r.f,r.hf,l.f,flat(hu,l.f)), taw=ang(r3(Rf,r.bf),flat(r3(p.Hd,r.bf),l.f),l.f)/rad; put('twist',(over(taw,-80,80)/12)**2); 
   if(d===2||d===3) if(k==='R') put('over',(Math.max(0,.93-l.W[2])/.02)**2);
