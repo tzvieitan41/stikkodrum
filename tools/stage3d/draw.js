@@ -15,10 +15,11 @@ float shade(int i,vec3 W,vec3 n){ if(shOn<.5) return 1.; vec4 p=SM[i]*vec4(W+n*.
 `;
 var VS=`#version 300 es
 `+DEF+`layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 ma; layout(location=4) in float ti; layout(location=5) in vec4 bi; layout(location=6) in vec4 bw; layout(location=7) in vec2 uv;
-uniform mat4 M,VP,BN[NB]; uniform vec3 lo,sz; uniform float mir,sk; out vec3 W,N,Q; out float A,I; out vec2 U; flat out int m;
-void main(){ Q=lo+p*sz; vec3 L=Q, nn=n; I=1.; U=uv; if(sk>0.){ ivec4 b=ivec4(bi+.5); mat4 S=BN[b.x]*bw.x+BN[b.y]*bw.y+BN[b.z]*bw.z+BN[b.w]*bw.w; L=(S*vec4(L,1.)).xyz; nn=mat3(S)*n; I=ti*1.275; } vec4 w=M*vec4(L,1.); w.z*=mir; W=w.xyz; N=normalize(mat3(M)*nn); N.z*=mir; m=int(ma.x+.5); A=ma.y/255.; gl_Position=VP*w; }`;
+uniform mat4 M,VP,BN[NB]; uniform vec3 lo,sz; uniform float mir,sk; uniform vec4 HD[5],HB; out vec3 W,N,Q; out float A,I; out vec2 U; flat out int m;
+void main(){ Q=lo+p*sz; m=int(ma.x+.5); vec3 L=Q, nn=n; I=1.; U=uv; if(m==M_HEAD) for(int i=0;i<4;i++){ vec2 d=(Q.xy-HD[i].xy)/HD[i].w; float k=dot(d,d); if(k<1.&&abs(Q.z-HD[i].z)<.09){ L.z+=HB[i]*(1.-k); nn=normalize(nn+vec3(d*HB[i]*2./HD[i].w,0.)); } }      // a struck head gives way and comes back
+  if(sk>0.){ ivec4 b=ivec4(bi+.5); mat4 S=BN[b.x]*bw.x+BN[b.y]*bw.y+BN[b.z]*bw.z+BN[b.w]*bw.w; L=(S*vec4(L,1.)).xyz; nn=mat3(S)*n; I=ti*1.275; } vec4 w=M*vec4(L,1.); w.z*=mir; W=w.xyz; N=normalize(mat3(M)*nn); N.z*=mir; A=ma.y/255.; gl_Position=VP*w; }`;
 var FS=HEAD3+LIGHT+`in vec3 W,N,Q; in float A,I; in vec2 U; flat in int m; out vec4 o;
-uniform sampler2D face,HT,CT; uniform float sk,mir,kick,zoneA,lamp; uniform vec4 B[NM]; uniform vec2 K[NM]; uniform vec4 C0,HD[5],zone; uniform vec3 CA;
+uniform sampler2D face,HT,CT; uniform float sk,mir,kick,lamp,lit; uniform vec4 B[NM]; uniform vec2 K[NM]; uniform vec4 C0,HD[5],HL; uniform vec3 CA;
 vec3 bump(vec3 n,float h){ vec3 dx=dFdx(W), dy=dFdy(W), r1=cross(dy,n), r2=cross(n,dx); float dt=dot(dx,r1); return normalize(abs(dt)*n-sign(dt)*(dFdx(h)*r1+dFdy(h)*r2)); }
 vec2 brdf(float r,float nv){ vec4 c=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float a=min(c.x*c.x,exp2(-9.28*nv))*c.x+c.y; return vec2(-1.04,1.04)*a+c.zw; }
 float h11(float x){ return fract(sin(x*91.17)*4375.85); }
@@ -66,7 +67,10 @@ void main(){
   c+=er*(f0*fg.x+fg.y)*sp*(br?.80:met>.5?1.25:1.); c+=dif*env(n,1.)*1.15*ao;
   if(coat>0.){ float cv=max(dot(nc,v),.02), fc=(m==M_SHELL&&look<.5?.090:.04)+.94*pow(1.-cv,5.); vec3 cr=reflect(-v,nc); c+=env(cr,.05)*fc*coat*sp*(smoothstep(-.4,.2,cr.z+.5*W.z)*.8+.2); }
   if(m==M_SKIN||m==M_HAND||m==M_SHIRT||m==M_PANTS||m==M_HAIR||m==M_SHOE){ float rim=pow(1.-nv,3.)*smoothstep(-.30,.55,dot(nc,vec3(0.,.82,.57))); c+=(LC[0]*smoothstep(.4,-.4,nc.x)+LC[1]*smoothstep(-.4,.4,nc.x))*rim*(m==M_SKIN||m==M_HAND?.030:.052)*A; }
-  if(m==M_BHEAD) c+=vec3(1.,.62,.28)*kick*.16*smoothstep(.28,.0,length(W.xz-vec2(0.,.29))); if(m==M_HEAD && zoneA>0. && Q.z>.58) c+=vec3(1.,.86,.62)*zoneA*.28*smoothstep(zone.w,.0,distance(W,zone.xyz)); if(m==M_WHITE&&sk<.5) c*=1.+kick*.5;
+  // what was struck lights up at its edge, at once, and is dark again after a tenth of a second
+  const vec3 GLOW=vec3(1.,.66,.24); if(m==M_BHEAD){ float R=length(W.xz-vec2(0.,.29))/.28; c+=GLOW*kick*(.06*smoothstep(1.,.0,R)+.42*smoothstep(.84,.97,R)); } if(m==M_WHITE&&sk<.5) c*=1.+kick*.5;
+  if((m==M_HEAD||m==M_CHROME)&&sk<.5&&Q.z>.58) for(int i=0;i<4;i++) if(HL[i]>.01){ vec3 d=Q-HD[i].xyz; float R=length(d.xy)/HD[i].w; if(abs(d.z)<.09&&R<1.16) c+=GLOW*HL[i]*(m==M_HEAD?.14*(1.-R)+.75*smoothstep(.78,.98,R):d.z>-.04?.45*smoothstep(.97,1.02,R):0.); }
+  if(br&&lit>.01){ vec3 q=Q-C0.xyz; c+=GLOW*lit*(.10+.85*smoothstep(.80,.99,length(q-CA*dot(q,CA))/C0.w)); }
   float fog=clamp((dist-3.)*.045,0.,.30); c=mix(c,vec3(.0030,.0032,.0048),fog); o=put(c,alpha); }`;
 var QVS=`#version 300 es
 in vec2 q; out vec2 u; void main(){ u=q*.5+.5; gl_Position=vec4(q,0.,1.); }`;
@@ -182,7 +186,7 @@ function setup(){
   gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,big); gl.useProgram(PD.p); gl.uniform1f(PD.u.th,0); var tmp=tex(10,gl.TEXTURE_2D,function(){ gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,512,512); par(gl.TEXTURE_2D,gl.LINEAR,gl.LINEAR,gl.CLAMP_TO_EDGE); });
   [[big,tmp,1.1,0],[tmp,ao,0,1.1]].forEach(function(s){ gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,s[0]); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,s[1],0); gl.uniform2f(PD.u.d,s[2]/512,s[3]/512); full(); }); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,ao); gl.generateMipmap(gl.TEXTURE_2D);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); size(); }
-function draw(p,n,M,c0,ca){ var a=PART[n], u=p.u; gl.uniform1f(u.sk,a.sk); if(a.sk) gl.uniformMatrix4fv(u.BN,false,BONES); gl.uniformMatrix4fv(u.M,false,M); gl.uniform3fv(u.lo,a.lo); gl.uniform3fv(u.sz,a.sz); if(u.C0){ gl.uniform4fv(u.C0,c0||[0,0,0,1]); gl.uniform3fv(u.CA,ca||[0,0,1]); } gl.bindVertexArray(a.a); gl.drawElements(gl.TRIANGLES,a.n,a.t,0); }
+function draw(p,n,M,c0,ca,lit){ var a=PART[n], u=p.u; if(u.lit) gl.uniform1f(u.lit,lit||0); gl.uniform1f(u.sk,a.sk); if(a.sk) gl.uniformMatrix4fv(u.BN,false,BONES); gl.uniformMatrix4fv(u.M,false,M); gl.uniform3fv(u.lo,a.lo); gl.uniform3fv(u.sz,a.sz); if(u.C0){ gl.uniform4fv(u.C0,c0||[0,0,0,1]); gl.uniform3fv(u.CA,ca||[0,0,1]); } gl.bindVertexArray(a.a); gl.drawElements(gl.TRIANGLES,a.n,a.t,0); }
 // the picture is first drawn with real light levels, then the glow is added and it is brought to the screen's range
 function target(o,w,h,unit,mips){ if(o.t) gl.deleteTexture(o.t); o.w=w; o.h=h; o.unit=unit; o.t=tex(unit,gl.TEXTURE_2D,function(){ gl.texStorage2D(gl.TEXTURE_2D,mips||1,FMT,w,h); par(gl.TEXTURE_2D,mips?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR,gl.LINEAR,gl.CLAMP_TO_EDGE); }); o.f=o.f||gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,o.f); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,o.t,0); return o; }
 function depth(o,smp){ if(o.d) gl.deleteRenderbuffer(o.d); o.d=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER,o.d); if(smp) gl.renderbufferStorageMultisample(gl.RENDERBUFFER,smp,gl.DEPTH_COMPONENT24,o.w,o.h); else gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,o.w,o.h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,o.d); }

@@ -25,7 +25,7 @@ function render(t,ms,on){
   else if(!held){ cam.y+=vy; cam.p+=vp; vy*=Math.exp(-dt*3.2); vp*=Math.exp(-dt*5); clampCam(); if(!api.hold) cam.at=mix(cam.at,view==='seat'?VIEWS.seat.at:[-.03,.34,.80],1-Math.exp(-dt*1.2)); }
   var as=W/HH, sway=CALM||held?0:Math.sin(tt*.22)*.035, y=cam.y+sway, close=cam.r<1.9, r=cam.r, fy=as>1?.62:2*Math.atan(Math.tan(.30)/as*.90); if(close && as<1) fy=view==='seat'?1.62:1.35; else if(view==='seat') fy=1.12;
   var eye=add(cam.at,[r*Math.sin(y)*Math.cos(cam.p),-r*Math.cos(y)*Math.cos(cam.p),r*Math.sin(cam.p)]); if(eye[2]<.12) eye[2]=.12; if(cr>.02) eye=add(eye,[Math.sin(tt*70)*.005*cr,0,Math.cos(tt*63)*.005*cr]);
-  var VP=mm(persp(fy,as,.05,30),look(eye,cam.at)), g=[1.75+.40*k+.8*cr,1.75+.40*k+.8*cr,.55+.5*s+.6*cr+.3*tm,.50+.5*s+.6*cr+.3*tm,1.42+.08*s+.2*cr,.80+.12*s+.25*cr], LC=[], LP=[]; LCOL.forEach(function(c,i){ LC.push(c[0]*g[i],c[1]*g[i],c[2]*g[i]); LP.push.apply(LP,LPOS[i]); });
+  var VP=mm(persp(fy,as,.05,30),look(eye,cam.at)), g=[1.75+.30*k+.40*cr,1.75+.30*k+.40*cr,.55+.4*s+.5*cr+.25*tm,.50+.4*s+.5*cr+.25*tm,1.42+.05*s+.08*cr,.80+.06*s+.06*cr], LC=[], LP=[]; LCOL.forEach(function(c,i){ LC.push(c[0]*g[i],c[1]*g[i],c[2]*g[i]); LP.push.apply(LP,LPOS[i]); });
   // ----- the drummer -----
   var bi=idxB(t), bl=(BEATS[bi+1]||BEATS[bi]+.55)-BEATS[bi], ph=BEATS.length?clamp((t-BEATS[bi])/bl,0,1):1, nod=on*Math.pow(1-ph,2), hr=hand('R',t), hl=hand('L',t), dip=(.026*nod+.03*s+.04*cr)*on, hip=MAN.hip, BM=torso(about('R',t),about('L',t),dip+.012*Math.sin(tt*1.3));
   // he looks where he plays, a little late, now and then up at the hall, and nods with the beat
@@ -37,24 +37,28 @@ function render(t,ms,on){
   var bk=(tt+1.7*Math.sin(tt*.37))%3.7, blink=bk<.16?Math.sin(bk/.16*Math.PI):0; setBone('lid',mm(HEAD,rotAbout(MAN.eye.L,[1,0,0],.10+.62*blink*(1-down)+.55*down)));
   // hands and feet
   var o=since(3,t), c2=since(2,t), open=o&&(!c2||c2.t<o.t)&&o.age<.6?Math.exp(-o.age*2.2)*on:0, hv=Math.max(pulse(o,.12),pulse(c2,.05))*on, kf=on?kickFoot(t):{p:.15,heel:0};
-  var BR=leg('R',kf.p,kf.heel), BL=leg('L',1-open,.05*nod*(1-open)), A=['R','L'].map(function(q){ return arm(q,t,BM); }); if(api.hold){ api.arms=A; api.tip=A.map(function(a){ return add(a.G,mul(a.D,ST)); }); api.legs=[kf.p,open]; if(api.dry) return; }
+  var BR=leg('R',kf.p,kf.heel), BL=leg('L',1-open,.05*nod*(1-open)), A=['R','L'].map(function(q){ return arm(q,t,BM); }); if(api.hold){ api.arms=A; api.tip=A.map(function(a){ return add(a.G,mul(a.D,ST)); }); api.legs=[kf.p,open]; }
   // ----- everything that is drawn: part, where it is, and for a cymbal its middle, size and axis -----
+  var edge=function(d){ var a=since(d,t); return a&&on?(.35+.65*a.v)*Math.exp(-a.age/.095)*(CALM?.4:1):0; };
   var c4=function(n,z){ var c=CY[n].c; return [c[0],c[1],c[2]+z,CY[n].r]; };
-  var sw=function(n,d,axis){ var a=since(d,t), m=MOUNT[n]; if(!a||a.age>3.6||!on) return ID; var Am=(n==='ride'?.026:.17)*a.v*Math.exp(-a.age*1.5), w=n==='ride'?11.5:8.6; return mm(rotAbout(m,axis,Am*Math.sin(a.age*w+.35)),rotAbout(m,[axis[1],-axis[0],0],Am*.45*Math.sin(a.age*w*.83))); };
-  var HT=mm(rotAbout(MOUNT.hhT,[1,0,0],.05*hv*Math.sin(tt*60)*(open>.02?1:.35)),frameOf([1,0,0],[0,1,0],[0,0,1],[0,0,.026*open]));
+  // a cymbal on its stand is a slow damped spring: every stroke pushes the struck side down, as hard as it was played, and the strokes add up
+  var spring=function(ds,w,z){ var o=0; ds.forEach(function(d){ var a=BY[d]; if(!a||!on) return; for(var i=idx(a,t),n=0;i>=0&&n<8;i--,n++){ var g=t-a[i].t; if(g>5) break; o+=a[i].v*Math.exp(-g*z)*Math.sin(g*w); } }); return clamp(o,-1.35,1.35); };
+  var tilt=function(n,d,A,w,z){ var m=MOUNT[n], r=sub(T[d],m), ax=unit([-r[1],r[0],0]), k=CALM?.4:1, x=spring([d],w,z)*A*k, y=spring([d],w*.79,z*.85)*A*.38*k; return mm(rotAbout(m,ax,x),rotAbout(m,[-ax[1],ax[0],0],y)); };
+  var hat=mm(tilt('hhT',3,.050,24,5.5),tilt('hhT',2,.016,40,15)), HT=mm(hat,frameOf([1,0,0],[0,1,0],[0,0,1],[0,0,.026*open]));
+  if(api.hold){ api.swing={2:spring([2],40,15)*.016,3:spring([3],24,5.5)*.050,7:spring([7],11.5,1.9)*.030,8:spring([8],7.9,1.15)*.155,9:spring([9],8.6,1.25)*.165}; if(api.dry) return; }
   var kax=[KP.x,KP.axle[0],KP.axle[1]], KH=mm(frameOf([1,0,0],[0,1,0],[0,0,1],kax),rotAbout([0,0,0],[1,0,0],-(1-kf.p)*.80)), lk=at(BR,[0,-(KP.hinge[0]-KP.toe)+.010,.016]), wh=at(KH,[-.006,-.021,-.004]), cd=sub(lk,wh);
-  var list=[['kit',ID],['kpB',BR],['hpB',BL],['kpH',KH],['link',mm(bone(wh,cd,1,0),new Float32Array([len(cd),0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]))],['hhB',ID,c4('hhT',-.016),[0,0,1]],['hhT',HT,c4('hhT',0),[0,0,1]],['crashL',sw('crashL',9,[1,0,0]),c4('crashL',0),CY.crashL.n],['crashR',sw('crashR',8,[1,0,0]),c4('crashR',0),CY.crashR.n],['ride',sw('ride',7,[1,0,0]),c4('ride',0),CY.ride.n]];
+  var list=[['kit',ID],['kpB',BR],['hpB',BL],['kpH',KH],['link',mm(bone(wh,cd,1,0),new Float32Array([len(cd),0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]))],['hhB',ID,c4('hhT',-.016),[0,0,1]],['hhT',HT,c4('hhT',0),[0,0,1],Math.max(edge(2),edge(3))],['crashL',tilt('crashL',9,.165,8.6,1.25),c4('crashL',0),CY.crashL.n,edge(9)],['crashR',tilt('crashR',8,.155,7.9,1.15),c4('crashR',0),CY.crashR.n,edge(8)],['ride',tilt('ride',7,.030,11.5,1.9),c4('ride',0),CY.ride.n,edge(7)]];
   ['shirt','pants','arms','shoes','seat','stool','feet','face','hair','eyes'].forEach(function(n){ list.push(['man-'+n,ID]); }); A.forEach(function(a){ list.push(['stick',bone(a.G,a.D,1,-BUTT)]); });
   var hide=len(sub(eye,at(HEAD,mul(add(MAN.eye.R,MAN.eye.L),.5))))<.30, seen=hide?list.filter(function(q){ return ['man-face','man-hair','man-eyes'].indexOf(q[0])<0; }):list;
-  // which head was just struck
-  var zn=[0,0,0,1], za=0; [1,4,5,6].forEach(function(d,i){ var q=pulse(since(d,t),.09)*on, h=D.kit.heads[i]; if(q>za){ za=q; zn=[h[0],h[1],h[2]+.004,h[3]*1.05]; } });
+  // the four heads: how far each is pressed in, and the light on its rim
+  var HB=[0,0,0,0], HL=[0,0,0,0]; [1,4,5,6].forEach(function(d,i){ var a=since(d,t); HL[i]=edge(d); if(a&&on&&a.age<.5) HB[i]=-(.0050+.0065*a.v)*[1,1,1,1.25][i]*Math.exp(-a.age/.055)*Math.cos(a.age*62)*(CALM?.4:1); });
   // ----- shadows -----
   var SM=new Float32Array(48); CAST.forEach(function(l,i){ var p=LPOS[l], c=[-.05,.32,.72], d=len(sub(p,c)); SM.set(mm(persp(2*Math.asin(Math.min(.95,1.42/d)),1,Math.max(.3,d-1.7),d+1.9),look(p,c)),i*16); });
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6,3); gl.useProgram(PS.p); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
   CAST.forEach(function(l,i){ if(SHQ<2 && !api.hold && frames>3 && (frames+i)%3) return; gl.bindFramebuffer(gl.FRAMEBUFFER,SHF[i]); gl.viewport(0,0,SHN,SHN); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(PS.u.VP,false,SM.subarray(i*16,i*16+16)); list.forEach(function(q){ draw(PS,q[0],q[1]); }); }); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindTexture(gl.TEXTURE_2D_ARRAY,SHA);
-  var lights=function(u){ gl.uniformMatrix4fv(u.VP,false,VP); gl.uniform3fv(u.eye,eye); gl.uniform3fv(u.LP,LP); gl.uniform3fv(u.LC,LC); gl.uniformMatrix4fv(u.SM,false,SM); gl.uniform1f(u.envK,.72+.08*k+.22*cr); gl.uniform1f(u.look,LOOK); };
+  var lights=function(u){ gl.uniformMatrix4fv(u.VP,false,VP); gl.uniform3fv(u.eye,eye); gl.uniform3fv(u.LP,LP); gl.uniform3fv(u.LC,LC); gl.uniformMatrix4fv(u.SM,false,SM); gl.uniform1f(u.envK,.72+.05*k+.08*cr); gl.uniform1f(u.look,LOOK); };
   var wall=function(mir){ gl.useProgram(PW.p); gl.uniformMatrix4fv(PW.u.VP,false,VP); gl.uniform1f(PW.u.mir,mir); gl.uniform3fv(PW.u.LC,LC); full(); };
-  var scene=function(mir){ gl.useProgram(P1.p); var u=P1.u; lights(u); gl.uniform4fv(u.B,FB); gl.uniform2fv(u.K,FK); gl.uniform4fv(u.HD,HDS); gl.uniform1f(u.shOn,mir>0?1:0); gl.uniform1f(u.mir,mir); gl.uniform1f(u.kick,k); gl.uniform1f(u.lamp,1+.9*k+1.1*cr); gl.uniform4fv(u.zone,zn); gl.uniform1f(u.zoneA,za); seen.forEach(function(q){ var soft=mir>0&&q[0]==='man-hair'; if(soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); draw(P1,q[0],q[1],q[2],q[3]); if(soft) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }); draw(P1,'rig',ID); };
+  var scene=function(mir){ gl.useProgram(P1.p); var u=P1.u; lights(u); gl.uniform4fv(u.B,FB); gl.uniform2fv(u.K,FK); gl.uniform4fv(u.HD,HDS); gl.uniform1f(u.shOn,mir>0?1:0); gl.uniform1f(u.mir,mir); gl.uniform1f(u.kick,edge(0)); gl.uniform1f(u.lamp,1+.9*k+1.1*cr); gl.uniform4fv(u.HB,HB); gl.uniform4fv(u.HL,HL); seen.forEach(function(q){ var soft=mir>0&&q[0]==='man-hair'; if(soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); draw(P1,q[0],q[1],q[2],q[3],q[4]); if(soft) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }); draw(P1,'rig',ID); };
   // ----- the mirror under the floor, small and blurred -----
   gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D,null); gl.bindFramebuffer(gl.FRAMEBUFFER,RT.m.f); gl.viewport(0,0,RT.m.w,RT.m.h); gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); wall(-1); scene(-1); bindT(RT.m); gl.generateMipmap(gl.TEXTURE_2D);
   // ----- the picture -----
