@@ -1,0 +1,29 @@
+# What an ear answers on the songs of one or two "Ear data" runs -> branch train-ear-out. tools/bench/models/ear-apply.json:
+# {"runs": [id, id], "ear": branch that holds ear.json, "files": "held-*"}
+name: Ear answers
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['tools/bench/models/ear-apply.json']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          J=tools/bench/models/ear-apply.json; mkdir -p d
+          for r in $(jq -r '.runs[]' $J); do gh run download $r -R ${{ github.repository }} -p 'ear-*' -D d; done
+          mkdir -p all && find d -name '*.npz' -exec mv {} all/ \; && ls all | wc -l
+          git fetch -q --depth 1 origin $(jq -r .ear $J) && git show FETCH_HEAD:ear.json > ear.json
+          python tools/bench/ear.py apply ear.json "all/$(jq -r .files $J).npz" out && ls -la out
+          cd out && git init -q && git checkout -q -b train-ear-out
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Ear answers (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" train-ear-out

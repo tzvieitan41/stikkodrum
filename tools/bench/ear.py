@@ -150,6 +150,14 @@ def train(out, tr, held, te, epochs, size=(16, 24, 24, 64)):
             Q = load([f]); z = np.load(f); np.savez_compressed(os.path.join(out, name + '-' + os.path.basename(f)), P=np.round(predict(m, Q), 3).astype(np.float16), T=z['T'], X=z['X'], Y=z['Y'], sid=z['sid'], names=z['names'], labels=z['labels'])
 
 
+def apply(model, files, out):
+    import torch
+    W = json.load(open(model)); m = make_net((len(W['c1.bias']), len(W['c2.bias']), len(W['c3.bias']), len(W['f.bias']))); m.load_state_dict({k: torch.tensor(v) for k, v in W.items()}); os.makedirs(out, exist_ok=True)
+    for f in sorted(glob.glob(files)):
+        Q = load([f]); z = np.load(f); np.savez_compressed(os.path.join(out, os.path.basename(f)), P=np.round(predict(m, Q), 3).astype(np.float16), T=z['T'], X=z['X'], Y=z['Y'], sid=z['sid'], names=z['names'], labels=z['labels']); print(f, len(z['T']), flush=True)
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'apply': apply(*sys.argv[2:5])
     if sys.argv[1] == 'patch': patch(*sys.argv[2:6])
     if sys.argv[1] == 'train': train(*sys.argv[2:6], int(sys.argv[6]), tuple(int(v) for v in sys.argv[7].split(',')) if len(sys.argv) > 7 else (16, 24, 24, 64))
