@@ -1,5 +1,5 @@
 # Trains the ear (tools/bench/ear.py train) on the pictures of an "Ear data" run -> branch train-ear: ear.json, what it answers on
-# the test songs (test-*.npz) and on the songs kept for the second look (held-*.npz). tools/bench/models/ear-train.json: {"run": id, "epochs": n}
+# the test songs (test-*.npz) and on the songs kept for the second look (held-*.npz). tools/bench/models/ear-train.json: {"runs": [ids], "epochs": n, "size": "16,24,24,64", "name": suffix of the branch}
 name: Ear training
 on:
   push:
@@ -17,10 +17,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - id: p
-        run: echo "run=$(jq -r .run tools/bench/models/ear-train.json)" >> $GITHUB_OUTPUT; echo "epochs=$(jq -r .epochs tools/bench/models/ear-train.json)" >> $GITHUB_OUTPUT; echo "size=$(jq -r .size tools/bench/models/ear-train.json)" >> $GITHUB_OUTPUT
+        run: echo "epochs=$(jq -r .epochs tools/bench/models/ear-train.json)" >> $GITHUB_OUTPUT; echo "size=$(jq -r .size tools/bench/models/ear-train.json)" >> $GITHUB_OUTPUT
       - run: echo "BRANCH=train-ear$(jq -r .name tools/bench/models/ear-train.json)" >> $GITHUB_ENV
-      - uses: actions/download-artifact@v4
-        with: { path: d, pattern: 'ear-*', merge-multiple: true, run-id: '${{ steps.p.outputs.run }}', github-token: '${{ github.token }}' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p dl d; for r in $(jq -r '.runs[]' tools/bench/models/ear-train.json); do gh run download $r -R ${{ github.repository }} -p 'ear-*' -D dl/$r; done
+          find dl -name '*.npz' -exec mv {} d/ \;
       - run: |
           pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
           ls -la d | head -90; free -g | head -2; nproc

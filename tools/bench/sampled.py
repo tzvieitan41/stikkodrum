@@ -51,6 +51,7 @@ class Kit:
         self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
         self.range = {p: r(10, 26) for p in self.src}          # dB between the softest and the hardest stroke
         self.takes, self.last = {}, {}; self.vary = {}
+        self.wash = None
         if vary:   # other kits out of these: every drum tuned further, with its own EQ and its own ring
             for p, s in dict(kick=4, snare=4, t1=4, t2=4, ft=4, hhc=3, ride=3, crash=3).items(): self.tune[p] = 2 ** (r(-s, s) / 12)
             self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
@@ -58,6 +59,14 @@ class Kit:
                 lo, hi = dict(kick=(45, 5000), snare=(120, 8000), hhc=(500, 12000), t1=(70, 4000), ride=(400, 12000), crash=(400, 12000))[g[0]]
                 eq = [(float(np.exp(r(np.log(lo), np.log(hi)))), r(-10, 8), r(.5, 2.5)) for _ in range(rnd.randint(1, 4))]; ring = np.exp(r(-1.2, .3)) if rnd.random_sample() < .6 else 1.0
                 for p in g: self.vary[p] = (eq, ring)
+
+    def half(self, v):
+        """a stroke on a half-open hi-hat: the open one, dying sooner because the cymbals rub, with some of the closed attack"""
+        o = self.stroke('hho', v)
+        if o is None: return None
+        w = self.wash; m = np.arange(len(o)) / SR; o = peak(o * np.exp(-m / (w['tau'] * self.rnd.uniform(.8, 1.25)))[:, None].astype(np.float32), *w['air']); c = self.stroke('hhc', v)
+        if c is not None: k = min(len(o), len(c)); o[:k] += c[:k] * np.float32(w['tick'])
+        return o * np.float32(10 ** (w['db'] / 20))
 
     def stroke(self, p, v):
         if self.src[p] is None: return None
@@ -80,29 +89,37 @@ class Kit:
 
 
 def render(events, n, kit, rnd):
-    out = np.zeros((n, 2), np.float32); hats = np.array(sorted(t for t, w, v in events if w in ('hhc', 'hho', 'chick'))); choke = int(rnd.uniform(.01, .03) * SR)
+    out = np.zeros((n, 2), np.float32); hats = np.array(sorted(t for t, w, v in events if w in ('hhc', 'hho', 'hhw', 'chick'))); shut = np.array(sorted(t for t, w, v in events if w in ('hhc', 'chick'))); choke = int(rnd.uniform(.01, .03) * SR)
     for t, w, v in events:
         p = 'bell' if w == 'ride' and v > 0.85 and rnd.random_sample() < 0.3 and kit.src['bell'] else w
-        x = kit.stroke(p, float(np.clip(v, 0.02, 1)))
+        x = (kit.half if p == 'hhw' else lambda u: kit.stroke(p, u))(float(np.clip(v, 0.02, 1)))
         if x is None: continue
-        if w in ('hho', 'hhc'):     # the next hi-hat sound cuts it
-            j = np.searchsorted(hats, t + 0.02)
-            if j < len(hats):
-                k = int((hats[j] - t) * SR)
+        if w in ('hho', 'hhc', 'hhw'):     # the next hi-hat sound cuts it; open ones ring on into each other until the hi-hat closes
+            cut = hats if w == 'hhc' or not kit.wash else shut; j = np.searchsorted(cut, t + 0.02)
+            if j < len(cut):
+                k = int((cut[j] - t) * SR)
                 if k < len(x): x = x[:k + choke].copy(); m = len(x) - k; x[k:] *= np.linspace(1, 0, m)[:, None]
         s = int(round((t - .0015) * SR)); a = max(0, -s); s = max(0, s); e = min(n, s + len(x) - a)
         if e > s: out[s:e] += x[a:a + e - s]
     return out
 
 
-def play(notes, n, rnd, folder, split, fills=None, vary=False):
+def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0):
     """(drums, labels, what it is). notes: E-GMD's (t, note, velocity); fills: other performances' notes with their lengths,
     [(notes, seconds)], put in place of a piece of the groove."""
     ev = [(t, produced.MIDI_SOUND[m], v / 127) for t, m, v in notes if m in produced.MIDI_SOUND]; dur = n / SR; at = []
     for fn, fd in fills or []:
         t0 = rnd.uniform(.2, .9) * max(0.1, dur - fd)
         ev = [e for e in ev if not t0 <= e[0] < t0 + fd] + [(t + t0, produced.MIDI_SOUND[m], v / 127) for t, m, v in fn if m in produced.MIDI_SOUND and t < fd]; at.append(round(t0, 2))
-    ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd, vary); d = render(ev, n, kit, rnd)
+    # own random stream, so that songs made without it stay the same
+    wr = np.random.RandomState(int(sum(t for t, m, v in notes) * 1000) % (2 ** 31)); u = wr.uniform; washed = None
+    if wr.random_sample() < wash:       # time kept on a half-open hi-hat, all through or in one long part; sometimes in place of the ride
+        l = dur if wr.random_sample() < .5 else u(.35, .7) * dur; a = wr.random_sample() * (dur - l); b = a + l; ride = wr.random_sample() < .5; washed = [round(a, 1), round(b, 1)]
+        ev = [(t, 'hhw' if a <= t < b and (w in ('hhc', 'hho') or (ride and w == 'ride')) else w, v) for t, w, v in ev if not (w == 'chick' and a <= t < b)]
+    ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd, vary)
+    # the half-open hi-hat of this song: how long it washes, how much of the closed attack is in it, how bright and how loud
+    if wash: kit.wash = dict(tau=float(np.exp(u(np.log(.12), np.log(1.1)))), tick=u(0, .8), air=(float(np.exp(u(np.log(4000), np.log(10000)))), u(-4, 7), u(.5, 1.2)), db=u(-1, 6))
+    d = render(ev, n, kit, rnd)
     if rnd.random_sample() < 0.8: d = produced.bus(d, rnd)
-    labels = [[round(t, 4), CLS[w], round(v, 3)] for t, w, v in ev if w in CLS and kit.src[w]]
-    return d.astype(np.float32), labels, dict(kit=kit.name, hat=round(kit.bal['hhc'], 1), fills=at)
+    labels = [[round(t, 4), CLS['hho' if w == 'hhw' else w], round(v, 3)] for t, w, v in ev if (w in CLS and kit.src[w]) or (w == 'hhw' and kit.src['hho'])]
+    return d.astype(np.float32), labels, dict(kit=kit.name, hat=round(kit.bal['hhc'], 1), fills=at, wash=washed)

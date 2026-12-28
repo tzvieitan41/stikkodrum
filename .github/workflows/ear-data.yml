@@ -16,10 +16,10 @@ jobs:
     timeout-minutes: 170
     strategy:
       fail-fast: false
-      max-parallel: 17
+      max-parallel: 19
       matrix:
         sep: [htd, scn, umx]
-        set: [1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030]   # the first run: songs, songs-perc, songs-live, songs-fills, songs-prod, songs-kits, songs-stage, 1001-1018
+        set: [songs-wash, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040, 1041, 1042, 1043, 1044]   # earlier runs: the seven other test sets, 1001-1018; then 1019-1030
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -32,10 +32,12 @@ jobs:
           case $S in
             songs) A='--seed 3';; songs-perc) A='--seed 5 --perc 1';; songs-live) A='--seed 7 --perc 0.3 --live 1';; songs-fills) A='--seed 9 --perc 0.3 --fills 1';;
             songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; songs-stage) A='--seed 17 --perc 0.2 --fills 0.4 --sampled 0.6 --stage 1';;
+            songs-wash) A='--seed 19 --perc 0.2 --sampled 1 --wash 1 --stage 0.6';;
+            10[34]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1040 ] && W=held; A="--sampled 1 --kit-vary --wash 0.6 --stage 0.6 --perc 0.2 --fills 0.2"; [ $S -gt 1040 ] && A="--sampled 0.8 --kit-vary --wash 0.4 --stage 0.5 --perc 0.2 --fills 0.3";;
             *) W=train; C="--split train --n 130 --seed $S"; case $((S % 4)) in 0) A="--stage 0.5 --sampled 0.6 --kit-vary --perc 0.3 --fills 0.3";; 1) A="--stage 0.4 --fills 0.6 --perc 0.3 --live 0.2";;
                2) A="--stage 0.3 --produced 0.3 --dance 0.4 --perc 0.3 --fills 0.3";; *) A="--stage 0.5 --sampled 1 --kit-vary --perc 0.2 --room 0.3";; esac;;
           esac
-          [ $W = train ] && [ $S -gt 1014 ] && W=held
+          [ $W = train ] && [ $S -gt 1014 ] && [ $S -lt 1031 ] && W=held
           echo "OUT=$W-${{ matrix.sep }}-$S" >> $GITHUB_ENV
           python3 tools/bench/egmd_songs.py data $C --max-dur 30 $A
       - name: Separate
