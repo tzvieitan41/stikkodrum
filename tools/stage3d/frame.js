@@ -14,7 +14,8 @@ V.addEventListener('wheel',function(e){ e.preventDefault(); zoom(Math.exp(e.delt
 function key(k){ var d={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[k]; if(!d) return; goal=null; cam.y+=d[0]; cam.p+=d[1]; clampCam(); free(); }
 // ---------- one picture: t = the moment in the song, ms = the clock, on = the song is playing ----------
 var LOOKX=0, GAZE=[0,0,0], CALM=!!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches), lastT=0, slow=0, warm=0, was=9, capped=false, frames=0;
-var LPOS=[[-1.9,2.9,2.8],[1.9,2.9,2.8],[-3.1,.9,1.7],[3.1,.9,1.7],[-1.35,-3.0,3.0],[.25,.10,3.7]], WARM=[1,.62,.30], COOL=[.32,.52,1], KEY=[1,.93,.84], CAST=[0,4,5];
+// the lamps: 0 1 = the rim behind him, cool white; 2 3 = weak colour from the sides; 4 = the key, warm and soft, above and in front; 5 = from above. 0 4 5 throw shadows
+var LPOS=[[-1.6,2.5,2.75],[1.6,2.5,2.75],[-3.1,.9,1.7],[3.1,.9,1.7],[-1.35,-3.0,3.0],[.25,.10,3.7]], WARM=[1,.62,.30], COOL=[.32,.52,1], RIM=[.80,.91,1], KEY=[1,.89,.74], TOP=[1,.95,.88], LCOL=[RIM,RIM,WARM,COOL,KEY,TOP], CAST=[0,4,5], LOOK=0;
 function render(t,ms,on){
   var tt=ms/1000, dt=clamp(tt-lastT||.016,0,.05); lastT=tt; on=on?1:0; frames++;
   // a phone that cannot keep up gets shadows every third picture, then fewer dots, never fewer pictures. If fewer dots do not help, the phone itself holds the pace (battery saving), and the full picture comes back
@@ -24,7 +25,7 @@ function render(t,ms,on){
   else if(!held){ cam.y+=vy; cam.p+=vp; vy*=Math.exp(-dt*3.2); vp*=Math.exp(-dt*5); clampCam(); if(!api.hold) cam.at=mix(cam.at,view==='seat'?VIEWS.seat.at:[-.03,.34,.80],1-Math.exp(-dt*1.2)); }
   var as=W/HH, sway=CALM||held?0:Math.sin(tt*.22)*.035, y=cam.y+sway, close=cam.r<1.9, r=cam.r, fy=as>1?.62:2*Math.atan(Math.tan(.30)/as*.90); if(close && as<1) fy=view==='seat'?1.62:1.35; else if(view==='seat') fy=1.12;
   var eye=add(cam.at,[r*Math.sin(y)*Math.cos(cam.p),-r*Math.cos(y)*Math.cos(cam.p),r*Math.sin(cam.p)]); if(eye[2]<.12) eye[2]=.12; if(cr>.02) eye=add(eye,[Math.sin(tt*70)*.005*cr,0,Math.cos(tt*63)*.005*cr]);
-  var VP=mm(persp(fy,as,.05,30),look(eye,cam.at)), g=[1.25+.9*k+1.1*cr,1.05+.8*k+1.1*cr,.72+.7*s+.7*cr+.3*tm,.72+.7*s+.7*cr+.3*tm,1.30+.10*s+.25*cr,1.10+.14*s+.25*cr], LC=[], LP=[]; [WARM,WARM,COOL,COOL,KEY,KEY].forEach(function(c,i){ LC.push(c[0]*g[i],c[1]*g[i],c[2]*g[i]); LP.push.apply(LP,LPOS[i]); });
+  var VP=mm(persp(fy,as,.05,30),look(eye,cam.at)), g=[1.75+.40*k+.8*cr,1.75+.40*k+.8*cr,.55+.5*s+.6*cr+.3*tm,.50+.5*s+.6*cr+.3*tm,1.42+.08*s+.2*cr,.80+.12*s+.25*cr], LC=[], LP=[]; LCOL.forEach(function(c,i){ LC.push(c[0]*g[i],c[1]*g[i],c[2]*g[i]); LP.push.apply(LP,LPOS[i]); });
   // ----- the drummer -----
   var bi=idxB(t), bl=(BEATS[bi+1]||BEATS[bi]+.55)-BEATS[bi], ph=BEATS.length?clamp((t-BEATS[bi])/bl,0,1):1, nod=on*Math.pow(1-ph,2), hr=hand('R',t), hl=hand('L',t), dip=(.026*nod+.03*s+.04*cr)*on, hip=MAN.hip, BM=torso(about('R',t),about('L',t),dip+.012*Math.sin(tt*1.3));
   // he looks where he plays, a little late, now and then up at the hall, and nods with the beat
@@ -51,7 +52,7 @@ function render(t,ms,on){
   var SM=new Float32Array(48); CAST.forEach(function(l,i){ var p=LPOS[l], c=[-.05,.32,.72], d=len(sub(p,c)); SM.set(mm(persp(2*Math.asin(Math.min(.95,1.42/d)),1,Math.max(.3,d-1.7),d+1.9),look(p,c)),i*16); });
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6,3); gl.useProgram(PS.p); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
   CAST.forEach(function(l,i){ if(SHQ<2 && !api.hold && frames>3 && (frames+i)%3) return; gl.bindFramebuffer(gl.FRAMEBUFFER,SHF[i]); gl.viewport(0,0,SHN,SHN); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(PS.u.VP,false,SM.subarray(i*16,i*16+16)); list.forEach(function(q){ draw(PS,q[0],q[1]); }); }); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindTexture(gl.TEXTURE_2D_ARRAY,SHA);
-  var lights=function(u){ gl.uniformMatrix4fv(u.VP,false,VP); gl.uniform3fv(u.eye,eye); gl.uniform3fv(u.LP,LP); gl.uniform3fv(u.LC,LC); gl.uniformMatrix4fv(u.SM,false,SM); gl.uniform1f(u.envK,.62+.10*k+.25*cr); };
+  var lights=function(u){ gl.uniformMatrix4fv(u.VP,false,VP); gl.uniform3fv(u.eye,eye); gl.uniform3fv(u.LP,LP); gl.uniform3fv(u.LC,LC); gl.uniformMatrix4fv(u.SM,false,SM); gl.uniform1f(u.envK,.72+.08*k+.22*cr); gl.uniform1f(u.look,LOOK); };
   var wall=function(mir){ gl.useProgram(PW.p); gl.uniformMatrix4fv(PW.u.VP,false,VP); gl.uniform1f(PW.u.mir,mir); gl.uniform3fv(PW.u.LC,LC); full(); };
   var scene=function(mir){ gl.useProgram(P1.p); var u=P1.u; lights(u); gl.uniform4fv(u.B,FB); gl.uniform2fv(u.K,FK); gl.uniform4fv(u.HD,HDS); gl.uniform1f(u.shOn,mir>0?1:0); gl.uniform1f(u.mir,mir); gl.uniform1f(u.kick,k); gl.uniform1f(u.lamp,1+.9*k+1.1*cr); gl.uniform4fv(u.zone,zn); gl.uniform1f(u.zoneA,za); seen.forEach(function(q){ var soft=mir>0&&q[0]==='man-hair'; if(soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); draw(P1,q[0],q[1],q[2],q[3]); if(soft) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }); draw(P1,'rig',ID); };
   // ----- the mirror under the floor, small and blurred -----
@@ -69,5 +70,5 @@ function render(t,ms,on){
   gl.useProgram(PD.p); var a=RT.a, b=RT.b, c=RT.c, d=RT.d; pass(a,RT.s,1/RT.s.w,1/RT.s.h,1.25); pass(b,a,1/a.w,0); pass(a,b,0,1/a.h); pass(c,a,2/a.w,0); pass(d,c,1.6/c.w,0); pass(c,d,0,1.6/c.h); pass(d,c,2.6/c.w,0); pass(c,d,0,2.6/c.h);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,V.width,V.height); gl.useProgram(PT.p); bindT(RT.s,9); bindT(a,10); bindT(c,11); gl.uniform1f(PT.u.t,api.hold?.5:tt); gl.uniform1f(PT.u.as,as); full(); gl.bindVertexArray(null); }
 setup();
-var api={render:render, setHits:setHits, setView:setView, key:key, size:size, views:Object.keys(VIEWS), hold:false, hand:hand, arm:arm, T:T, leg:leg, kickFoot:kickFoot, cam:function(c){ if(c){ cam=c; goal=null; vy=vp=0; view=c.v||''; } return cam; }, quality:function(){ return {dots:DPR,shadows:SHQ,hdr:HDR,pace:slow?1/slow:0}; }, set onView(f){ onView=f; }};
+var api={render:render, setHits:setHits, setView:setView, key:key, size:size, views:Object.keys(VIEWS), hold:false, hand:hand, arm:arm, T:T, leg:leg, kickFoot:kickFoot, cam:function(c){ if(c){ cam=c; goal=null; vy=vp=0; view=c.v||''; } return cam; }, look:function(n){ if(n!=null) LOOK=n; return LOOK; }, quality:function(){ return {dots:DPR,shadows:SHQ,hdr:HDR,pace:slow?1/slow:0}; }, set onView(f){ onView=f; }};
 return api;

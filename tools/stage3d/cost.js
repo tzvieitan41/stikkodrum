@@ -1,0 +1,5 @@
+// what one picture costs, against another build: node cost.js a.html b.html (software drawing, so only the ratio means something)
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const P=[];
+for(const f of process.argv.slice(2)){ const p=await b.newPage({viewport:{width:390,height:844}}); await p.addInitScript(()=>{window.CLEAN=1;window.HOLD=1;}); await p.goto('file://'+require('path').resolve(f)); await p.waitForFunction(()=>window.READY,undefined,{timeout:60000}); P.push([f,p,{}]); }
+for(let r=0;r<3;r++) for(const [f,p,o] of P) for(const v of ['front','side','seat']) (o[v]=o[v]||[]).push(await p.evaluate(v=>{ const g=document.getElementById('v').getContext('webgl2'), px=new Uint8Array(4), go=t=>{ SHOW(t,v); g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px); }; go(6); const a=performance.now(); go(6.1); go(9.2); return (performance.now()-a)/2; },v));
+for(const [f,p,o] of P) console.log(f,Object.entries(o).map(([v,a])=>v+' '+Math.min(...a).toFixed(0)+' ms').join(', ')); await b.close();})();
