@@ -67,7 +67,7 @@ function render(t,ms,on){
   gl.useProgram(PC.p); gl.uniformMatrix4fv(PC.u.VP,false,VP); gl.uniform1f(PC.u.s,V.height*.34); gl.uniform1f(PC.u.t,tt); gl.uniform1f(PC.u.g,.055+.05*k+.14*cr); gl.bindVertexArray(crowd.a); gl.drawArrays(gl.POINTS,0,crowd.n); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.s.f); gl.blitFramebuffer(0,0,RT.ms.w,RT.ms.h,0,0,RT.s.w,RT.s.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
   // ----- the glow of bright things, then to the screen -----
-  gl.useProgram(PD.p); var a=RT.a, b=RT.b, c=RT.c, d=RT.d; pass(a,RT.s,1/RT.s.w,1/RT.s.h,1.25); pass(b,a,1/a.w,0); pass(a,b,0,1/a.h); pass(c,a,2/a.w,0); pass(d,c,1.6/c.w,0); pass(c,d,0,1.6/c.h); pass(d,c,2.6/c.w,0); pass(c,d,0,2.6/c.h);
+  gl.useProgram(PD.p); var a=RT.a, b=RT.b, c=RT.c, d=RT.d; pass(a,RT.s,1/RT.s.w,1/RT.s.h,1.45); pass(b,a,1/a.w,0); pass(a,b,0,1/a.h); pass(c,a,2/a.w,0); pass(d,c,1.6/c.w,0); pass(c,d,0,1.6/c.h); pass(d,c,2.6/c.w,0); pass(c,d,0,2.6/c.h);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,V.width,V.height); gl.useProgram(PT.p); bindT(RT.s,9); bindT(a,10); bindT(c,11); gl.uniform1f(PT.u.t,api.hold?.5:tt); gl.uniform1f(PT.u.as,as); full(); gl.bindVertexArray(null); }
 setup();
 var api={render:render, setHits:setHits, setView:setView, key:key, size:size, views:Object.keys(VIEWS), hold:false, hand:hand, arm:arm, T:T, leg:leg, kickFoot:kickFoot, cam:function(c){ if(c){ cam=c; goal=null; vy=vp=0; view=c.v||''; } return cam; }, look:function(n){ if(n!=null) LOOK=n; return LOOK; }, quality:function(){ return {dots:DPR,shadows:SHQ,hdr:HDR,pace:slow?1/slow:0}; }, set onView(f){ onView=f; }};
