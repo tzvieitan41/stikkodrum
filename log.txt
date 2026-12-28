@@ -1,0 +1,128 @@
+2269192 attacks to learn from, 373141 to test on
+0 0 4432 0.6841 0s
+0 500 4432 0.2523 36s
+0 1000 4432 0.2133 73s
+0 1500 4432 0.1954 109s
+0 2000 4432 0.1844 145s
+0 2500 4432 0.1766 182s
+0 3000 4432 0.1705 218s
+0 3500 4432 0.1656 254s
+0 4000 4432 0.1617 289s
+epoch 0 loss 0.1587 test loss 0.1109
+1 0 4432 0.1403 0s
+1 500 4432 0.1300 35s
+1 1000 4432 0.1292 70s
+1 1500 4432 0.1284 105s
+1 2000 4432 0.1276 140s
+1 2500 4432 0.1271 174s
+1 3000 4432 0.1265 209s
+1 3500 4432 0.1260 243s
+1 4000 4432 0.1255 278s
+epoch 1 loss 0.1252 test loss 0.1032
+2 0 4432 0.1108 0s
+2 500 4432 0.1211 36s
+2 1000 4432 0.1210 71s
+2 1500 4432 0.1209 107s
+2 2000 4432 0.1208 144s
+2 2500 4432 0.1205 179s
+2 3000 4432 0.1204 215s
+2 3500 4432 0.1202 250s
+2 4000 4432 0.1200 286s
+epoch 2 loss 0.1199 test loss 0.1005
+3 0 4432 0.1312 0s
+3 500 4432 0.1181 35s
+3 1000 4432 0.1181 70s
+3 1500 4432 0.1182 105s
+3 2000 4432 0.1182 140s
+3 2500 4432 0.1180 175s
+3 3000 4432 0.1180 211s
+3 3500 4432 0.1179 247s
+3 4000 4432 0.1177 283s
+epoch 3 loss 0.1177 test loss 0.0990
+4 0 4432 0.1173 0s
+4 500 4432 0.1163 37s
+4 1000 4432 0.1164 74s
+4 1500 4432 0.1162 111s
+4 2000 4432 0.1162 147s
+4 2500 4432 0.1161 182s
+4 3000 4432 0.1161 218s
+4 3500 4432 0.1160 254s
+4 4000 4432 0.1159 290s
+epoch 4 loss 0.1159 test loss 0.0982
+5 0 4432 0.1115 0s
+5 500 4432 0.1153 36s
+5 1000 4432 0.1149 72s
+5 1500 4432 0.1148 107s
+5 2000 4432 0.1147 142s
+5 2500 4432 0.1146 177s
+5 3000 4432 0.1145 212s
+5 3500 4432 0.1145 248s
+5 4000 4432 0.1143 284s
+epoch 5 loss 0.1142 test loss 0.0976
+6 0 4432 0.1078 0s
+6 500 4432 0.1132 39s
+6 1000 4432 0.1131 77s
+6 1500 4432 0.1132 115s
+6 2000 4432 0.1131 154s
+6 2500 4432 0.1130 192s
+6 3000 4432 0.1129 229s
+6 3500 4432 0.1127 265s
+6 4000 4432 0.1127 302s
+epoch 6 loss 0.1126 test loss 0.0970
+7 0 4432 0.1002 0s
+7 500 4432 0.1117 36s
+7 1000 4432 0.1115 71s
+7 1500 4432 0.1114 105s
+7 2000 4432 0.1114 141s
+7 2500 4432 0.1113 178s
+7 3000 4432 0.1112 214s
+7 3500 4432 0.1112 250s
+7 4000 4432 0.1112 285s
+epoch 7 loss 0.1111 test loss 0.0964
+8 0 4432 0.1175 0s
+8 500 4432 0.1104 36s
+8 1000 4432 0.1104 71s
+8 1500 4432 0.1104 106s
+8 2000 4432 0.1101 141s
+8 2500 4432 0.1102 176s
+8 3000 4432 0.1103 211s
+8 3500 4432 0.1102 246s
+8 4000 4432 0.1101 281s
+epoch 8 loss 0.1100 test loss 0.0962
+9 0 4432 0.1107 0s
+9 500 4432 0.1096 35s
+9 1000 4432 0.1096 70s
+9 1500 4432 0.1095 105s
+9 2000 4432 0.1094 140s
+9 2500 4432 0.1092 175s
+9 3000 4432 0.1092 210s
+9 3500 4432 0.1094 245s
+9 4000 4432 0.1093 280s
+epoch 9 loss 0.1093 test loss 0.0962
+test-htd-songs kick 97 F97 snare 87 F91 hhC 82 F83 hhO 20 F43 tomH 83 F82 tomM  0 F37 tomL 55 F60 ride 70 F77 crash 72 F73
+test-htd-songs-fills kick 92 F94 snare 81 F87 hhC 63 F74 hhO  0 F45 tomH 60 F66 tomM  0 F32 tomL 51 F60 ride 75 F80 crash 69 F70
+test-htd-songs-kits kick 84 F90 snare 92 F93 hhC 37 F67 hhO  0 F22 tomH 75 F73 tomM  0 F14 tomL 16 F51 ride 34 F60 crash  0 F36
+test-htd-songs-live kick 93 F95 snare 79 F86 hhC 62 F74 hhO  0 F43 tomH 62 F67 tomM  0 F34 tomL 27 F53 ride 70 F77 crash 72 F71
+test-htd-songs-perc kick 95 F97 snare 78 F85 hhC 68 F79 hhO  0 F20 tomH 71 F74 tomM  0 F33 tomL 48 F57 ride 49 F69 crash 67 F67
+test-htd-songs-prod kick 99 F98 snare 88 F91 hhC 65 F74 hhO 79 F80 tomH  0 F46 tomM  0 F22 tomL  0 F39 ride 18 F53 crash  0 F37
+test-htd-songs-stage kick 14 F48 snare 44 F64 hhC 11 F52 hhO  0 F 9 tomH  0 F27 tomM  0 F14 tomL  7 F32 ride 12 F43 crash  0 F21
+test-htd-songs-switch kick 34 F64 snare 52 F71 hhC 19 F61 hhO  0 F35 tomH 37 F50 tomM  0 F23 tomL 15 F34 ride 22 F57 crash  0 F10
+test-htd-songs-wash kick 44 F71 snare 72 F82 hhC  0 F28 hhO 46 F63 tomH 39 F51 tomM  0 F 9 tomL 19 F40 ride 18 F43 crash  0 F22
+test-scn-songs kick 97 F97 snare 87 F91 hhC 80 F82 hhO  0 F46 tomH 91 F84 tomM  0 F38 tomL 68 F68 ride 67 F75 crash 73 F74
+test-scn-songs-fills kick 92 F94 snare 82 F87 hhC 63 F73 hhO  0 F39 tomH 62 F67 tomM  0 F29 tomL 54 F61 ride 73 F80 crash 67 F70
+test-scn-songs-kits kick 86 F91 snare 93 F94 hhC 37 F68 hhO  0 F22 tomH 77 F75 tomM  0 F14 tomL 35 F53 ride 35 F61 crash  0 F36
+test-scn-songs-live kick 94 F95 snare 80 F86 hhC 59 F73 hhO 19 F39 tomH 65 F71 tomM  0 F39 tomL 40 F57 ride 67 F76 crash 66 F67
+test-scn-songs-perc kick 96 F97 snare 78 F86 hhC 65 F78 hhO  0 F22 tomH 68 F71 tomM  0 F34 tomL 68 F68 ride 50 F70 crash 57 F66
+test-scn-songs-prod kick 99 F98 snare 91 F92 hhC 63 F74 hhO 80 F81 tomH  0 F48 tomM  0 F23 tomL  0 F45 ride 20 F56 crash  0 F35
+test-scn-songs-stage kick 21 F56 snare 53 F69 hhC  9 F51 hhO  0 F10 tomH 15 F26 tomM  0 F13 tomL  0 F27 ride 11 F44 crash  0 F22
+test-scn-songs-switch kick 35 F64 snare 59 F75 hhC 30 F60 hhO  4 F35 tomH 41 F53 tomM  0 F20 tomL 15 F31 ride 26 F58 crash  0 F 8
+test-scn-songs-wash kick 48 F69 snare 73 F82 hhC  0 F28 hhO 40 F62 tomH 41 F53 tomM  0 F15 tomL  0 F30 ride 18 F43 crash  0 F16
+test-umx-songs kick 86 F91 snare 80 F87 hhC 74 F79 hhO 29 F49 tomH 55 F68 tomM  0 F37 tomL 51 F59 ride 62 F72 crash 73 F73
+test-umx-songs-fills kick 82 F89 snare 72 F81 hhC 53 F69 hhO 21 F38 tomH 42 F54 tomM  0 F27 tomL 29 F47 ride 71 F78 crash 65 F66
+test-umx-songs-kits kick 51 F77 snare 88 F91 hhC 25 F65 hhO  0 F18 tomH 55 F63 tomM  0 F17 tomL 35 F53 ride 29 F59 crash 21 F36
+test-umx-songs-live kick 79 F87 snare 71 F81 hhC 52 F68 hhO  0 F45 tomH 58 F65 tomM  0 F33 tomL 18 F43 ride 64 F75 crash 70 F70
+test-umx-songs-perc kick 87 F91 snare 72 F81 hhC 55 F72 hhO  0 F20 tomH 54 F62 tomM  0 F25 tomL 40 F53 ride 43 F68 crash 57 F62
+test-umx-songs-prod kick 89 F92 snare 69 F82 hhC 53 F68 hhO 55 F67 tomH  0 F19 tomM  0 F11 tomL  0 F28 ride  0 F52 crash  0 F37
+test-umx-songs-stage kick  8 F50 snare 42 F64 hhC  5 F54 hhO  0 F 7 tomH  0 F23 tomM  0 F13 tomL  0 F26 ride 10 F43 crash  0 F19
+test-umx-songs-switch kick 19 F58 snare 54 F72 hhC 27 F62 hhO  0 F35 tomH 29 F50 tomM  0 F20 tomL 13 F35 ride 24 F58 crash  0 F11
+test-umx-songs-wash kick 26 F63 snare 67 F79 hhC  0 F28 hhO 44 F64 tomH 34 F48 tomM  0 F14 tomL 15 F46 ride 15 F44 crash  0 F17
