@@ -368,7 +368,7 @@ function loadFile(file, fromList){
       return anaP.then(function(a){
         if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats, bars:a.bars, rec:a}; }
         var monoP = (S.htd && S.htdMono) ? Promise.resolve({data:S.htdMono, sr:SEP_SR}) : toMono(stem); S.htdMono=null;   // (HTDemucs: made while its parts came in)
-        return monoP.then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null); }).then(function(rs){
+        return monoP.then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null, buf); }).then(function(rs){
         if(token!==S.fileToken) return null;
         return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, ((long||lowMem)&&!S.htdEarly)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
@@ -667,7 +667,7 @@ function earlyPlay(token, mixP, anaP){
     E.busy=true;
     var sec=got/sr;
     var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats, bars:E.cached.bars})
-      : runWorker(mono.slice(0, got), sr, token, true, null, 1, S.htdModel).then(function(rs){
+      : runWorker(mono.slice(0, got), sr, token, true, null, 1, S.htdModel, S.buffer).then(function(rs){
           var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3; }); };
           var hits = rm ? crowdGate(timeFix(mergeHits(rs.hits, cut(rm.hits), rs.onsets||[], rs.model==='real')), rm.crowd) : rs.hits;
           var o={hits:cut(hits), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
@@ -1077,7 +1077,11 @@ function toMono(buf){
 // being separated); with p0 === null it runs quietly, without moving the progress bar.
 S.anaWorkers=[];
 function stopAnalysis(){ S.anaWorkers.forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.anaWorkers=[]; }
-function runWorker(samples, sr, token, isStem, p0, pw, model){
+// the whole song beside the drum track, for the ear (MODEL.ear): one channel of 16-bit numbers
+function monoShort(buf, n){
+  n=Math.min(n||buf.length, buf.length); var a=buf.getChannelData(0), b=buf.numberOfChannels>1?buf.getChannelData(1):a, m=new Int16Array(n);
+  for(var i=0;i<n;i++){ var v=(a[i]+b[i])*16384; m[i]=v>32767?32767:v<-32768?-32768:v; } return m; }
+function runWorker(samples, sr, token, isStem, p0, pw, model, song){
   var quiet=(p0===null); p0=p0||0; pw=pw||1;
   return new Promise(function(res,rej){
     var url = URL.createObjectURL(new Blob([$('dsp').textContent],{type:'text/javascript'}));
@@ -1090,7 +1094,8 @@ function runWorker(samples, sr, token, isStem, p0, pw, model){
       else if(m.type==='error'){ gone(); rej(new Error(m.message)); }
     };
     w.onerror=function(e){ gone(); rej(new Error(e.message||'worker error')); };
-    w.postMessage({samples:samples, sr:sr, stem:!!isStem, model:model||null}, [samples.buffer]);
+    var mix=song ? monoShort(song, Math.ceil(samples.length*song.sampleRate/sr)) : null;
+    w.postMessage({samples:samples, sr:sr, stem:!!isStem, model:model||null, mix:mix, msr:song?song.sampleRate:0}, mix?[samples.buffer, mix.buffer]:[samples.buffer]);
   });
 }
 
@@ -2429,7 +2434,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.4.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

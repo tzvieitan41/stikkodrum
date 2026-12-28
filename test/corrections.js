@@ -26,7 +26,7 @@ const {chromium}=require('playwright'); const path=require('path'); const fs=req
   ok(href.startsWith('mailto:stikkodrum@gmail.com?'), 'an e-mail to us opens');
   const body=decodeURIComponent((href.split('&body=')[1]||''));
   const lines=body.split('\n'), data=lines.filter(l=>/^\d+\.\d{3} [0-8-]*>[0-8-]* /.test(l));
-  ok(lines.some(l=>l==='StikkoDrum corrections v3') && /model mix-\w+/.test(body), 'the data says its format and the model ('+(body.match(/model \S+/)||[''])[0]+')');
+  ok(lines.some(l=>l==='StikkoDrum corrections v3') && /model (mix|ear)-\w+/.test(body), 'the data says its format and the model ('+(body.match(/model \S+/)||[''])[0]+')');
   ok(data.length===1 && data[0].split(' ')[2].split(',').length===144 && /8/.test(data[0].split(' ')[1].split('>')[1]), 'one data line: time, drums before>after with the crash, 144 numbers (the hit and its neighbours)');
   ok(!/live1/.test(body), 'no file name in the e-mail');
   ok((await p.textContent('#edCount')).trim()==='0' && await p.isHidden('#shareBox'), 'sent corrections are not counted again');

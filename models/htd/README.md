@@ -5,6 +5,9 @@
   (.github/workflows/coreml.yml). `weight.bin` is kept in two halves (GitHub takes at most 100MB a file):
   scripts/build-ios.sh joins them and compiles the model into the app. Not used by the web app.
 - `hits.json`: the hit model, used by the app in place of the one in index.html when the drums come from HTDemucs.
+  Since 1.4.0 the ear (tools/bench/ear.py) and its second look (tools/bench/second.py): the ear is the same network as the site's,
+  the second look its own. Trained on 1,820 songs (E-GMD, CC BY 4.0, and recorded acoustic kits, CC0 and CC BY), each through three
+  separations, and 2,080 more songs for the second look. No Logic or GarageBand sounds. The history of the models before it:
   Since 0.44.0 mix-e5j (branch sep-scnet, trained in numpy: tools/sep/trainall.py and nnfit.py, 256-128): one model for both apps,
   trained on the drum tracks of HTDemucs and of SCNet, and also on 3200 songs played on recorded acoustic kits
   (tools/bench/sampled.py; kits drs and virtuosity kept for the test) and on StemGMD's ten Logic kits. Overall F1,
