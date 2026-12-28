@@ -1,17 +1,1 @@
-{
- "sets": [
-  "songs",
-  "songs-perc",
-  "songs-live",
-  "songs-fills",
-  "songs-prod",
-  "songs-kits"
- ],
- "seps": [
-  "htd",
-  "umx"
- ],
- "models": [
-  "htd/site-h7b-2.json"
- ]
-}
+{"sets": ["songs", "songs-perc", "songs-live", "songs-fills", "songs-prod", "songs-kits", "songs-stage"], "seps": ["htd", "umx"], "models": ["htd/ear-1-site.json"]}

@@ -32,7 +32,7 @@ jobs:
           pip install --quiet remotezip "numpy<2" scipy soundfile
           case ${{ matrix.set }} in
             songs) A='--seed 3';; songs-perc) A='--seed 5 --perc 1';; songs-live) A='--seed 7 --perc 0.3 --live 1';; songs-fills) A='--seed 9 --perc 0.3 --fills 1';;
-            songs-room) A='--seed 11 --perc 0.2 --fills 0.5 --room 1';; songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; esac
+            songs-room) A='--seed 11 --perc 0.2 --fills 0.5 --room 1';; songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; songs-stage) A='--seed 17 --perc 0.2 --fills 0.4 --sampled 0.6 --stage 1';; esac
           git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
           python3 tools/bench/egmd_songs.py data --split test --n 60 --max-dur 30 $A
           [ ${{ matrix.sep }} = umx ] && exit 0     # the site's own separation runs in the page
@@ -46,5 +46,5 @@ jobs:
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
           M=$(jq -r '.models | map(if . == "current" then . else "tools/bench/models/" + . end) | join(",")' tools/bench/models/eval.json)
-          [ ${{ matrix.sep }} = htd ] && M=tools/bench/models/htd/mix-e5j-2.json
+          [ ${{ matrix.sep }} != umx ] && M=tools/bench/models/htd/ear-1.json
           mkdir -p res && DUMP=1 node tools/bench/songs_eval.js data res/${{ matrix.sep }}-${{ matrix.set }} ${{ matrix.sep != 'umx' && '--stem stems' || '' }} --models "$M"

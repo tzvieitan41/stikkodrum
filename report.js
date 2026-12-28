@@ -6,14 +6,19 @@
 (function(){
   var probs=[], shown=false, card=null;
   var UA=navigator.userAgent||'';
-  var HE=function(){ try{ var l=localStorage.getItem('lang'); if(l) return l==='he'; }catch(e){} return /^he|^iw/i.test(navigator.language||''); };
+  var lang=function(){ var l=''; try{ l=localStorage.getItem('lang')||''; }catch(e){} if(T[l]) return l;
+    l=(navigator.language||'').toLowerCase().slice(0,2); if(l==='iw') l='he'; return T[l] ? l : 'en'; };
   var T={
     he:{title:'משהו לא עבד', body:'הדפדפן הזה נתקל בבעיה. אפשר לשלוח לנו את הפרטים, וזה יעזור לנו לתקן.', send:'שלח דיווח', copy:'הדיווח הועתק. הדבק אותו בוואטסאפ.', chrome:'פתח בכרום', close:'סגור',
         old:'הדפדפן הזה ישן מדי או חסרים בו חלקים שהאפליקציה צריכה.', tryChrome:'מומלץ לפתוח בכרום.', stall:'הניתוח נתקע ולא התקדם.', browser:'דפדפן'},
     en:{title:'Something went wrong', body:'This browser ran into a problem. You can send us the details, which helps us fix it.', send:'Send report', copy:'Report copied. Paste it into WhatsApp.', chrome:'Open in Chrome', close:'Close',
-        old:'This browser is too old or is missing parts the app needs.', tryChrome:'Opening it in Chrome is recommended.', stall:'The analysis got stuck and stopped moving.', browser:'Browser'}
+        old:'This browser is too old or is missing parts the app needs.', tryChrome:'Opening it in Chrome is recommended.', stall:'The analysis got stuck and stopped moving.', browser:'Browser'},
+    es:{title:'Algo salió mal', body:'Este navegador tuvo un problema. Puedes enviarnos los detalles y así nos ayudas a arreglarlo.', send:'Enviar informe', copy:'Informe copiado. Pégalo en WhatsApp.', chrome:'Abrir en Chrome', close:'Cerrar',
+        old:'Este navegador es demasiado antiguo o le faltan partes que la app necesita.', tryChrome:'Recomendamos abrirla en Chrome.', stall:'El análisis se quedó atascado.', browser:'Navegador'},
+    pt:{title:'Algo deu errado', body:'Este navegador teve um problema. Você pode nos enviar os detalhes e assim nos ajuda a corrigir.', send:'Enviar relato', copy:'Relato copiado. Cole no WhatsApp.', chrome:'Abrir no Chrome', close:'Fechar',
+        old:'Este navegador é antigo demais ou faltam partes de que o app precisa.', tryChrome:'Recomendamos abrir no Chrome.', stall:'A análise travou.', browser:'Navegador'}
   };
-  function tr(k){ return T[HE()?'he':'en'][k]; }
+  function tr(k){ return T[lang()][k]; }
   function browserName(){
     var m;
     if(/MiuiBrowser\/([\d.]+)/.test(UA)) return 'Xiaomi Mi Browser '+RegExp.$1;
@@ -56,7 +61,7 @@
     if(!document.body){ document.addEventListener('DOMContentLoaded', function(){ show(main); }); return; }
     if(card){ card.querySelector('.rpMain').textContent=main||tr('body'); card.querySelector('.rpDet').textContent=report(); card.style.display='block'; return; }
     card=el('div','position:fixed;left:10px;right:10px;bottom:10px;z-index:99;background:#1b1f28;color:#eef0f4;border:1px solid #f5a524;border-radius:14px;padding:14px;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.6);max-height:70vh;overflow:auto');
-    card.setAttribute('dir', HE()?'rtl':'ltr'); card.setAttribute('role','alert'); card.id='problemCard';
+    card.setAttribute('dir', lang()==='he'?'rtl':'ltr'); card.setAttribute('role','alert'); card.id='problemCard';
     card.appendChild(el('div','font-weight:700;font-size:16px;margin-bottom:4px;color:#f5c46b',tr('title')));
     var mn=el('div','',main||tr('body')); mn.className='rpMain'; card.appendChild(mn);
     card.appendChild(el('div','margin-top:6px;color:#aab',tr('browser')+': '+browserName()));
