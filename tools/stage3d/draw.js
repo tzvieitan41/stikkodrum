@@ -1,7 +1,7 @@
 // ---------- drawing ----------
 var gl=V.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'}); if(!gl) return null;
-var KIT=D.kit, MATS=KIT.mats.concat('shoe');
-var MAT={chrome:[.93,.94,.96,1,.10,0],steel:[.70,.70,.72,1,.27,0],dark:[.028,.028,.031,0,.42,0],shell:[.45,.18,.05,0,.40,1],head:[.56,.548,.515,0,.62,0],bhead:[.014,.014,.017,0,.33,.6],clear:[.10,.10,.105,0,.20,.7],rubber:[.016,.016,.017,0,.78,0],felt:[.40,.375,.34,0,.96,0],wood:[.62,.42,.23,0,.44,.3],white:[.80,.78,.74,0,.55,0],skin:[.42,.250,.182,0,.47,0],shirt:[.024,.024,.027,0,.90,0],pants:[.022,.030,.052,0,.93,0],shoe:[.026,.026,.030,0,.86,0],hair:[.024,.016,.012,0,.5,0],bronze:[.83,.60,.33,1,.26,0],throne:[.020,.020,.021,0,.50,.15],eye:[.47,.45,.43,0,.20,1],lamp:[0,0,0,0,.5,0]};   // colour, metal, roughness, lacquer
+var KIT=D.kit, MATS=KIT.mats.concat(['shoe','hand']);
+var MAT={chrome:[.93,.94,.96,1,.10,0],steel:[.70,.70,.72,1,.27,0],dark:[.028,.028,.031,0,.42,0],shell:[.45,.18,.05,0,.40,1],head:[.56,.548,.515,0,.62,0],bhead:[.014,.014,.017,0,.33,.6],clear:[.10,.10,.105,0,.20,.7],rubber:[.016,.016,.017,0,.78,0],felt:[.40,.375,.34,0,.96,0],wood:[.62,.42,.23,0,.44,.3],white:[.80,.78,.74,0,.55,0],skin:[.42,.250,.182,0,.47,0],hand:[.42,.250,.182,0,.47,0],shirt:[.024,.024,.027,0,.90,0],pants:[.022,.030,.052,0,.93,0],shoe:[.026,.026,.030,0,.86,0],hair:[.024,.016,.012,0,.5,0],bronze:[.83,.60,.33,1,.26,0],throne:[.020,.020,.021,0,.50,.15],eye:[.47,.45,.43,0,.20,1],lamp:[0,0,0,0,.5,0]};   // colour, metal, roughness, lacquer
 var FB=[], FK=[]; MATS.forEach(function(n){ var m=MAT[n]||MAT.rubber; FB.push(m[0],m[1],m[2],m[4]); FK.push(m[3],m[5]); });
 var DEF=MATS.map(function(n,i){ return '#define M_'+n.toUpperCase()+' '+i; }).join('\n')+'\n#define NM '+MATS.length+'\n#define NB '+NB+'\n';
 var HEAD3='#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DArrayShadow; precision highp sampler3D;\n'+DEF+`
@@ -22,7 +22,7 @@ uniform sampler2D face,HT,CT; uniform float sk,mir,kick,zoneA,lamp; uniform vec4
 vec3 bump(vec3 n,float h){ vec3 dx=dFdx(W), dy=dFdy(W), r1=cross(dy,n), r2=cross(n,dx); float dt=dot(dx,r1); return normalize(abs(dt)*n-sign(dt)*(dFdx(h)*r1+dFdy(h)*r2)); }
 vec2 brdf(float r,float nv){ vec4 c=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float a=min(c.x*c.x,exp2(-9.28*nv))*c.x+c.y; return vec2(-1.04,1.04)*a+c.zw; }
 float h11(float x){ return fract(sin(x*91.17)*4375.85); }
-vec3 veneer(vec3 q,out float fl){ bool side=q.z<.60&&abs(q.x)<.32&&q.y<.16; float ax=side?q.y:q.z; float an=side?atan(q.x,q.z-.29):atan(q.x-(q.x<-.32?-.5:q.x>.0?.165:-.165),q.y-(q.x<-.32?.44:.06)); float wv=(n3(vec3(an*.05,ax*.35,.2))-.5)*.10; vec3 u=vec3(an*.035,ax*2.6+wv,.3); float g=n3(u)*.45+n3(u*vec3(2.,2.7,1.))*.33+n3(u*vec3(5.,7.,1.))*.22, f=n3(vec3(an*.22,ax*21.,.6)); fl=sin(an*46.+n3(vec3(an*.5,ax*.8,.1))*11.); vec3 c=mix(vec3(.25,.078,.016),vec3(.60,.255,.072),smoothstep(.32,.66,g)); c=mix(c,c*vec3(.60,.50,.42),smoothstep(.50,.75,f)*.65); return c*(1.+.085*fl); }
+vec3 veneer(vec3 q,out float fl){ bool side=q.z<.60&&abs(q.x)<.32&&q.y<.16; float ax=side?q.y:q.z; float an=side?atan(q.x,q.z-.29):atan(q.x-(q.x<-.32?-.5:q.x>.0?.165:-.165),q.y-(q.x<-.32?.44:.095)); float wv=(n3(vec3(an*.05,ax*.35,.2))-.5)*.10; vec3 u=vec3(an*.035,ax*2.6+wv,.3); float g=n3(u)*.45+n3(u*vec3(2.,2.7,1.))*.33+n3(u*vec3(5.,7.,1.))*.22, f=n3(vec3(an*.22,ax*21.,.6)); fl=sin(an*46.+n3(vec3(an*.5,ax*.8,.1))*11.); vec3 c=mix(vec3(.25,.078,.016),vec3(.60,.255,.072),smoothstep(.32,.66,g)); c=mix(c,c*vec3(.60,.50,.42),smoothstep(.50,.75,f)*.65); return c*(1.+.085*fl); }
 void main(){
   if(mir<0. && W.z>.004) discard;
   vec3 n=normalize(N), v=normalize(eye-W); if(dot(n,v)<0.) n=-n; vec4 b=B[m]; float alpha=1., met=K[m].x, coat=K[m].y, dist=length(eye-W), so=1., sheen=0.; vec3 em=vec3(0.), tr=vec3(0.), tt=vec3(0.), nc=n, wr=vec3(0.); bool br=(m==M_BRONZE);
@@ -47,6 +47,10 @@ void main(){
     float st=n3(vec3((abs(Q.x)*.8+Q.z*1.5)*70.,Q.x*7.,Q.z*5.)); b.rgb*=mix(vec3(1.),vec3(.16,.12,.11),q.b*(.70+.36*st)); b.w=mix(.42,.58,g); wr=vec3(.46,.20,.12); }
   else if(m==M_EYE){ b.rgb*=I; }
   else if(m==M_HAIR){ b.rgb*=I; float s=U.y*760., a=h11(floor(s)), c1=h11(floor(s+1.)), h=mix(a,c1,smoothstep(0.,1.,fract(s))), h2=n3(vec3(U.y*9.,.3,.7)); alpha=smoothstep(-.10,.16,U.x-h*.42-h2*.16+.10); if(alpha<.06) discard; b.rgb*=.55+.80*h; b.w=.42+.25*h; }
+  else if(m==M_HAND){ vec3 q=texture(face,U).rgb; float g=n3(Q*60.)*.6+n3(Q*140.)*.4, big=fbm(Q*7.), nail=smoothstep(.5,.95,q.r), hr=(1.-step(.47,q.r))*q.r;
+    n=bump(n,(q.b-.5)*.0042*exp(-dist*.35)+g*.00036*(1.-nail)*exp(-dist*.55)); b.rgb*=I*mix(vec3(1.04,.94,.91),vec3(.95,1.01,1.0),smoothstep(.35,.65,big)); b.rgb*=mix(vec3(1.),vec3(1.0,.70,.62),q.g); b.rgb*=1.+min(0.,q.b-.5)*.9;
+    float st=smoothstep(.56,.66,n3(vec3(dot(Q,vec3(30.,12.,26.)),dot(Q,vec3(-20.,60.,44.)),dot(Q,vec3(50.,-34.,40.))))); b.rgb*=mix(vec3(1.),vec3(.52,.45,.42),hr*(.35+.75*st));
+    b.rgb=mix(b.rgb,vec3(.56,.36,.30)*I,nail*.75); b.w=mix(mix(.44,.60,g),.24,nail); wr=vec3(.46,.20,.12); }
   else if(m==M_SHIRT||m==M_PANTS||m==M_SHOE){ b.rgb*=I; if(m==M_SHOE){ float k=smoothstep(.42,.58,U.x); b.rgb=mix(b.rgb,vec3(.50,.485,.455)*(.8+.3*n3(Q*20.)),k); n=bump(n,n3(Q*60.)*.0006*(1.-k)); } else { vec2 u=U*vec2(1.4,m==M_SHIRT?1.:1.2); u+=.018*vec2(sin(u.y*31.+u.x*11.),sin(u.x*27.-u.y*9.)); float lo=m==M_SHIRT?smoothstep(.46,.08,u.y)-.28*smoothstep(.50,.60,u.y):.60, s1=sin(u.y*44.+u.x*23.+2.6*sin(u.x*19.+u.y*5.)), s2=sin(u.y*25.-u.x*37.+2.1*sin(u.y*21.+u.x*13.+1.)), k1=smoothstep(-.4,.9,sin(u.x*31.+u.y*17.)), k2=smoothstep(-.3,.9,sin(u.y*23.-u.x*29.+2.)); float h=(k1*.0056/(1.+5.*s1*s1)+k2*.0074/(1.+4.*s2*s2))*(.34+.85*lo)+sin(u.x*70.+3.*sin(u.y*17.))*.0007; h+=n3(Q*vec3(30.,30.,30.))*.0006; n=bump(n,h); }
     float we=exp(-dist*1.1); if(m==M_PANTS){ float tw=sin((Q.z*1.+Q.x+Q.y)*2600.)*.5+.5; b.rgb*=1.-.35*tw*we; float wear=fbm(Q*5.); b.rgb=mix(b.rgb,b.rgb*vec3(1.7,1.65,1.55),smoothstep(.42,.80,wear)*.35); } else b.rgb*=1.-.25*n3(Q*vec3(160.))*we; wr=vec3(.14); sheen=m==M_SHIRT?.16:.12; }
   else if(sk>0.) b.rgb*=I;
@@ -61,7 +65,7 @@ void main(){
   er*=smoothstep(-.35,.25,rd.z+.55*W.z-.05)*.45+.55;      // low down, the floor and the rug stand in the way of the hall
   c+=er*(f0*fg.x+fg.y)*sp*(met>.5?1.25:1.); c+=dif*env(n,1.)*1.15*ao;
   if(coat>0.){ float cv=max(dot(nc,v),.02), fc=.04+.96*pow(1.-cv,5.); vec3 cr=reflect(-v,nc); c+=env(cr,.05)*fc*coat*sp*(smoothstep(-.4,.2,cr.z+.5*W.z)*.8+.2); }
-  if(m==M_SKIN||m==M_SHIRT||m==M_PANTS||m==M_HAIR||m==M_SHOE){ float rim=pow(1.-nv,3.5); c+=(LC[2]+LC[3])*rim*.024*(m==M_HAIR?.5:1.)*A; }
+  if(m==M_SKIN||m==M_HAND||m==M_SHIRT||m==M_PANTS||m==M_HAIR||m==M_SHOE){ float rim=pow(1.-nv,3.5); c+=(LC[2]+LC[3])*rim*.024*(m==M_HAIR?.5:1.)*A; }
   if(m==M_BHEAD) c+=vec3(1.,.62,.28)*kick*.16*smoothstep(.28,.0,length(W.xz-vec2(0.,.29))); if(m==M_HEAD && zoneA>0. && Q.z>.58) c+=vec3(1.,.86,.62)*zoneA*.28*smoothstep(zone.w,.0,distance(W,zone.xyz)); if(m==M_WHITE&&sk<.5) c*=1.+kick*.5;
   float fog=clamp((dist-3.)*.045,0.,.30); c=mix(c,vec3(.0030,.0032,.0048),fog); o=put(c,alpha); }`;
 var QVS=`#version 300 es
@@ -120,7 +124,7 @@ function tex(unit,target,set){ var t=gl.createTexture(); gl.activeTexture(gl.TEX
 function par(tg,mn,mg,wr){ gl.texParameteri(tg,gl.TEXTURE_MIN_FILTER,mn); gl.texParameteri(tg,gl.TEXTURE_MAG_FILTER,mg); [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].concat(tg===gl.TEXTURE_3D?[gl.TEXTURE_WRAP_R]:[]).forEach(function(w){ gl.texParameteri(tg,w,wr); }); }
 var HDR=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')), FMT=HDR?gl.RGBA16F:gl.RGBA8, ANI=gl.getExtension('EXT_texture_filter_anisotropic');
 var P1,PF,PW,PS,PA,PB,PP,PC,PE,PD,PT, PART={}, quad, dust, crowd, SHN=1024, SHA, SHF=[], RT={}, W=0, HH=0, DPR=1, Q=1, SHQ=2;
-var HDS=[.27,.44,.692,.178, .165,.075,.930,.135, -.165,.075,.940,.152, -.50,.44,.660,.203, 0,0,0,0];
+var HDS=[].concat.apply([],D.kit.heads).concat([0,0,0,0]);
 // ---------- pictures drawn once: drum heads, the cymbals' stamp, the rug ----------
 function canvas(w,h,f){ var c=document.createElement('canvas'); c.width=w; c.height=h; f(c.getContext('2d'),w,h); return c; }
 function rnd(s){ return function(){ s=(s*16807)%2147483647; return s/2147483647; }; }

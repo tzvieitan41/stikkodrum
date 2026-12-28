@@ -1,0 +1,1 @@
+PY=${PY:-python3}; $PY man.py > man.log 2>&1 || tail -4 man.log; $PY packman.py 2>&1 | grep "bytes\|Err"; grep "^finger R\|^thumb R\|^leg\|^head\|^[RL] hip" man.log; node poses.js > poses.log; python3 build.py

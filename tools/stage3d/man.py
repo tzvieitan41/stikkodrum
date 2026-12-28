@@ -37,24 +37,47 @@ def fk(rules,root=np.eye(4)):
     return o
 hand={}
 rules={}
+# the stick lies across the palm, from the first finger to the heel of the hand; every finger is bent until its pad rests on it and nothing goes through it
+def seg(p,q,a,d):      # least distance between a bone p-q and the stick's axis
+    t=np.linspace(0,1,9)[:,None]; x=p+(q-p)*t-a; return np.linalg.norm(x-(x@d)[:,None]*d,axis=1)
+def search(f,x,st,n=2500):
+    r_=np.random.default_rng(4); x=np.array(x,float); st=np.array(st,float); c=f(x)
+    for k in range(n):
+        y=x+r_.normal(size=len(x))*st*(r_.random(len(x))<.6); cy=f(y)
+        if cy<c: x,c=y,cy
+        if k%400==399: st=st*.6
+    return x,c
 for s in 'RL':
-    d1=unit(tl['finger3-1.'+s]-hd['finger3-1.'+s]); d3=unit(tl['finger3-3.'+s]-hd['finger3-3.'+s]); kn=unit(hd['finger5-1.'+s]-hd['finger2-1.'+s]); ax=unit(np.cross(d1,d3)); ax=kn*np.sign(kn@ax)      # bending about the row of knuckles
-    for f,ang in ((2,(38,62,34)),(3,(58,78,42)),(4,(64,82,44)),(5,(66,80,44))):
-        for k,a in enumerate(ang): rules[f'finger{f}-{k+1}.{s}']=(lambda p,h,ax=ax,a=a: rot(p[:3,:3]@ax,rad(a)))
-    hand[s]=dict(flex=ax)
-o=fk(rules)
-for s in 'RL':     # the thumb lies on the stick, across from the first finger
-    pip=ap(o['finger2-2.'+s],hd['finger2-2.'+s]); dip=ap(o['finger2-2.'+s],tl['finger2-2.'+s]); wr=hd['wrist.'+s]; ax=hand[s]['flex']; along=unit(hd['finger3-1.'+s]-wr); back=unit(np.cross(along,ax)); 
-    if back@(ap(o['finger3-3.'+s],tl['finger3-3.'+s])-hd['finger3-1.'+s])>0: back=-back
-    side=unit(hd['finger2-1.'+s]-hd['finger5-1.'+s]); goal=(pip+dip)/2+side*.013-back*.004
-    rules['finger1-2.'+s]=lambda p,h,g=goal,s=s: swing(ap(p,tl['finger1-3.'+s])-h,g-h)*1.0
-    rules['finger1-3.'+s]=lambda p,h,g=goal,s=s: swing(ap(p,tl['finger1-3.'+s])-h,g-h)
-    loop=lambda f: np.mean([ap(o[f'finger{f}-{k}.{s}'],hd[f'finger{f}-{k}.{s}']) for k in (1,2,3)]+[ap(o[f'finger{f}-3.{s}'],tl[f'finger{f}-3.{s}'])],0)      # the hole a bent finger makes
-    front=loop(2); palm=hd['metacarpal4.'+s]*.55+hd['finger5-1.'+s]*.45-back*.026; heel=loop(5)*.35+palm*.65; hand[s].update(back=back,along=along,front=front,dir=unit(front-heel))
+    wr=hd['wrist.'+s]; along=unit(hd['finger3-1.'+s]-wr); kn=unit(hd['finger5-1.'+s]-hd['finger2-1.'+s]); d3=unit(tl['finger3-3.'+s]-hd['finger3-3.'+s]); d1=unit(tl['finger3-1.'+s]-hd['finger3-1.'+s]); ax=kn*np.sign(kn@np.cross(d1,d3)); back=unit(np.cross(along,ax)); back=-back if back@d3>0 else back; side=-kn; rad_=unit(side-along*(side@along)-back*(side@back)); pt=lambda x,y,z: wr+along*x+back*y+rad_*z
+    A,Bq=pt(.035,-.0325,-.040),pt(.114,-.0345,.040); d=unit(Bq-A); hand[s]=dict(flex=ax,back=back,along=along,front=Bq,dir=d); RS=.0070
+    for f,pref in ((2,(30,58,34)),(3,(46,82,40)),(4,(50,84,42)),(5,(58,84,46))):
+        J_=[hd[f'finger{f}-{k}.{s}'] for k in (1,2,3)]+[tl[f'finger{f}-3.{s}']]
+        def chain(a):
+            o=[J_[0]]; R_=np.eye(3)
+            for k in range(3): R_=rot(ax,rad(a[k]))@R_; o.append(o[-1]+R_@(J_[k+1]-J_[k]))
+            return o
+        def cost(a):
+            o=chain(a); pad=o[2]*.35+o[3]*.65; v=pad-A; v=v-d*(v@d); D=np.linalg.norm(v); c=((D-RS-.0066-(f==5)*.006)/(.0008 if f<5 else .006))**2+(30 if f<4 else 6 if f==4 else .5)*max(0,(.55 if f<4 else .1)+(v/D)@back)**2
+            for k,rr in ((0,.0090),(1,.0078),(2,.0068)): c+=(np.maximum(0,RS+rr-.0008-seg(o[k],o[k+1],A,d))**2).sum()/.0012**2
+            return c+sum(((a[k]-pref[k])/22)**2 for k in range(3))*.5+max(0,a[0]-85)**2+max(0,a[1]-108)**2+max(0,a[2]-68)**2+max(0,8-a[2])**2+max(0,10-a[0])**2
+        a,c=search(cost,pref,(12,14,10)); print('finger',s,f,a.round(0),'cost',round(c,2))
+        for k in range(3): rules[f'finger{f}-{k+1}.{s}']=(lambda p,h,ax=ax,a=a[k]: rot(ax,rad(a)))
+    # the thumb lies along the stick, on the other side of it from the first finger
+    J_=[hd[f'finger1-{k}.{s}'] for k in (1,2,3)]+[tl[f'finger1-3.{s}']]; per=unit(np.cross(d,back)); per=per*np.sign(per@rad_); goal=A+d*((pt(.104,-.034,.031)-A)@d)+per*(RS+.0062)+back*.0015
+    def tchain(x):
+        o=[J_[0]]; R_=np.eye(3); Rs=[]
+        for k in range(3): v=x[3*k:3*k+3]; n_=np.linalg.norm(v); R_=(rot(v,n_) if n_>1e-6 else np.eye(3))@R_; Rs.append(R_); o.append(o[-1]+R_@(J_[k+1]-J_[k]))
+        return o,Rs
+    def tcost(x):
+        o,_=tchain(x); pad=o[2]*.35+o[3]*.65; t_=unit(o[3]-o[2]); c=(np.linalg.norm(pad-goal)/.0015)**2+12*(1-abs(t_@d))**2
+        for k,rr in ((1,.0095),(2,.0080)): c+=(np.maximum(0,RS+rr-.0018-seg(o[k],o[k+1],A,d))**2).sum()/.0012**2
+        return c+(x[:3]@x[:3])*5+(x[3:6]@x[3:6])*1.6+(x[6:]@x[6:])*1.6
+    x,c=search(tcost,np.zeros(9),np.full(9,.18),6000); print('thumb',s,np.degrees(x).round(0),'cost',round(c,2)); _,Rs=tchain(x)
+    for k in range(3): rules[f'finger1-{k+1}.{s}']=(lambda p,h,Q=Rs[k],p0=(Rs[k-1] if k else np.eye(3)): Q@p0.T)
 fing=fk(rules); 
 def skin(Pt,Wt,mats): 
     A=np.stack([mats[n] for n in names]); M=np.tensordot(Wt,A,1); return np.einsum('nij,nj->ni',M[:,:3,:3],Pt)+M[:,:3,3]
-P=skin(P,W,fing).astype(float)
+P0=P.copy(); P=skin(P,W,fing).astype(float)
 # ---------- 2. cloth from the tights, still standing ----------
 def sub(F,ATT):    # every quad into four
     e=np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,3]],F[:,[3,0]]]),1); u,inv=np.unique(e,axis=0,return_inverse=True); inv=inv.ravel(); n=len(ATT[0]); m=len(F); E=[n+inv[i*m:(i+1)*m] for i in range(4)]; c=n+len(u)+np.arange(m)
@@ -118,7 +141,7 @@ eyes=[]
 for s in 'lr':
     q=P[np.unique(F[G==f'helper-{s}-eye'])]; ce=(q.max(0)+q.min(0))/2; r=(q.max(0)-q.min(0))[2]/2; eyes.append((ce,r)); print('eye',s,ce.round(4),round(r,4))
 # ---------- 5. sit down ----------
-KJ=json.load(open('kit.json')); hipmid=(hd['upperleg01.R']+hd['upperleg01.L'])/2; SIT=np.array([0,1.005,.680]); root=np.eye(4); root[:3,3]=SIT-hipmid
+KJ=json.load(open('kit.json')); hipmid=(hd['upperleg01.R']+hd['upperleg01.L'])/2; SIT=np.array([0,1.070,.630]); root=np.eye(4); root[:3,3]=SIT-hipmid
 # the soles lie on the pedal boards, pressed down
 kp,hp=KJ['kp'],KJ['hp']; HG={'R':np.array([kp['x'],kp['hinge'][0],kp['hinge'][1]]),'L':np.array(hp['hinge'])}; FD={'R':np.array([.03,-1,0]),'L':np.array(hp['dir'])}; LOW={'R':rad(kp['low']),'L':rad(hp['low'])}
 hf_=np.unique(hf); rz=hx[:,2].min(); SOLE={s:hd['foot.'+s][2]-rz for s in 'RL'}; TO={};AN={}
@@ -178,8 +201,21 @@ part('shoes',HX,hf,hw,'shoe',uv=np.stack([np.clip((.030-z_)/.012,0,1),0*z_],1))
 # skin with its uv: a point for every uv corner
 key=np.stack([skf.ravel(),sku.ravel()],1); u,inv=np.unique(key,axis=0,return_inverse=True); f=inv.reshape(skf.shape); part('skin',seat(PS[u[:,0]],W[u[:,0]]),f,W[u[:,0]],'skin',uv=UV[u[:,1]]); parts['skin']['rest']=P[u[:,0]]
 hs=parts.pop('skin'); hm_=(hs['rest'][:,2]>.60)&(np.abs(hs['rest'][:,0])<.16)
-for n_,sel in (('face',hm_),('arms',~hm_)):
+for n_,sel in (('face',hm_),):
     f_=hs['f'][sel[hs['f']].all(1)]; u_,i_=np.unique(f_,return_inverse=True); parts[n_]={k:(v[u_] if isinstance(v,np.ndarray) and len(v)==len(hs['x']) and k!='f' else v) for k,v in hs.items()}; parts[n_]['f']=i_.reshape(f_.shape)
+# one arm, finer and shaped: muscle under the elbow, a flat wrist with its bone, the point of the elbow, the row of knuckles; the other arm is its mirror
+R_=~hm_ & (hs['rest'][:,0]<0); af=np.nonzero(R_[hs['f']].all(1))[0]; AF,(AX,AW,AP0)=compact(skf[af],[PS,W,P0]); AU,(AUV,)=compact(sku[af],[UV]); AF,(AX,AW,AP0)=sub(AF,[AX,AW,AP0]); AU,(AUV,)=sub(AU,[AUV])
+AX=smooth(AX,AF,1,.55); AX=smooth(AX,AF,1,-.56)
+def shape(X):
+    Sx,Ex,Wx=hd['upperarm01.R'],hd['lowerarm01.R'],hd['wrist.R']; f_=unit(Wx-Ex); L_=np.linalg.norm(Wx-Ex); t=(X-Ex)@f_/L_; bk=hand['R']['back']; al=hand['R']['along']; u=unit(bk-f_*(bk@f_)); v=np.cross(f_,u); v=v*np.sign(v@unit(hd['finger2-1.R']-hd['finger5-1.R'])); N=normals(X,AF); fa=np.clip((t+.08)/.12,0,1)*np.clip((1.06-t)/.10,0,1)*(np.linalg.norm(X-Ex-np.outer(t*L_,f_),axis=1)<.07)
+    b=lambda a,w: np.exp(-((t-a)/w)**2); du,dv=N@u,N@v; h=fa*(b(.24,.20)*(.0030+.0050*np.clip(dv,0,1)+.0040*np.clip(du,0,1)+.0030*np.clip(-du,0,1))+b(.95,.10)*(.0016*np.abs(dv)-.0008*np.abs(du))-b(.72,.14)*.0008)
+    bump_=lambda c,r,a: a*np.exp(-(((X-c)**2).sum(1))/r**2)
+    out=-unit(unit(Wx-Ex)+unit(Sx-Ex)); k=np.argmax((X-Ex)@out*(np.abs((X-Ex)@unit(np.cross(out,f_)))<.012)*(np.linalg.norm(X-Ex,axis=1)<.06)); h=h+bump_(X[k],.017,.0065); us=Wx-f_*.010-v*.026+u*.012; k=np.argmin(((X-us)**2).sum(1)); h=h+bump_(X[k],.0095,.0034)
+    for q_ in (2,3,4,5): c=hd[f'finger{q_}-1.R']+bk*.012; h=h+bump_(c,.0085,.0026)*(N@bk>.1); c=ap(fing[f'finger{q_}-1.R'],hd[f'finger{q_}-2.R']); h=h+bump_(c,.0095,.0009)
+    return X+N*h[:,None]
+AX=shape(AX); AX=smooth(AX,AF,1,.3)
+key=np.stack([AF.ravel(),AU.ravel()],1); u,inv=np.unique(key,axis=0,return_inverse=True); af_=inv.reshape(AF.shape); mir=[ix[n[:-1]+{'R':'L','L':'R'}[n[-1]]] if n[-2:] in('.R','.L') else ix[n] for n in names]; xr=AX[u[:,0]]; wr_=AW[u[:,0]]; xl=xr*[-1,1,1]; wl=wr_[:,mir]; n_a=len(xr); HP0=AP0[u[:,0]]; HUV=AUV[u[:,1]]
+part('arms',np.concatenate([seat(xr,wr_),seat(xl,wl)]),np.concatenate([af_,af_[:,::-1]+n_a]),np.concatenate([wr_,wl]),'hand')
 part('hair',seat(hrx,hrw),hrf,hrw,'hair',hrt,np.stack([np.clip(dist/.03,0,1),np.clip((hrx[:,0]+hrx[:,2]-.85+.9*hrx[:,1]+.35)/.7,0,1)],1))
 ex=[];ef=[];et=[]
 hm=g['head']
@@ -208,7 +244,7 @@ EY=[ap(hm,ce).round(4).tolist() for ce,r in eyes]; print('eyes',EY)
 info=dict(bones=BN,gaze=unit(hm[:3,:3]@np.array([0,-1,-.16])).round(4).tolist(),eye=dict(L=EY[0],R=EY[1]),legs={s:dict(H=ap(g['upperleg01.'+s],hd['upperleg01.'+s]).round(4).tolist(),K=ap(g['lowerleg01.'+s],hd['lowerleg01.'+s]).round(4).tolist(),A=ap(g['foot.'+s],hd['foot.'+s]).round(4).tolist()) for s in 'RL'},neck=j('neck02','neck01'),headp=j('head','neck03'),hip=[0,float(SIT[1]),float(SIT[2])],arms={})
 for s in 'RL':
     q=g['shoulder01.'+s]; v=lambda d: (q[:3,:3]@d).round(4).tolist(); up=hd['lowerarm01.'+s]-hd['upperarm01.'+s]; fo=hd['wrist.'+s]-hd['lowerarm01.'+s]
-    info['arms'][s]=dict(clav=j('clavicle.'+s,'spine01'),S=ap(q,hd['upperarm01.'+s]).round(4).tolist(),E=ap(q,hd['lowerarm01.'+s]).round(4).tolist(),W=ap(q,hd['wrist.'+s]).round(4).tolist(),hinge=v(unit(np.cross(up,fo))),back=v(hand[s]['back']),stick=v(hand[s]['dir']),grip=ap(q,hand[s]['front']).round(4).tolist(),foot=ap(g['foot.'+s],hd['foot.'+s]).round(4).tolist())
+    info['arms'][s]=dict(clav=j('clavicle.'+s,'spine01'),S=ap(q,hd['upperarm01.'+s]).round(4).tolist(),E=ap(q,hd['lowerarm01.'+s]).round(4).tolist(),W=ap(q,hd['wrist.'+s]).round(4).tolist(),hinge=v(unit(np.cross(up,fo))),back=v(hand[s]['back']),along=v(hand[s]['along']),stick=v(hand[s]['dir']),grip=ap(q,hand[s]['front']).round(4).tolist(),foot=ap(g['foot.'+s],hd['foot.'+s]).round(4).tolist())
 json.dump(info,open('man.json','w')); print(json.dumps(info['arms']['R']))
 # ---------- 7. the face, painted where its uv lies ----------
 def paint(size=1024):
@@ -242,9 +278,50 @@ def paint(size=1024):
         for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)): r_=np.roll(h,(dy,dx),(0,1))&~h; img[r_]=np.roll(img,(dy,dx),(0,1))[r_]; h|=r_
     return img,lo,k,size
 img,lo_,k_,size_=paint(); 
-for n_ in ('face','arms'):
-    pr=parts[n_]['rest']; uvv=(parts[n_]['uv']-lo_)*k_+4; uvv[(pr[:,2]<.655)|(np.abs(pr[:,0])>.115)]=1; parts[n_]['uv']=np.clip(uvv/size_,0,1)
+pr=parts['face']['rest']; uvv=(parts['face']['uv']-lo_)*k_+4; ok_=(pr[:,2]>=.655)&(np.abs(pr[:,0])<=.115); e_,_=edges(parts['face']['f'])
+for _ in range(60):      # skin outside the picture takes the place of its neighbour in it, so no triangle runs across the picture
+    if ok_.all(): break
+    for a_,b_ in ((0,1),(1,0)): k=ok_[e_[:,a_]]&~ok_[e_[:,b_]]; uvv[e_[k,b_]]=uvv[e_[k,a_]]; ok_[e_[k,b_]]=True
+uvv[~ok_]=1; parts['face']['uv']=np.clip(uvv/size_,0,1)
 img[:3,:3]=0
+# ---------- 8. the hand and the arm: creases, tendons, veins, nails and a few hairs, painted into the empty half of the same picture ----------
+def paintarm():
+    size=size_; tri=np.concatenate([af_[:,[0,1,2]],af_[:,[0,2,3]]]); hnd=HUV[:,0]>.3; px=np.zeros((len(HUV),2))
+    for m,box in ((hnd,(190,12,440)),(~hnd,(190,470,440))): lo=HUV[m].min(0); w=(HUV[m].max(0)-lo)[0]; px[m]=(HUV[m]-lo)/w*box[2]+[box[0],box[1]]
+    pos=np.zeros((size,size,3)); hit=np.zeros((size,size),bool)
+    for f in tri:
+        a=px[f]; x0,y0=np.floor(a.min(0)).astype(int)-1; x1,y1=np.ceil(a.max(0)).astype(int)+2; X_,Y_=np.meshgrid(np.arange(x0,x1),np.arange(y0,y1)); d=(a[1,1]-a[2,1])*(a[0,0]-a[2,0])+(a[2,0]-a[1,0])*(a[0,1]-a[2,1])
+        if abs(d)<1e-9: continue
+        l0=((a[1,1]-a[2,1])*(X_-a[2,0])+(a[2,0]-a[1,0])*(Y_-a[2,1]))/d; l1=((a[2,1]-a[0,1])*(X_-a[2,0])+(a[0,0]-a[2,0])*(Y_-a[2,1]))/d; l2=1-l0-l1; m=(np.minimum(np.minimum(l0,l1),l2)>=-.35)&((np.minimum(np.minimum(l0,l1),l2)>=0)|~hit[Y_,X_])
+        if m.any(): p=HP0[f]; pos[Y_[m],X_[m]]=l0[m][:,None]*p[0]+l1[m][:,None]*p[1]+l2[m][:,None]*p[2]; hit[Y_[m],X_[m]]=True
+    X=pos[hit]; sm=lambda a,b,v: (lambda t:t*t*(3-2*t))(np.clip((v-a)/(b-a),0,1)); hair=np.zeros(len(X)); red=np.zeros(len(X)); H=np.zeros(len(X)); nail=np.zeros(len(X)); g=lambda x,w: np.exp(-(x/w)**2)
+    back=hand['R']['back']; W_=hd['wrist.R']; E_=hd['lowerarm01.R']; al=hand['R']['along']; wob=noise(X,.006,3)*.0004
+    for k in (1,2,3,4,5):
+        J_=[hd[f'finger{k}-{j}.R'] for j in (1,2,3)]+[tl[f'finger{k}-3.R']]; bk=back if k>1 else unit(back*.35+unit(hd['finger2-1.R']-hd['finger5-1.R'])*-.0+np.cross(al,back)*0+unit(J_[1]-hd['metacarpal2.R'])*.9)
+        near_=np.min([np.linalg.norm(X-(p+(q_-p)*np.clip(((X-p)@(q_-p))/((q_-p)@(q_-p)),0,1)[:,None]),axis=1) for p,q_ in ((J_[1] if k>1 else J_[1],J_[2]),(J_[2],J_[3]))]+[np.linalg.norm(X-(J_[0]+(J_[1]-J_[0])*np.clip(((X-J_[0])@(J_[1]-J_[0]))/((J_[1]-J_[0])@(J_[1]-J_[0])),.25,1)[:,None]),axis=1)],0)<.0135
+        for j,cs,wd in ((1,(-.0062,-.0040,-.0018,.0006,.0030,.0052),.0060),(2,(-.0030,-.0008,.0014),.0052)):
+            d=unit(J_[j+1]-J_[j-1]); c=J_[j]; n_=unit(bk-d*(bk@d)); la=np.cross(d,n_); r=X-c; s_=r@d; up=r@n_; l_=r@la; top=sm(.001,.004,up)*near_; bend=.0006*np.sin(l_/.0016)+(l_/.008)**2*.0016
+            for i,c0 in enumerate(cs): H-=(.30 if i%2 else .20)*g(s_-c0*(1+.35*(np.abs(l_)/.008)**2)-wob,.00062)*top*sm(wd,wd*.45,np.abs(l_))
+            red+=.30*g(np.sqrt(s_**2+l_**2),.0072)*top; bot=sm(-.001,-.004,up)*near_
+            for c0 in ((-.0008,.0010) if j==1 else (0.,)): H-=.30*g(s_-c0-wob,.00065)*bot
+        r=X-J_[0]; d=unit(J_[1]-J_[0]); H-=.5*g((X-J_[0])@d-.62*np.linalg.norm(J_[1]-J_[0])*.8-wob,.0006)*sm(-.002,-.005,r@bk)*near_
+        # the nail
+        p,q_=J_[2],J_[3]; d=unit(q_-p); L_=np.linalg.norm(q_-p); n_=unit(bk-d*(bk@d)); la=np.cross(d,n_); r=X-p; s_=(r@d)/L_; l_=r@la; w=.0062 if k==1 else .0046 if k==5 else .0053; e=np.maximum((np.abs(l_)/w)**3,(np.abs(s_-.86)/.36)**3); on=(e<1.35)*sm(.0005,.002,r@n_)*near_; nail=np.maximum(nail,on*sm(1.12,.92,e)); H-=.4*g(e-1.12,.16)*on; H+=.35*on*sm(1.05,.8,e); red+=.30*sm(.55,1.0,s_)*near_*(1-on)
+    # over the knuckles
+    for k in (2,3,4,5):
+        c=hd[f'finger{k}-1.R']; r=X-c; up=sm(0,.006,r@back); red+=.30*np.exp(-(((r-np.outer(r@back,back))**2).sum(1))/.0088**2)*up; a=W_+back*.0+(c-W_)*.06; t=((X-a)@(c-a))/((c-a)@(c-a)); q_=X-a-np.outer(t,c-a); q_=q_-np.outer(q_@back,back); dd=np.linalg.norm(q_,axis=1); H+=.40*g(dd,.0027)*sm(.10,.35,t)*sm(1.02,.80,t)*up
+    r=X-W_; t=(X-E_)@unit(W_-E_)/np.linalg.norm(W_-E_); dorsal=sm(-.002,.010,(X-E_-np.outer(t*np.linalg.norm(W_-E_),unit(W_-E_)))@back); side_=unit(hd['finger2-1.R']-hd['finger5-1.R'])
+    vein=lambda pts,w: np.min([np.linalg.norm((X-(p+(q_-p)*np.clip(((X-p)@(q_-p))/((q_-p)@(q_-p)),0,1)[:,None]))@(np.eye(3)-np.outer(back,back)),axis=1) for p,q_ in zip(pts,pts[1:])],0); M_=lambda a,b: W_+al*a+side_*b; warp=noise(X,.024,8)*.0016
+    vv=np.zeros(len(X))
+    for pts,w in (([M_(.094,-.012),M_(.070,-.006),M_(.048,.004),M_(.020,.010),M_(-.03,.016),M_(-.10,.014),M_(-.17,.004)],.0026),([M_(.096,.014),M_(.072,.012),M_(.048,.004)],.0016),([M_(.090,-.032),M_(.062,-.022),M_(.030,-.012),M_(-.02,-.012),M_(-.09,-.020),M_(-.15,-.016)],.0024),([M_(.070,-.006),M_(.062,-.022)],.0014)): vv=np.maximum(vv,g(vein(pts,w)+warp,w))
+    H+=.30*vv*dorsal*np.clip(.65+noise(X,.03,21)*.5,.15,1)*sm(1.45,1.35,t)
+    for a,b in ((.004,.5),(.010,.35)): H-=b*g((X-W_)@al+a-wob*2,.0007)*(1-dorsal)*(np.linalg.norm(X-W_,axis=1)<.04)      # the wrist's creases
+    hair=dorsal*sm(1.02,.86,t)*sm(-.05,.18,t)*.34; red+=.25*np.exp(-((X-E_)**2).sum(1)/.04**2)*(1-dorsal*.4)+.12*sm(1.0,1.15,t)
+    C=np.stack([np.where(nail>.02,.5+.5*nail,np.clip(hair,0,.45)),np.clip(red,0,1),np.clip(.5+.42*H,0,1)],1); im=np.zeros((size,size,3)); im[hit]=C; h=hit.copy()
+    for _ in range(8):
+        for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)): r_=np.roll(h,(dy,dx),(0,1))&~h; im[r_]=np.roll(im,(dy,dx),(0,1))[r_]; h|=r_
+    img[h]=im[h]; uv=np.clip(px/size,0,1); parts['arms']['uv']=np.concatenate([uv,uv]); print('arm texels',hit.sum())
+paintarm()
 if __import__('os').environ.get('LOOK'): pass
-bi_=np.clip(img*255,0,255).astype(np.uint8); open('face.ppm','wb').write(b'P6 %d %d 255\n'%(size_,size_)+bi_.tobytes()); os.system('ffmpeg -v error -y -i face.ppm -pix_fmt yuvj444p -q:v 3 face.jpg; ffmpeg -v error -y -i face.ppm face.png')
+bi_=np.clip(img*255,0,255).astype(np.uint8); open('face.ppm','wb').write(b'P6 %d %d 255\n'%(size_,size_)+bi_.tobytes()); os.system('ffmpeg -v error -y -i face.ppm -pix_fmt yuvj444p -q:v 2 face.jpg; ffmpeg -v error -y -i face.ppm face.png')
 np.savez('man.npz',**{f'{n}|{k}':v for n,p in parts.items() for k,v in p.items()})

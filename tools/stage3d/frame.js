@@ -1,5 +1,5 @@
 // ---------- the camera: around him with a finger ----------
-var VIEWS={front:{y:0,p:.17,r:3.75,at:[-.05,.30,.82]}, top:{y:0,p:1.22,r:3.85,at:[-.08,.36,.70]}, side:{y:1.02,p:.24,r:3.75,at:[-.02,.38,.80]}, back:{y:-2.02,p:.25,r:2.75,at:[-.13,.54,.83]}, seat:{y:Math.PI,p:.72,r:1.02,at:[.07,-.05,.72]}};
+var VIEWS={front:{y:0,p:.17,r:3.75,at:[-.05,.30,.82]}, top:{y:0,p:1.22,r:3.85,at:[-.08,.36,.70]}, side:{y:1.02,p:.24,r:3.75,at:[-.02,.38,.80]}, back:{y:-2.02,p:.25,r:2.75,at:[-.13,.54,.83]}, seat:{y:Math.PI,p:.66,r:1.02,at:[.06,.00,.70]}};
 var cam={y:0,p:.17,r:3.75,at:[-.05,.30,.82]}, goal=null, vy=0, vp=0, held=0, view='front', onView=null, pt={}, pd=0;
 function setView(n,now){ view=n; var g=VIEWS[n], y=g.y; while(y-cam.y>Math.PI) y-=2*Math.PI; while(y-cam.y<-Math.PI) y+=2*Math.PI; goal={y:y,p:g.p,r:g.r,at:g.at}; if(now){ cam={y:y,p:g.p,r:g.r,at:g.at}; goal=null; } vy=vp=0; if(onView) onView(n); }
 function free(){ view=''; if(onView) onView(''); }
@@ -26,7 +26,7 @@ function render(t,ms,on){
   var eye=add(cam.at,[r*Math.sin(y)*Math.cos(cam.p),-r*Math.cos(y)*Math.cos(cam.p),r*Math.sin(cam.p)]); if(eye[2]<.12) eye[2]=.12; if(cr>.02) eye=add(eye,[Math.sin(tt*70)*.005*cr,0,Math.cos(tt*63)*.005*cr]);
   var VP=mm(persp(fy,as,.05,30),look(eye,cam.at)), g=[1.25+.9*k+1.1*cr,1.05+.8*k+1.1*cr,.72+.7*s+.7*cr+.3*tm,.72+.7*s+.7*cr+.3*tm,1.30+.10*s+.25*cr,1.10+.14*s+.25*cr], LC=[], LP=[]; [WARM,WARM,COOL,COOL,KEY,KEY].forEach(function(c,i){ LC.push(c[0]*g[i],c[1]*g[i],c[2]*g[i]); LP.push.apply(LP,LPOS[i]); });
   // ----- the drummer -----
-  var bi=idxB(t), bl=(BEATS[bi+1]||BEATS[bi]+.55)-BEATS[bi], ph=BEATS.length?clamp((t-BEATS[bi])/bl,0,1):1, nod=on*Math.pow(1-ph,2), hr=hand('R',t), hl=hand('L',t), lean=((hr.at[0]+hl.at[0])/2-.30)*.16, dip=(.030*nod+.03*s+.05*cr)*on, hip=MAN.hip, BM=mm(mm(rotAbout(hip,[0,0,1],clamp(((hr.at[0]+hl.at[0])/2-.06)*.55,-.30,.30)),rotAbout(hip,[0,1,0],lean*.55)),rotAbout(hip,[1,0,0],dip+.012*Math.sin(tt*1.3)));
+  var bi=idxB(t), bl=(BEATS[bi+1]||BEATS[bi]+.55)-BEATS[bi], ph=BEATS.length?clamp((t-BEATS[bi])/bl,0,1):1, nod=on*Math.pow(1-ph,2), hr=hand('R',t), hl=hand('L',t), dip=(.026*nod+.03*s+.04*cr)*on, hip=MAN.hip, BM=torso(about('R',t),about('L',t),dip+.012*Math.sin(tt*1.3));
   // he looks where he plays, a little late, now and then up at the hall, and nods with the beat
   var out=on*ease(clamp(Math.sin(tt*.52)*6-4.6,0,1)), lx=(hr.at[0]+hl.at[0])/2, want=clamp((lx-.05)*1.0,-.60,.60)*(1-out)+.25*Math.sin(tt*.13)*out, up=cr*.5+out*.9; LOOKX+=(want-LOOKX)*(1-Math.exp(-dt*3.2)); if(CALM) LOOKX=0;
   var hz=LOOKX+.07*Math.sin(tt*.31)*on, hx=(.095*nod+.05*s-.22*up)*on+.05, half=function(p,q){ return mm(rotAbout(p,[0,0,1],hz*q),rotAbout(p,[1,0,0],hx*q)); }, NM=mm(BM,half(MAN.neck,.42)), HEAD=mm(NM,half(MAN.headp,.58));
@@ -36,17 +36,17 @@ function render(t,ms,on){
   var bk=(tt+1.7*Math.sin(tt*.37))%3.7, blink=bk<.16?Math.sin(bk/.16*Math.PI):0; setBone('lid',mm(HEAD,rotAbout(MAN.eye.L,[1,0,0],.10+.62*blink*(1-down)+.55*down)));
   // hands and feet
   var o=since(3,t), c2=since(2,t), open=o&&(!c2||c2.t<o.t)&&o.age<.6?Math.exp(-o.age*2.2)*on:0, hv=Math.max(pulse(o,.12),pulse(c2,.05))*on, kf=on?kickFoot(t):{p:.15,heel:0};
-  var BR=leg('R',kf.p,kf.heel), BL=leg('L',1-open,.05*nod*(1-open)), A=['R','L'].map(function(q){ return arm(q,t,BM); }); if(api.hold){ api.arms=A; api.legs=[kf.p,open]; if(api.dry) return; }
+  var BR=leg('R',kf.p,kf.heel), BL=leg('L',1-open,.05*nod*(1-open)), A=['R','L'].map(function(q){ return arm(q,t,BM); }); if(api.hold){ api.arms=A; api.tip=A.map(function(a){ return add(a.G,mul(a.D,ST)); }); api.legs=[kf.p,open]; if(api.dry) return; }
   // ----- everything that is drawn: part, where it is, and for a cymbal its middle, size and axis -----
-  var ax=function(a,b){ return [Math.sin(b*Math.PI/180),-Math.sin(a*Math.PI/180)*Math.cos(b*Math.PI/180),Math.cos(a*Math.PI/180)*Math.cos(b*Math.PI/180)]; };
+  var c4=function(n,z){ var c=CY[n].c; return [c[0],c[1],c[2]+z,CY[n].r]; };
   var sw=function(n,d,axis){ var a=since(d,t), m=MOUNT[n]; if(!a||a.age>3.6||!on) return ID; var Am=(n==='ride'?.026:.17)*a.v*Math.exp(-a.age*1.5), w=n==='ride'?11.5:8.6; return mm(rotAbout(m,axis,Am*Math.sin(a.age*w+.35)),rotAbout(m,[axis[1],-axis[0],0],Am*.45*Math.sin(a.age*w*.83))); };
   var HT=mm(rotAbout(MOUNT.hhT,[1,0,0],.05*hv*Math.sin(tt*60)*(open>.02?1:.35)),frameOf([1,0,0],[0,1,0],[0,0,1],[0,0,.026*open]));
   var kax=[KP.x,KP.axle[0],KP.axle[1]], KH=mm(frameOf([1,0,0],[0,1,0],[0,0,1],kax),rotAbout([0,0,0],[1,0,0],-(1-kf.p)*.80)), lk=at(BR,[0,-(KP.hinge[0]-KP.toe)+.010,.016]), wh=at(KH,[-.006,-.021,-.004]), cd=sub(lk,wh);
-  var list=[['kit',ID],['kpB',BR],['hpB',BL],['kpH',KH],['link',mm(bone(wh,cd,1,0),new Float32Array([len(cd),0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]))],['hhB',ID,[.60,.47,.844,.178],[0,0,1]],['hhT',HT,[.60,.47,.86,.178],[0,0,1]],['crashL',sw('crashL',9,[1,0,0]),[.56,-.02,1.27,.205],ax(-14,7)],['crashR',sw('crashR',8,[1,0,0]),[-.40,-.06,1.31,.228],ax(-14,-6)],['ride',sw('ride',7,[1,0,0]),[-.80,.20,1.02,.255],ax(-14,-10)]];
+  var list=[['kit',ID],['kpB',BR],['hpB',BL],['kpH',KH],['link',mm(bone(wh,cd,1,0),new Float32Array([len(cd),0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]))],['hhB',ID,c4('hhT',-.016),[0,0,1]],['hhT',HT,c4('hhT',0),[0,0,1]],['crashL',sw('crashL',9,[1,0,0]),c4('crashL',0),CY.crashL.n],['crashR',sw('crashR',8,[1,0,0]),c4('crashR',0),CY.crashR.n],['ride',sw('ride',7,[1,0,0]),c4('ride',0),CY.ride.n]];
   ['shirt','pants','arms','shoes','seat','stool','feet','face','hair','eyes'].forEach(function(n){ list.push(['man-'+n,ID]); }); A.forEach(function(a){ list.push(['stick',bone(a.G,a.D,1,-BUTT)]); });
   var hide=len(sub(eye,at(HEAD,mul(add(MAN.eye.R,MAN.eye.L),.5))))<.30, seen=hide?list.filter(function(q){ return ['man-face','man-hair','man-eyes'].indexOf(q[0])<0; }):list;
   // which head was just struck
-  var zn=[0,0,0,1], za=0; [[1,[.27,.44,.697],.178],[4,[.165,.075,.932],.135],[5,[-.165,.075,.942],.152],[6,[-.50,.44,.664],.203]].forEach(function(h){ var q=pulse(since(h[0],t),.09)*on; if(q>za){ za=q; zn=[h[1][0],h[1][1],h[1][2],h[2]*1.05]; } });
+  var zn=[0,0,0,1], za=0; [1,4,5,6].forEach(function(d,i){ var q=pulse(since(d,t),.09)*on, h=D.kit.heads[i]; if(q>za){ za=q; zn=[h[0],h[1],h[2]+.004,h[3]*1.05]; } });
   // ----- shadows -----
   var SM=new Float32Array(48); CAST.forEach(function(l,i){ var p=LPOS[l], c=[-.05,.32,.72], d=len(sub(p,c)); SM.set(mm(persp(2*Math.asin(Math.min(.95,1.42/d)),1,Math.max(.3,d-1.7),d+1.9),look(p,c)),i*16); });
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6,3); gl.useProgram(PS.p); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);

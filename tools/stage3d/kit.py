@@ -59,8 +59,8 @@ def wing(M,s=1.,mat='chrome',grp=None):      # a wing nut
     for q in (-1,1): slab(np.stack([.0095*np.cos(t),.0068*np.sin(t)],1)*s,.0026*s,mat,M@T(q*.0125*s,.0013*s,.0095*s)@R('X',pi/2)@R('Z',q*.45),.0006*s,grp)
 def screw(M,L=.02,mat='chrome'): rod(*(np.array([[0,0,0,1],[0,0,L,1]])@M.T)[:,:3],.003,mat,8); wing(M@T(0,0,L-.004),.95,mat)
 # ---------- where everything stands (stage3d.js uses the same numbers) ----------
-SN=((.27,.44,.62),.178,.14,(rad(-4),rad(3),0)); T1=((.165,.06,.835),.135,.19,(rad(-13),rad(4),0)); T2=((-.165,.06,.835),.152,.21,(rad(-13),rad(-4),0)); FT=((-.50,.44,.47),.203,.38,(rad(-3),rad(-2),0))
-HH=((.60,.47,.86),.178); CL=((.56,-.02,1.27),.205,(rad(-14),rad(7),0)); CR=((-.40,-.06,1.31),.228,(rad(-14),rad(-6),0)); RD=((-.80,.20,1.02),.255,(rad(-14),rad(-10),0))
+SN=((.27,.44,.62),.178,.14,(rad(-4),rad(3),0)); T1=((.165,.095,.835),.135,.19,(rad(-13),rad(4),0)); T2=((-.165,.095,.835),.152,.21,(rad(-13),rad(-4),0)); FT=((-.50,.44,.47),.203,.38,(rad(-3),rad(-2),0))
+HH=((.60,.47,.86),.178); CL=((.55,.050,1.26),.205,(rad(-14),rad(7),0)); CR=((-.40,.015,1.29),.228,(rad(-14),rad(-6),0)); RD=((-.79,.245,1.01),.255,(rad(-14),rad(-10),0))
 KP=dict(x=-.092,axle=(.215,.205),hinge=(.505,.030),toe=.240,low=5.,high=17.); HP=dict(dir=unit([.64,-.77,0]),L=.262,low=4.,high=13.)
 # ---------- a drum ----------
 def hoop(r,z,s,M,K=60): lathe([(r+.0040,z+s*.0095),(r+.0100,z+s*.0122),(r+.0118,z+s*.0113),(r+.0072,z+s*.0080),(r+.0070,z-s*.0040),(r+.0195,z-s*.0062),(r+.0202,z-s*.0082),(r+.0042,z-s*.0085)],'chrome',M,K,True,28)
@@ -203,4 +203,12 @@ for n_,o in O.items():
     p=len(B); B+=u.tobytes()
     while len(B)%4: B.append(0)
     q=len(B); B+=inv.astype('<u4' if wide else '<u2').tobytes(); H[n_]=dict(v=p,nv=len(u),i=q,ni=len(inv),wide=wide,lo=lo.round(5).tolist(),hi=hi.round(5).tolist()); tot+=len(inv)//3; print(n_,'tris',len(inv)//3,'points',len(u),'ao %.2f'%a.mean())
-open('kit.bin','wb').write(bytes(B)); json.dump(dict(mats=MATS,parts=H,kp=KP,hp=dict(hinge=HP['hinge'],dir=HP['dir'].round(4).tolist(),L=HP['L'],low=HP['low'],high=HP['high']),lamps=LAMPS),open('kit.json','w')); print('all',tot,'tris',len(B),'bytes')
+# where a stick lands: the middle of a snare, a little towards him on the toms, on the bow or the edge of a cymbal; the bead of the stick rests on the surface
+AT={}; HEADS=[]
+def spot(d,D,x,y): c,r,h,rot=D; M=E(rot,c); n=M[:3,2]; p=np.array(c)+n*(h/2+.0016); HEADS.append((p).round(4).tolist()+[r]); z=p[2]-((x-p[0])*n[0]+(y-p[1])*n[1])/n[2]; AT[d]=(np.array([x,y,z])+n*.0060).round(4).tolist()
+spot(1,SN,.275,.465); spot(4,T1,.160,.135); spot(5,T2,-.160,.135); spot(6,FT,-.475,.480)
+def bow(d,C,x,y,bell,bh,bw):
+    c,r=C[0],C[1]; M=E(C[2] if len(C)>2 else (0,0,0),c); g=np.linspace(-1,1,161)*r; X,Y=np.meshgrid(g,g); t=np.hypot(X,Y)/r; k=t<=1; z=bw*r*(1-t**2.1)+bh*r*np.clip(1-(t/(bell*1.06))**2.6,0,1)**.62+.0008; P=(M@np.stack([X[k],Y[k],z[k],0*z[k]+1]))[:3].T; i=np.hypot(P[:,0]-x,P[:,1]-y).argmin(); AT[d]=(P[i]+M[:3,2]*.0060).round(4).tolist()
+bow(2,HH,.500,.555,.235,.080,.052); bow(3,HH,.468,.575,.235,.080,.052); bow(7,RD,-.665,.365,.235,.082,.062); bow(8,CR,-.345,.190,.200,.075,.062); bow(9,CL,.490,.190,.200,.075,.062)
+CYMS={n_:dict(c=list(C[0]),r=C[1],n=(cymn(C) if len(C)>2 else np.array([0,0,1.])).round(4).tolist()) for n_,C in (('hhT',HH),('crashL',CL),('crashR',CR),('ride',RD))}
+open('kit.bin','wb').write(bytes(B)); json.dump(dict(at=AT,heads=HEADS,cyms=CYMS,mats=MATS,parts=H,kp=KP,hp=dict(hinge=HP['hinge'],dir=HP['dir'].round(4).tolist(),L=HP['L'],low=HP['low'],high=HP['high']),lamps=LAMPS),open('kit.json','w')); print('all',tot,'tris',len(B),'bytes')

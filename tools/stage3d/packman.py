@@ -1,7 +1,7 @@
 # man.npz -> man.bin/man_model.json: 24 bytes a point (place, material, soft shadow, normal, tint, 4 bones, 4 weights, uv)
 import bpy,json,numpy as np
 z=np.load('man.npz'); Z=z={k:z[k] for k in z.files}; names=list(dict.fromkeys(k.split('|')[0] for k in z)); bpy.ops.wm.read_factory_settings(use_empty=True); S=bpy.context.scene; S.render.engine='CYCLES'; S.cycles.samples=40; w=bpy.data.worlds.new('w'); S.world=w; w.light_settings.distance=.30
-MATS=json.load(open('kit.json'))['mats']+['shoe']; O={}
+MATS=json.load(open('kit.json'))['mats']+['shoe','hand']; O={}
 for n in names:
     x,f=Z[n+'|x'],Z[n+'|f']
     if n in('eyes','seat','stool','feet') and (np.cross(x[f[:,2]]-x[f[:,0]],x[f[:,3]]-x[f[:,1]])*(x[f].mean(1)-x.mean(0) if n!='eyes' else np.array([0,-1.,0]))).sum()<0: f=Z[n+'|f']=f[:,::-1]
