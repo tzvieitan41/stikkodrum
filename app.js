@@ -2193,8 +2193,37 @@ S.corr=[];
 function corrKey(){ return 'drumcorr:'+(S.songKey||''); }
 function unsentCorr(){ return S.corr.filter(function(c){ return !c.sent; }); }
 function saveCorrections(){ try{ localStorage.setItem(corrKey(), JSON.stringify(S.corr)); }catch(e){} $('edCount').textContent=unsentCorr().length; }
+// "From here on, time is kept on": one tap moves the right hand between the hi-hat and the ride, from this moment to the
+// next such mark or the end of the song. Moments the person corrected one by one stay as they are.
+// h.o: what the app heard; S.handOff: hits left out because the other cymbal was already written at the same moment.
+S.hand=[]; S.handOff=[];
+function handKey(){ return 'drumhand:'+(S.songKey||''); }
+function handAt(tm){ var m=null; S.hand.forEach(function(x){ if(x.t<=tm+0.025) m=x; }); return m; }
+function applyHand(){
+  var H=S.hits.concat(S.handOff.filter(function(h){ return !corrAt(h.t); })), n=0, off=[];
+  H.forEach(function(h){ if(h.o!==undefined){ h.d=h.o; delete h.o; } });
+  H.sort(function(a,b){ return a.t-b.t || a.d-b.d; });
+  if(S.hand.length) H.forEach(function(h, i){
+    if(!(h.d===2 || h.d===3 || h.d===7) || h.u || corrAt(h.t)) return;
+    var m=handAt(h.t); if(!m || (m.d===7)===(h.d===7)) return;
+    var both=H.some(function(k, j){ return j!==i && Math.abs(k.t-h.t)<0.025 && (m.d===7 ? k.d===7 : k.d===2 || k.d===3); });
+    if(both) off.push(h); else { h.o=h.d; h.d=m.d; } n++; });
+  S.handOff=off; S.hits=H.filter(function(h){ return off.indexOf(h)<0; }); S.clean=null; return n;
+}
+function setHand(d){
+  var tm=ED.sel?ED.sel.t:ED.center, m=handAt(tm), n;
+  if(m && m.d===d) S.hand.splice(S.hand.indexOf(m),1);                     // a second tap takes it back
+  else { S.hand=S.hand.filter(function(x){ return Math.abs(x.t-tm)>0.3; }); S.hand.push({t:Math.round(tm*1000)/1000, d:d}); S.hand.sort(function(a,b){ return a.t-b.t; }); }
+  try{ if(S.hand.length) localStorage.setItem(handKey(), JSON.stringify(S.hand)); else localStorage.removeItem(handKey()); }catch(e){}
+  n=applyHand(); buildTimeline(); if(ED.sel){ var g=groupAt(ED.sel.t); if(g.length) hitPadQuiet(d, true); } renderEdit();
+  $('edHint').textContent = m && m.d===d ? t('editHint') : t(n?'handDone':'handNone');
+}
+$('handHat').addEventListener('click', function(){ setHand(2); });
+$('handRide').addEventListener('click', function(){ setHand(7); });
 function loadCorrections(){
   S.corr=[]; try{ S.corr=JSON.parse(localStorage.getItem(corrKey())||'[]'); }catch(e){}
+  S.hand=[]; S.handOff=[]; try{ S.hand=JSON.parse(localStorage.getItem(handKey())||'[]'); }catch(e){}
+  if(S.hand.length) applyHand();
   S.corr.forEach(function(c){ replaceAt(c.t, c.after); });
   $('edCount').textContent=unsentCorr().length;
 }
@@ -2232,7 +2261,7 @@ function openEdit(){
   if(S.mode!=='buffer' || !S.hits.length) return;
   if(S.playing) pause();
   ED.center=Math.max(0,S.offset-S.syncMs/1000); ED.sel=null;
-  $('editSheet').hidden=false; renderEdit();
+  $('edHint').textContent=t('editHint'); $('editSheet').hidden=false; renderEdit();
 }
 function closeEdit(){ $('editSheet').hidden=true; ED.sel=null; }
 function renderEdit(){
@@ -2252,6 +2281,7 @@ function renderEdit(){
   });
   var cur=ED.sel ? groupsAround(ED.sel.t-0.02, ED.sel.t+0.02)[0] : null, ds=cur?cur.ds:[];
   Array.prototype.forEach.call($('drumGrid').children, function(btn){ var d=+btn.dataset.d; btn.disabled=!ED.sel; btn.setAttribute('aria-pressed', ds.indexOf(d)>=0?'true':'false'); });
+  var hm=handAt(ED.sel?ED.sel.t:ED.center); $('handHat').setAttribute('aria-pressed', hm && hm.d===2?'true':'false'); $('handRide').setAttribute('aria-pressed', hm && hm.d===7?'true':'false');
   $('edTime').textContent=fmtT(ED.center);
   $('edListen').disabled=!ED.sel;
   var sl=list.querySelector('.sel'); if(sl && sl.scrollIntoView) sl.scrollIntoView({inline:'center', block:'nearest'});
@@ -2434,7 +2464,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.4.1';
+var APP_VERSION = '1.5.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

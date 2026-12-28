@@ -231,6 +231,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .drumGrid button{min-height:42px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;font:inherit;font-size:13.5px;font-weight:600}
 .drumGrid button[aria-pressed="true"]{background:var(--accent);color:#1b1205;border-color:var(--accent)}
 .drumGrid button:disabled{opacity:.35}
+.handRow{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.handRow span{flex:1 1 auto}
+.handRow button{min-height:40px;min-width:76px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;font:inherit;font-weight:600}
+.handRow button[aria-pressed="true"]{background:var(--accent);color:#1b1205;border-color:var(--accent)}
 .edActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 .fixStart{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:0;border-radius:12px;background:var(--accent);color:#1b1205;font:inherit;font-size:16px;font-weight:700}
 /* fixing by drumming: speed, erase, undo and done take the place of the practice buttons, and the kit is framed in red */
@@ -628,6 +631,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
   <div id="hitList" class="hitList"></div>
   <div class="edHint" id="edHint" data-i18n="editHint">בחר מכה מהרשימה, ואז סמן אילו תופים באמת נוגנו בה.</div>
   <div id="drumGrid" class="drumGrid"></div>
+  <div class="handRow"><span data-i18n="handFrom">מכאן והלאה הקצב על:</span><button type="button" id="handHat" aria-pressed="false" data-i18n="handHat">היי-האט</button><button type="button" id="handRide" aria-pressed="false" data-i18n="handRide">רייד</button></div>
   <div class="edActions">
     <button type="button" id="edListen" data-i18n="listenHit">▶ השמע את המכה</button>
     <button type="button" id="edAdd" data-i18n="addHit">+ מכה חסרה כאן</button>
