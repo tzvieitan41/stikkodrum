@@ -1,0 +1,8 @@
+web/
+stage3d.js
+*.png
+man.npz
+man.json
+man.log
+face.ppm
+__pycache__/
