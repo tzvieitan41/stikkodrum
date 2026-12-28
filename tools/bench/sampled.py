@@ -43,25 +43,29 @@ class Kit:
             n = names[rnd.randint(len(names))] if mix and rnd.random_sample() < 0.5 else main
             for p in g:
                 have = [n] + [q for q in rnd.permutation(names) if q != n]; self.src[p] = next((q for q in have if pack(folder, q)[1].get(p)), None)
+        self.src['hhh'] = next((n for n in [self.src['hho']] + names if n and pack(folder, n)[1].get('hhh')), None)     # recorded half-open strokes (no random number: older songs stay the same)
         self.folder = folder; self.name = main + ('+' if mix else '')
         # balance, dB from the pack's own (there a hi-hat is 8 to 15 dB below the snare): the hi-hat is where mixes differ most
         self.bal = dict(kick=r(-2, 3), snare=r(-4, 3), t1=r(-4, 3), t2=r(-4, 3), ft=r(-4, 3), ride=r(-6, 6), crash=r(-6, 6)); self.bal['hhc'] = r(-10, 7); self.bal['hho'] = self.bal['hhc'] + r(-3, 2)
         self.bal['chick'] = self.bal['hhc'] + r(-6, 0); self.bal['bell'] = self.bal['ride']
         self.tune = {p: 2 ** (r(-s, s) / 12) for p, s in dict(kick=2, snare=2, t1=2, t2=2, ft=2, hhc=1, ride=1, crash=1).items()}
         self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
-        self.range = {p: r(10, 26) for p in self.src}          # dB between the softest and the hardest stroke
+        self.tune['hhh'] = self.tune['hho']; self.bal['hhh'] = self.bal['hho']
+        self.range = {p: r(10, 26) for p in self.src if p != 'hhh'}; self.range['hhh'] = self.range['hho']          # dB between the softest and the hardest stroke
         self.takes, self.last = {}, {}; self.vary = {}
         self.wash = None
         if vary:   # other kits out of these: every drum tuned further, with its own EQ and its own ring
             for p, s in dict(kick=4, snare=4, t1=4, t2=4, ft=4, hhc=3, ride=3, crash=3).items(): self.tune[p] = 2 ** (r(-s, s) / 12)
             self.tune['hho'] = self.tune['chick'] = self.tune['hhc']; self.tune['bell'] = self.tune['ride']
-            for g in (['kick'], ['snare'], ['hhc', 'hho', 'chick'], ['t1', 't2', 'ft'], ['ride', 'bell'], ['crash']):
+            self.tune['hhh'] = self.tune['hho']
+            for g in (['kick'], ['snare'], ['hhc', 'hho', 'hhh', 'chick'], ['t1', 't2', 'ft'], ['ride', 'bell'], ['crash']):
                 lo, hi = dict(kick=(45, 5000), snare=(120, 8000), hhc=(500, 12000), t1=(70, 4000), ride=(400, 12000), crash=(400, 12000))[g[0]]
                 eq = [(float(np.exp(r(np.log(lo), np.log(hi)))), r(-10, 8), r(.5, 2.5)) for _ in range(rnd.randint(1, 4))]; ring = np.exp(r(-1.2, .3)) if rnd.random_sample() < .6 else 1.0
                 for p in g: self.vary[p] = (eq, ring)
 
     def half(self, v):
-        """a stroke on a half-open hi-hat: the open one, dying sooner because the cymbals rub, with some of the closed attack"""
+        """a stroke on a half-open hi-hat: a recorded one, or the open one dying sooner because the cymbals rub, with some of the closed attack"""
+        if self.wash['real'] and self.src['hhh']: o = self.stroke('hhh', v); return None if o is None else o * np.float32(10 ** (self.wash['db'] / 20))
         o = self.stroke('hho', v)
         if o is None: return None
         w = self.wash; m = np.arange(len(o)) / SR; o = peak(o * np.exp(-m / (w['tau'] * self.rnd.uniform(.8, 1.25)))[:, None].astype(np.float32), *w['air']); c = self.stroke('hhc', v)
@@ -104,7 +108,7 @@ def render(events, n, kit, rnd):
     return out
 
 
-def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0):
+def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0, switch=0):
     """(drums, labels, what it is). notes: E-GMD's (t, note, velocity); fills: other performances' notes with their lengths,
     [(notes, seconds)], put in place of a piece of the groove."""
     ev = [(t, produced.MIDI_SOUND[m], v / 127) for t, m, v in notes if m in produced.MIDI_SOUND]; dur = n / SR; at = []
@@ -116,9 +120,20 @@ def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0):
     if wr.random_sample() < wash:       # time kept on a half-open hi-hat, all through or in one long part; sometimes in place of the ride
         l = dur if wr.random_sample() < .5 else u(.35, .7) * dur; a = wr.random_sample() * (dur - l); b = a + l; ride = wr.random_sample() < .5; washed = [round(a, 1), round(b, 1)]
         ev = [(t, 'hhw' if a <= t < b and (w in ('hhc', 'hho') or (ride and w == 'ride')) else w, v) for t, w, v in ev if not (w == 'chick' and a <= t < b)]
+    if switch and wr.random_sample() < switch:     # in one long part the right hand moves to the other cymbal, as between a verse and a chorus
+        l = u(.3, .65) * dur; a = wr.random_sample() * (dur - l); b = a + l; H = ('hhc', 'hho', 'hhw'); hat = sum(w in H for t, w, v in ev) >= sum(w == 'ride' for t, w, v in ev); foot = wr.random_sample() < .4; into = 'hhw' if wash and wr.random_sample() < .4 else 'hhc'
+        o = []
+        for t, w, v in ev:
+            if not a <= t < b: o.append((t, w, v)); continue
+            if hat and w in H: w = 'ride'
+            elif not hat and w == 'ride': w = into
+            elif not hat and w == 'chick': continue
+            o.append((t, w, v))
+            if hat and foot and w == 'snare' and v > .35 and not any(abs(t - x) < .05 and y == 'chick' for x, y, _ in ev): o.append((t + float(wr.normal(0, .004)), 'chick', .5))
+        ev = o; washed = [washed, round(a, 1), round(b, 1), 'to the ride' if hat else 'to the hi-hat']
     ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd, vary)
     # the half-open hi-hat of this song: how long it washes, how much of the closed attack is in it, how bright and how loud
-    if wash: kit.wash = dict(tau=float(np.exp(u(np.log(.12), np.log(1.1)))), tick=u(0, .8), air=(float(np.exp(u(np.log(4000), np.log(10000)))), u(-4, 7), u(.5, 1.2)), db=u(-1, 6))
+    if wash: kit.wash = dict(tau=float(np.exp(u(np.log(.12), np.log(1.1)))), tick=u(0, .8), real=wr.random_sample() < .5, air=(float(np.exp(u(np.log(4000), np.log(10000)))), u(-4, 7), u(.5, 1.2)), db=u(-1, 6))
     d = render(ev, n, kit, rnd)
     if rnd.random_sample() < 0.8: d = produced.bus(d, rnd)
     labels = [[round(t, 4), CLS['hho' if w == 'hhw' else w], round(v, 3)] for t, w, v in ev if (w in CLS and kit.src[w]) or (w == 'hhw' and kit.src['hho'])]

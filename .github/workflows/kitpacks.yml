@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { kit: [rusty, unruly, virtuosity, drs, muldjord, sm] }
+      matrix: { kit: [rusty, unruly, virtuosity, drs, muldjord, sm, gogodze, swirly] }
     steps:
       - uses: actions/checkout@v5
       - run: |

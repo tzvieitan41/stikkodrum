@@ -263,6 +263,7 @@ def main():
     ap.add_argument('--stage', type=float, default=0, help='share of songs filmed on a phone at a show: drums in the room, the band over loudspeakers')
     ap.add_argument('--produced', type=float, default=0, help="share of songs whose drummer's notes are played on a produced kit (drum machine, samples, a mixed drum bus)")
     ap.add_argument('--dance', type=float, default=0, help='share of songs with a programmed dance or pop beat (disco open hi-hats, four on the floor, dembow...) on a produced kit')
+    ap.add_argument('--switch', type=float, default=0, help='share of the --sampled songs where the right hand moves between the hi-hat and the ride')
     ap.add_argument('--wash', type=float, default=0, help='share of the --sampled songs with time kept on a half-open hi-hat')
     ap.add_argument('--sampled', type=float, default=0, help="share of songs whose drummer's notes (with fills) are played on recorded acoustic kits (sampled.py; training and test songs have different kits)")
     ap.add_argument('--kit-vary', action='store_true', help='recorded kits changed more: tuning, EQ and ring of every drum')
@@ -358,7 +359,7 @@ def main():
                     fr = all_fills[srnd.randint(len(all_fills))]
                     try: fl.append((read_midi_notes(read_midi(fr)), float(fr['duration'])))
                     except Exception as e: print('skip fill', fr['midi_filename'], repr(e)[:120], flush=True)
-            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl, a.kit_vary, a.wash); prod['mode'] = 'sampled'; pedal = []
+            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl, a.kit_vary, a.wash, a.switch); prod['mode'] = 'sampled'; pedal = []
         fills = None
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
         if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:
