@@ -75,16 +75,16 @@ def load(files):
     D = {k: np.concatenate(v) for k, v in D.items()}; D['names'] = names; D['labels'] = labels; return D
 
 
-def make_net():
+def make_net(size=(16, 24, 24, 64)):
     import torch.nn as nn, torch
     class Ear(nn.Module):
-        def __init__(s, a=16, b=24, c=24, h=64):
+        def __init__(s, a, b, c, h):
             super().__init__()
             s.c1 = nn.Conv2d(3, a, 3, padding=1); s.c2 = nn.Conv2d(a, b, 3, padding=1); s.c3 = nn.Conv2d(b, c, 3, padding=1)
             s.l = nn.Linear(NLOW * 3, 32); s.f = nn.Linear(c * 9 * 8, h); s.o = nn.Linear(h + 32, 9); s.d = nn.Dropout(.25); s.p1 = nn.MaxPool2d((2, 1)); s.p2 = nn.MaxPool2d((2, 2))
         def forward(s, x, l):
             r = torch.relu; x = s.p1(r(s.c1(x))); x = s.p2(r(s.c2(x))); x = r(s.c3(x)); return s.o(s.d(torch.cat([r(s.f(s.d(x.flatten(1)))), r(s.l(l))], 1)))
-    return Ear()
+    return Ear(*size)
 
 
 def inputs(D, j, rg=None):
@@ -124,22 +124,26 @@ def curve(P, D, pick, target=(.95, .93, .85, .8, .7, .6, .65, .85, .65)):
     return ' '.join(o)
 
 
-def train(out, tr, held, te, epochs):
+def train(out, tr, held, te, epochs, size=(16, 24, 24, 64)):
     import torch, time
     torch.manual_seed(0); torch.set_num_threads(os.cpu_count() or 4); rg = np.random.default_rng(1); os.makedirs(out, exist_ok=True)
     D = load(sorted(glob.glob(tr))); V = load(sorted(glob.glob(te))); print(len(D['Y']), 'attacks to learn from,', len(V['Y']), 'to test on', flush=True)
-    m = make_net(); opt = torch.optim.AdamW(m.parameters(), 2e-3, weight_decay=.02); BS = 512; steps = len(D['Y']) // BS; sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=epochs * steps, pct_start=.15); bce = torch.nn.BCEWithLogitsLoss()
+    m = make_net(size); avg = {k: v.clone() for k, v in m.state_dict().items()}; opt = torch.optim.AdamW(m.parameters(), 2e-3, weight_decay=.02); BS = 512; steps = len(D['Y']) // BS; sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=epochs * steps, pct_start=.15); bce = torch.nn.BCEWithLogitsLoss()
     sets = sorted({n.split('/')[0] for n in V['names']}); sel = {s: np.array([n.split('/')[0] == s for n in V['names']]) for s in sets}
     for ep in range(epochs):
         m.train(); p = rg.permutation(len(D['Y'])); t0 = time.time(); L = 0
         for i in range(steps):
             j = np.sort(p[i * BS:(i + 1) * BS]); x, l = inputs(D, j, rg); y = torch.from_numpy(D['Y'][j].astype(np.float32)); opt.zero_grad(); e = bce(m(x, l), y); e.backward(); opt.step(); sch.step(); L += float(e)
+            with torch.no_grad():
+                for k, v in m.state_dict().items(): avg[k].lerp_(v, .001 if ep else .01)
             if i % 500 == 0: print(ep, i, steps, '%.4f' % (L / (i + 1)), '%.0fs' % (time.time() - t0), flush=True)
+        own = {k: v.clone() for k, v in m.state_dict().items()}; m.load_state_dict(avg)            # the average of the last few thousand steps is steadier
         P = predict(m, V); yv = V['Y'] > 0; print('epoch', ep, 'loss %.4f' % (L / steps), 'test loss %.4f' % float(-(yv * np.log(P + 1e-6) + (1 - yv) * np.log(1 - P + 1e-6)).mean()), flush=True)
         for k in ('htd', 'scn', 'umx'):
             pk = np.array([n.split('/')[0].startswith(k) for n in V['names']])
             if pk.any(): print('  ', k, curve(P, V, pk), flush=True)
         json.dump({k: np.round(v.numpy().astype(float), 5).tolist() for k, v in m.state_dict().items()}, open(os.path.join(out, 'ear.json'), 'w'), separators=(',', ':'))
+        if ep < epochs - 1: m.load_state_dict(own)
     for s in sets: print(s, curve(P, V, sel[s]), flush=True)
     for g, name in ((te, 'test'), (held, 'held')):
         for f in sorted(glob.glob(g)):
@@ -148,4 +152,4 @@ def train(out, tr, held, te, epochs):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'patch': patch(*sys.argv[2:6])
-    if sys.argv[1] == 'train': train(*sys.argv[2:6], int(sys.argv[6]))
+    if sys.argv[1] == 'train': train(*sys.argv[2:6], int(sys.argv[6]), tuple(int(v) for v in sys.argv[7].split(',')) if len(sys.argv) > 7 else (16, 24, 24, 64))
