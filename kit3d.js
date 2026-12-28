@@ -424,6 +424,18 @@ function photoCym(c, id, cen, n, glow){ // a cymbal cut out of the photo, moved 
   c.drawImage(p.img,p.x,p.y,p.w,p.h); c.restore();
   if(glow>0.02) cymGlow(c, cen, n, o.r, glow, ACC[id]);
 }
+function hatBelow(c, open){ // open, the lower cymbal is seen under the upper one: the same cut-out where it was, a little lower and in the shade
+  var o=KIT.hh, b=cymBasis(o.n), low=add(o.c,[0,0,-1.6*open]); photoCym(c, 'hh', low, o.n, 0);
+  poly(c, ring(low,b[0],b[1],o.r,48), true); c.fillStyle='rgba(4,5,8,'+(0.36*open).toFixed(3)+')'; c.fill();
+}
+function drawHatSign(c, s){ // hatSign in app.js: a ring while it is open, a plus when the foot closes it
+  if(!s) return; var o=KIT.hh, P=proj(o.c), b=cymBasis(o.n), rx=0, ry=0; ring(o.c,b[0],b[1],o.r,24).forEach(function(q){ rx=Math.max(rx,Math.abs(q[0]-P[0])); ry=Math.max(ry,Math.abs(q[1]-P[1])); });
+  var x=Math.max(14,P[0]-0.66*rx), y=P[1]+0.80*ry+15;   // under its left side: above it the buttons are in the way on a small phone
+  c.save(); c.globalAlpha=s.a; c.translate(x,y); c.scale(s.k,s.k); c.beginPath(); c.arc(0,0,s.open?11.5:10.5,0,2*Math.PI); c.fillStyle=s.open?'rgba(11,13,17,.72)':ACC.hh; c.fill();
+  if(s.open){ c.beginPath(); c.arc(0,0,8,0,2*Math.PI); c.strokeStyle=ACC.hh; c.lineWidth=3; c.stroke(); }
+  else { c.beginPath(); c.moveTo(-5.4,0); c.lineTo(5.4,0); c.moveTo(0,-5.4); c.lineTo(0,5.4); c.strokeStyle='#14161b'; c.lineWidth=2.8; c.lineCap='round'; c.stroke(); }
+  c.restore();
+}
 function photoPart(c, id, m){ // a part of the pedal, cut along its outline and moved by m (a matrix in the photo's pixels)
   var q=PHOTO.cut[id], P=PHOTO[id];
   c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]); c.beginPath(); for(var i=0;i<P.length;i+=2) c.lineTo(P[i],P[i+1]); c.closePath(); c.clip();
@@ -654,11 +666,12 @@ function render(v){
     var glow = lh.age>=0 && lh.age<0.7 ? Math.max(0,1-lh.age/0.7)*Math.min(1,lh.v+0.2) : 0;
     if(PHO){ // cymbals from the photo
       var sp = id==='hh' ? (hatOpen>0.05 ? swing('hh',lh,3*hatOpen) : null) : swing(id,lh,id==='ride'?2.2:6);
-      photoCym(c, id, id==='hh' && hatOpen>=0.01 ? add(o.c,[0,0,4.6*hatOpen]) : o.c, sp||o.n, id==='ride'?0:glow);
+      if(id==='hh' && hatOpen>=0.01) hatBelow(c, hatOpen);
+      photoCym(c, id, id==='hh' && hatOpen>=0.01 ? add(o.c,[0,0,6*hatOpen]) : o.c, sp||o.n, id==='ride'?0:glow);
       if(id==='ride'){ var rp=cymBasis(sp||o.n); zones(c, 'ride', discT(o.c, rp[0], rp[1], o.r), lh, glow); }
       return; }
     if(id==='hh'){ // closed, the two cymbals are clamped together; open, the top one rings and rocks
-      var bot=[o.c[0],o.c[1],o.c[2]-1.4], top=add(o.c,[0,0,0.2+4.6*hatOpen]);   // the gap is a little wider than real, so it reads on a phone
+      var bot=[o.c[0],o.c[1],o.c[2]-1.4], top=add(o.c,[0,0,0.2+7*hatOpen]);   // the gap is a little wider than real, so it reads on a phone
       cymCached(c, 'hhBot', bot, o.n, o.r, 0, ACC.hh);
       var pr=proj(add(bot,[0,0,0.6])), pt2=proj(add(top,[0,0,3])); tube(c,pr,pt2,Math.max(1,0.6*pxPerCm(top)));
       var sw = hatOpen>0.05 ? swing('hh',lh,3*hatOpen) : null;
@@ -678,6 +691,7 @@ function render(v){
   var pl=handPose('L',v,POSE3), pr2=handPose('R',v,POSE3);
   var gL=stick(c,'L',pl), gR=stick(c,'R',pr2);
   badge(c,gL.grip,'L',7.5,false,HAND_COL.L); badge(c,gR.grip,'R',7.5,false,HAND_COL.R);
+  drawHatSign(c, hatSign(v,hatOpen));
   renderLane(v);
 }
 
