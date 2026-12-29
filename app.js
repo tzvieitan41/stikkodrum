@@ -364,22 +364,25 @@ function loadFile(file, fromList){
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
     if(trimmed) setMsg(t('trimmed'));
     // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
-    // (a long song waits, so its memory does not add to the separation's)
+    // (a long song waits, so its memory does not add to the separation's. In the apps, where the separation has its own, only until
+    // the song can be played: half a minute less at the end)
     var long = buf.duration > LONG_SONG_SEC; S.sepMax = long ? 2 : 0;
     var lowMem = navigator.deviceMemory!==undefined && navigator.deviceMemory<4;
     var anaP = file.demo ? Promise.resolve(null) : anaGet(S.anaKey);
-    var mixP = anaP.then(function(a){ if(a || file.demo || long || lowMem || token!==S.fileToken) return null;
+    var up, upP = new Promise(function(r){ up=r; });
+    var mixP = anaP.then(function(a){ return long && S.htd && !a ? upP.then(function(){ return S.htdEarly ? null : {}; }) : a || long; }).then(function(a){ if(a || file.demo || lowMem || token!==S.fileToken) return null;
       return toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, null); }); });
     mixP.catch(function(){});
     // 1) separate the drums from the rest of the song (AI model, runs on the phone); with HTDemucs the song can be
     //    played while the rest is separated
-    var early = (S.htd && !file.demo) ? earlyPlay(token, mixP, anaP) : null;
+    var early = (S.htd && !file.demo) ? earlyPlay(token, mixP, anaP, function(){ up(); }) : null;
     var sepP = !S.htd ? separateDrums(buf, token) : separateHtd(buf, token, early && early.part).then(function(stem){
       if(stem || token!==S.fileToken) return stem;
       S.htd=false; S.anaNoPut=true; return separateDrums(buf, token);   // Open-Unmix (its hits are not kept under this key)
     });
     return sepP.then(function(stem){
-      if(token!==S.fileToken) return;
+      up(); if(token!==S.fileToken) return;
+      S.anaWorkers.filter(function(w){ return w.early; }).forEach(function(w){ try{ w.terminate(); }catch(e){} S.anaWorkers.splice(S.anaWorkers.indexOf(w),1); });   // the hits of a part: not needed any more
       var src = stem || buf;
       if(stem){ S.stem=stem; S.sepOk=true; listenReady(100); if(S.htdEarly) setMsg(t('htdLast')); }
       if(file.demo){ S.stemOnsets=[]; S.stemEvents=[]; S.stemRel=null;   // the demo song comes with its own hits and drum track
@@ -712,10 +715,11 @@ function separateHtd(buf, token, onPart){
   });
 }
 // Play before the whole song is separated: once its first 20 s are, the hits found there are shown and the song
-// can be played. The hits are found again, over all that is done, when the playing (or a jump ahead) comes within
-// 30 s of where they end, and every 90 s of song otherwise. The whole song's analysis replaces them at the end.
-function earlyPlay(token, mixP, anaP){
-  var E={busy:false, at:0, mix:null, cached:null};
+// can be played. The hits are found on, from 25 s before where they end (the first 10 only for company), when the playing (or a
+// jump ahead) comes within 30 s of that place, and every 90 s of song otherwise. The whole song's analysis replaces them at the end.
+var E_RUN=false, E_BACK=25, E_WARM=10;
+function earlyPlay(token, mixP, anaP, onUp){
+  var E={busy:false, at:0, mix:null, cached:null, hits:[]};
   mixP.then(function(rm){ E.mix=rm; }, function(){});
   anaP.then(function(a){ E.cached=a; }, function(){});
   E.part=function(stem, got, mono){
@@ -724,24 +728,26 @@ function earlyPlay(token, mixP, anaP){
       var pct=Math.floor(100*got/stem.length);
       setMsg(t('htdMore').replace('{n}', pct)); listenReady(pct);
     }
-    if(E.busy || got>=stem.length) return;
+    if(E.busy || got>=stem.length*0.97) return;   // (so near the end, the whole song's own analysis is next)
     var pos = S.playing ? heardPos(performance.now()) : (S.offset||0), sr=SEP_SR;
     var due = !E.at ? got>=20*sr : (got>=E.at+10*sr && (pos+30)*sr>E.at) || got>=E.at+90*sr;
     if(!due) return;
     E.busy=true;
-    var sec=got/sr;
+    var sec=got/sr, off=Math.max(0, E.at/sr-E_BACK), from=Math.round(off*sr), run=function(){ E_RUN=true; try{ return runWorker(mono.slice(from, got), sr, token, true, null, 1, S.htdModel, S.buffer, off); } finally{ E_RUN=false; } };
     var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats, bars:E.cached.bars})
-      : runWorker(mono.slice(0, got), sr, token, true, null, 1, S.htdModel, S.buffer).then(function(rs){
-          var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3; }); };
-          var hits = rm ? crowdGate(timeFix(mergeHits(rs.hits, cut(rm.hits), rs.onsets||[], rs.model==='real')), rm.crowd) : rs.hits;
-          var o={hits:cut(hits), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
+      : run().then(function(rs){
+          var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3 && h.t>=off; }); }, turn=off ? off+E_WARM : 0;
+          if(off){ rs.hits.forEach(function(h){ h.t+=off; }); rs.onsets=(rs.onsets||[]).map(function(x){ return x+off; }); rs.beats=[]; }
+          var hits = rm ? crowdGate(timeFix(mergeHits(rs.hits, cut(rm.hits).map(function(h){ return Object.assign({},h); }), rs.onsets||[], rs.model==='real')), rm.crowd) : timeFix(rs.hits);   // (copies: timeFix moves them)
+          E.hits=E.hits.filter(function(h){ return h.t<turn; }).concat(cut(hits).filter(function(h){ return h.t>=turn; }));
+          var o={hits:E.hits.map(function(h){ return Object.assign({},h); }), bpm:rs.bpm||(rm&&rm.bpm)||0, beats:(rs.beats&&rs.beats.length?rs.beats:(rm&&rm.beats))||[]};
           return findBars(o.hits, sec, token).then(function(b){ o.bars=b; return o; });
         });
     hitsP.then(function(res){
       if(token!==S.fileToken || !S.loading && !S.htdEarly) return;
       S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); setBars(res); if(res.bars) S.hits=steadyHand(S.hits, S.beats);
       buildTimeline(); updateInfo();
-      if(!S.htdEarly){ S.htdEarly=true; S.loading=false; overlay(false); enableControls(true); }
+      if(!S.htdEarly){ S.htdEarly=true; S.loading=false; overlay(false); enableControls(true); onUp(); }
       $('editBtn').disabled=true; $('practice').hidden=true;   // until the whole song's hits are in
       E.at=got; sepShow('', S.htdProg);
     }).catch(function(e){ console.warn('early hits', e); }).then(function(){ E.busy=false; });
@@ -1154,10 +1160,10 @@ function toMono(buf){
 S.anaWorkers=[];
 function stopAnalysis(){ S.anaWorkers.forEach(function(w){ try{ w.terminate(); }catch(e){} }); S.anaWorkers=[]; }
 // the whole song beside the drum track, for the ear (MODEL.ear): one channel of 16-bit numbers
-function monoShort(buf, n){
-  n=Math.min(n||buf.length, buf.length); var a=buf.getChannelData(0), b=buf.numberOfChannels>1?buf.getChannelData(1):a, m=new Int16Array(n);
-  for(var i=0;i<n;i++){ var v=(a[i]+b[i])*16384; m[i]=v>32767?32767:v<-32768?-32768:v; } return m; }
-function runWorker(samples, sr, token, isStem, p0, pw, model, song){
+function monoShort(buf, n, at){   // at: from this sample on
+  at=at||0; n=Math.min(n||buf.length, buf.length-at); var a=buf.getChannelData(0), b=buf.numberOfChannels>1?buf.getChannelData(1):a, m=new Int16Array(n);
+  for(var i=0;i<n;i++){ var v=(a[at+i]+b[at+i])*16384; m[i]=v>32767?32767:v<-32768?-32768:v; } return m; }
+function runWorker(samples, sr, token, isStem, p0, pw, model, song, at){   // at: the samples are the song's from this second on
   var quiet=(p0===null); p0=p0||0; pw=pw||1;
   return new Promise(function(res,rej){
     var url = URL.createObjectURL(new Blob([$('dsp').textContent],{type:'text/javascript'}));
@@ -1170,7 +1176,7 @@ function runWorker(samples, sr, token, isStem, p0, pw, model, song){
       else if(m.type==='error'){ gone(); rej(new Error(m.message)); }
     };
     w.onerror=function(e){ gone(); rej(new Error(e.message||'worker error')); };
-    var mix=song ? monoShort(song, Math.ceil(samples.length*song.sampleRate/sr)) : null;
+    var mix=song ? monoShort(song, Math.ceil(samples.length*song.sampleRate/sr), Math.round((at||0)*song.sampleRate)) : null; w.early=E_RUN;
     w.postMessage({samples:samples, sr:sr, stem:!!isStem, model:model||null, mix:mix, msr:song?song.sampleRate:0}, mix?[samples.buffer, mix.buffer]:[samples.buffer]);
   });
 }
@@ -1191,14 +1197,24 @@ function setBars(res){ var b=res.bars; S.beats=b?b.beats:res.beats||[]; S.bpm=b?
 function clearTimeline(){
   if(S.fix) endFix(true);   // another song: fixing ends
   S.hits=[]; S.bpm=0; S.byEl={}; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
-  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
+  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.chicks=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
   updateInfo(); if(window.K3 && K3.prep) K3.prep();   // the notation of the last song goes too
 }
+// Which of the two crash cymbals: nobody can hear that, so it is the one by the hand. On the ride, or coming from the floor tom,
+// that is the right one.
+function crashSide(hits){
+  hits.forEach(function(h){ if(h.cs){ h.d=8; delete h.cs; } });   // (cs: moved here, by an earlier look)
+  hits.forEach(function(h,i){ if(h.d!==8) return; var k, x;
+    for(k=i-1;k>=0 && h.t-hits[k].t<0.6;k--){ x=hits[k].d; if(x===7 || (x===6 && h.t-hits[k].t<0.35)){ h.d=9; h.cs=1; return; } if(x===2 || x===3) return; }
+    for(k=i+1;k<hits.length && hits[k].t-h.t<0.6;k++){ x=hits[k].d; if(x===7){ h.d=9; h.cs=1; return; } if(x===2 || x===3) return; } });
+}
 function buildTimeline(){
+  crashSide(S.hits);
   var hits=S.hits; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
   S.kicks=[]; S.hats=[];
   hits.forEach(function(h){ S.byEl[EL_OF[h.d]].push(h); if(h.d===0) S.kicks.push(h); if(h.d===2||h.d===3) S.hats.push(h); });
-  S.hands=assignHands(hits); S.hatEv=hatEvents(S.hats, S.beats||[]); S.hatFoot=footCloses(S.hatEv); resetPointers();
+  S.hands=assignHands(hits); S.hatEv=hatEvents(S.hats, S.beats||[]); S.chicks=hits.filter(function(h){ return h.hand==='F'; });
+  S.hatFoot=footCloses(S.hatEv).concat(S.chicks).sort(function(a,b){ return a.t-b.t; }); resetPointers();
   if(window.K3) K3.prep();
 }
 function assignHands(hits){
@@ -1208,7 +1224,7 @@ function assignHands(hits){
   function cymNear(t, w){ w=w||0.18; for(var k=0;k<cymT.length;k++){ var d=cymT[k]-t; if(d>w) break; if(Math.abs(d)<=w && Math.abs(d)>0.03) return true; } return false; }
   var lastCym=-9;
   function runAhead(k, t){ for(;k<hits.length && hits[k].t-t<0.3;k++){ var d=hits[k].d; if(d===0) continue; return isDrum(d); } return false; }   // a fill starts here
-  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runHand=hand; runT=h.t; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
+  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a,h:h}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runHand=hand; runT=h.t; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
   hits.forEach(function(h){ h.hand=null; });                        // which hand played each hit, for the R/L letters
   while(i<hits.length){
     var j=i, g=[], t=hits[i].t;
@@ -1223,19 +1239,41 @@ function assignHands(hits){
         else hand = cymNear(t) ? 'L' : 'R';
       } else {
         var other=hand==='L'?'R':'L';
-        if(t-last[hand]<0.085 && t-last[other]>t-last[hand]) hand=other;
+        if(t-last[hand]<0.085 && t-last[other]>t-last[hand] && h.d!==7 && h.d!==9) hand=other;   // (the left hand does not reach over to the ride)
         else if(hand==='R' && runHand==='R' && t-runT<0.12) hand='L';  // right hand is busy in a fill
       }
       push(hand,h);
     } else if(g.length>=2){
       var a=g[0], b=g[1], ha=PREF[a.d], hb=PREF[b.d];
       if(ha===hb){ if(X_OF[a.d]<=X_OF[b.d]){ha='L';hb='R';} else {ha='R';hb='L';} }
-      if(b.d===2||b.d===3){ hb='R'; ha='L'; }
+      if(b.d===2||b.d===3){ hb='R'; ha='L'; if(a.d===7){ hb='L'; ha='R'; } }
       push(ha,a); push(hb,b);
     }
     i=j;
   }
+  acrossTheKit(hits, L, R);
   return {L:L,R:R};
+}
+// The hi-hat is on the far left and the ride on the far right, a metre and a half apart: no hand goes there and back within a beat.
+// A hi-hat stroke that would ask the right hand for it is the left hand's, if it has the time, or else the foot's ("chick": hand 'F'),
+// and a snare between two rides is the left hand's as well.
+var FAR_RIGHT={7:1,9:1,6:1}, REACH=0.34, REACH2=0.6;   // s: one way, and there and back
+function acrossTheKit(hits, L, R){
+  var hat=function(x){ return x.d===2||x.d===3; }, near=function(arr, t, w){ for(var k=0;k<arr.length;k++){ if(arr[k].t>t+w) break; if(arr[k].t>=t-w) return true; } return false; };
+  for(var i=0;i<R.length;i++){
+    var x=R[i], p=R[i-1], n=R[i+1], a=p&&FAR_RIGHT[p.d] ? x.t-p.t : 9, b=n&&FAR_RIGHT[n.d] ? n.t-x.t : 9, j;
+    if(x.d===1 && ((a<REACH && p.d===7 && b<REACH) || (a<0.2 && p.d===7) || (b<0.2 && n.d===7)) && !near(L, x.t, 0.045)){ x.h.hand='L'; for(j=L.length;j>0 && L[j-1].t>x.t;) j--; L.splice(j,0,x); R.splice(i--,1); continue; }
+    if(!hat(x)) continue;
+    if(!(a<REACH || b<REACH || (a<REACH2 && b<REACH2))) continue;
+    if(!near(L, x.t, 0.2)){ x.h.hand='L'; for(j=L.length;j>0 && L[j-1].t>x.t;) j--; L.splice(j,0,x); }
+    else if(x.d===2) x.h.hand='F'; else continue;
+    R.splice(i--,1);
+  }
+  for(i=0;i<L.length;i++){   // hi-hat and ride at one moment, and the left hand on the snare right before or after
+    x=L[i]; if(x.d!==2 || !near(R.filter(function(r){ return r.d===7 && Math.abs(r.t-x.t)<0.03; }), x.t, 0.03)) continue;
+    if((L[i-1] && x.t-L[i-1].t<0.2) || (L[i+1] && L[i+1].t-x.t<0.2)){ x.h.hand='F'; L.splice(i--,1); }
+  }
+  hits.forEach(function(h){ if(h.d===2 && !h.hand) h.hand='F'; });   // three drums at one moment: the two hands have the others
 }
 function resetPointers(){ S.ptr={}; }
 // first index with t > v (binary search when jumping backwards, linear when moving forward)
@@ -1553,21 +1591,30 @@ function liveDetect(v){
 // ---------------- rendering ----------------
 function ease(u){ u=Math.max(0,Math.min(1,u)); return u*u*(3-2*u); }
 function lerp(a,b,u){ return a.length===3 ? [a[0]+(b[0]-a[0])*u, a[1]+(b[1]-a[1])*u, a[2]+(b[2]-a[2])*u] : [a[0]+(b[0]-a[0])*u, a[1]+(b[1]-a[1])*u]; }
+function overLeft(v){ var a=S.hands.R, i=adv('hR',a,v), p=a[i-1], n=a[i]; return !!((p && v-p.t<0.9 && (p.d===2||p.d===3)) || (n && n.t-v<0.6 && (n.d===2||n.d===3))); }
 function handPose(k, v, P){
   var arr=S.hands[k], H=P?{rest:P.rest(k)}:HANDS[k], hp=P?P.hit:hitPt, i=adv('h'+k, arr, v), prev=i>0?arr[i-1]:null, next=i<arr.length?arr[i]:null;
   var fromT = prev?prev.t:-99, prevPt = prev?hp(k,prev.d,prev.a):H.rest;
-  function base(t){ var dt=t-fromT; if(!prev||dt>=0.9) return H.rest; if(dt<0.5) return prevPt; return lerp(prevPt,H.rest,ease((dt-0.5)/0.4)); }
+  // a long way takes longer: the hand leaves earlier, low and straight, as in life. Between strokes that are less than 1.6 s apart it
+  // waits where it is; only in a longer pause does it go back to its place.
+  var to=next?hp(k,next.d,next.a):null, cm=P?1:40/STICK, way=to?cm*Math.hypot(to[0]-prevPt[0], to[1]-prevPt[1]):0, stay=prev && next && next.t-fromT<1.6;
+  function base(t){ var dt=t-fromT; if(stay) return prevPt; if(!prev||dt>=0.9) return H.rest; if(dt<0.5) return prevPt; return lerp(prevPt,H.rest,ease((dt-0.5)/0.4)); }
   var pos, h, hover=0.45;
   if(next){
-    var ms=Math.max(fromT+0.03, next.t-0.25);
-    pos = v<ms ? base(v) : lerp(base(ms), hp(k,next.d,next.a), ease((v-ms)/(next.t-ms)));
+    var far=way>70, ms=Math.max(fromT+0.03, next.t-Math.min(0.55, 0.2+Math.max(0,way-25)*0.0025)), u1=Math.max(0,Math.min(1,(v-ms)/(next.t-ms)));
+    pos = v<ms ? base(v) : lerp(base(ms), to, ease(u1));
     var gap=next.t-fromT;
-    if(gap<0.45){ var amp=Math.max(0.3,Math.min(1,gap/0.3)); h=amp*Math.sin(Math.PI*Math.max(0,Math.min(1,(v-fromT)/gap))); }
+    if(far && P) pos=[pos[0],pos[1],pos[2]+16*Math.sin(Math.PI*u1)];                                   // over the drums on its way
+    if(far){ var low=0.32*Math.min(1,(v-fromT)/0.1); h = u1<0.62 ? low : low*Math.cos(Math.PI/2*(u1-0.62)/0.38)+0.22*Math.sin(Math.PI*(u1-0.62)/0.38); }
+    else if(gap<0.45){ var amp=Math.max(0.3,Math.min(1,gap/0.3)); h=amp*Math.sin(Math.PI*Math.max(0,Math.min(1,(v-fromT)/gap))); }
     else { var ws=next.t-0.3; if(v<ws) h=hover*Math.min(1,(v-fromT)/0.12);
       else { var u=(v-ws)/0.3; h = u<0.5 ? hover+(1-hover)*Math.sin(Math.PI*u) : Math.sin(Math.PI*u); } }
   } else { pos=base(v); h=hover*Math.min(1,(v-fromT)/0.12); }
   var lv = next ? (next.v||0.8) : 0.8;
   h *= 0.35+0.75*Math.min(1,lv);
+  // how high the stick goes: on a cymbal that keeps the time it hardly leaves it, and the left hand stays low while the right one
+  // plays over it on the hi-hat (higher, the two sticks cross in the air)
+  if(next && (next.d===2 || next.d===3 || next.d===7)) h*=0.6; else if(k==='L' && overLeft(v)) h*=0.6;
   return {pos:pos, h:Math.max(0,Math.min(1.1,h)), age:prev?v-prev.t:99, vel:prev?prev.v:0, d:prev?prev.d:-1, nd:next?next.d:-1};
 }
 function stickPoly(b, tp, n, wb, wn, from, to, lo, hi){
@@ -1651,11 +1698,13 @@ function hatEvents(hats, beats){
   return ev;
 }
 function hatClosed(v){
+  var ch=S.chicks||[], ci=adv('chick',ch,v), lift=ci<ch.length ? ch[ci].t-v : 9;   // before a "chick" the foot lifts a little
   var arr=S.hatEv||[], i=adv('hat',arr,v), last=i>0?arr[i-1]:null, next=i<arr.length?arr[i]:null;
   var open = last && last.open, p=open?0:1;
   if(next){ var dt=next.t-v, w=next.foot?0.1:0.06;                     // the foot presses a little slower, so it shows
     if(open && !next.open && dt<w) p=1-dt/w;
     else if(!open && next.open && dt<0.06) p=dt/0.06; }
+  if(p===1 && lift<0.18) p=1-0.45*Math.sin(Math.PI*lift/0.18);
   return p;
 }
 // every time the hi-hat goes from open to closed, the foot pressed the pedal (also right before a closed hit)
@@ -2600,7 +2649,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.8.2';
+var APP_VERSION='1.8.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

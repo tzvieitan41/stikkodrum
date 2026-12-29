@@ -846,7 +846,7 @@ function renderLane(v){
   }
   // which hand: R/L under the rows
   if(sh && window.NOTA){ NOTA.handStrip(c, LW, LT, sh);
-    for(var i2=Math.max(0,firstAfter(hits,t0-0.05,'t')); i2<hits.length && hits[i2].t<=t1+0.05; i2++){ var hh=hits[i2]; if(!hh.hand) continue;
+    for(var i2=Math.max(0,firstAfter(hits,t0-0.05,'t')); i2<hits.length && hits[i2].t<=t1+0.05; i2++){ var hh=hits[i2]; if(!hh.hand || hh.hand==='F') continue;
       var dt2=hh.t-v; NOTA.handLetter(c, hh.hand, X(hh.t), LT, sh, dt2<0 ? Math.max(0.18, 1+dt2/(1.6*P)) : 1, Math.abs(dt2)<0.07); } }
   // while correcting, the selected hit is marked
   if(ED && ED.sel && !$('editSheet').hidden){ var xs=X(ED.sel.t); c.fillStyle='rgba(245,165,36,.22)'; c.fillRect(xs-7,head,14,LH-head); c.fillStyle='rgba(245,165,36,.95)'; c.fillRect(xs-1,head,2,LH-head); }
@@ -928,7 +928,7 @@ function setNotes(on, silent){
 api.setNotes=setNotes;
 function setView(angle, silent){
   api.on=!!angle; var st=$('stage'); st.classList.toggle('angle', api.on);
-  var b=$('viewBtn'); if(b){ b.querySelector('span').textContent=t(api.on?'viewTop':'viewAngle'); b.setAttribute('aria-pressed', api.on?'true':'false'); }
+  var b=$('viewBtn'); if(b){ b.querySelector('span').textContent=t(api.on?'viewAngle':'viewTop'); b.setAttribute('aria-pressed', api.on?'true':'false'); }   // the view that is shown now
   try{ if(!silent) localStorage.setItem('kitView', api.on?'angle':'top'); }catch(e){}
   resetPointers(); ready=false; LW=0;
   if(api.on){ requestAnimationFrame(function(){ layout(); layoutLane(); }); }
