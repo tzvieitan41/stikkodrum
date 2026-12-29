@@ -11,6 +11,7 @@ curl -sSfL --retry 4 -o "$T/p.zip" "https://api.nuget.org/v3-flatcontainer/micro
 echo "$SUM  $T/p.zip" | shasum -a 256 -c -
 unzip -q "$T/p.zip" 'runtimes/ios/*' 'runtimes/osx-arm64/*' 'build/native/include/*' LICENSE -d "$T/p"
 mkdir -p "$OUT/mac" && cp "$T"/p/build/native/include/*.h "$T"/p/runtimes/osx-arm64/native/*.dylib "$OUT/mac/"
+ln -sf libonnxruntime.dylib "$OUT/mac/libonnxruntime.1.dylib"   # the name it asks for itself
 unzip -q "$T/p/runtimes/ios/native/onnxruntime.xcframework.zip" -d "$T/fw"
 # only the two parts the app needs (the third is for iPad apps on a Mac)
 F="$T/fw/onnxruntime.xcframework"; rm -rf "$OUT/onnxruntime.xcframework"
