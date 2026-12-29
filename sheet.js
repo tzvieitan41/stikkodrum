@@ -232,6 +232,7 @@ var SHEET=(function(){
       if(e && e.name==='AbortError') return; if(e && e.name==='NotAllowedError'){ $('expNote').textContent=t('expReady'); return; } save(a); });   // making the file took longer than the browser lets a tap last: it is ready for a second tap
     save(a); return Promise.resolve();
   }
+  window.deliverFiles=deliver;                            // (learn.js shares a groove with it)
   // under the page: a tip or, when the drums could not be separated, that this page has many mistakes and what to do
   function note(colors){ var bad=!S.sepOk && !S.isDemo; $('expNote').textContent=t(bad?'expNoSep':(colors?'expTip':'expNote')); $('expNote').classList.toggle('bad', bad); }
   function go(kind, btn){ return function(){ if(busy) return; busy=true; btn.classList.add('busy'); note($('expColors').checked);

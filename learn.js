@@ -2,6 +2,7 @@
 // on the bar lines. The bars are compared by their kicks, snares and time-keeping strokes: the bar that most other bars look like is
 // the song's groove. Opened by the loop button; marking a part by hand is the last line of the list.
 var LEARN=(function(){
+  var SHARE='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5M5 13v6a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6"/></svg>';
   var NEAR=2, W={k:1, s:1, h:0.3};                       // two bars are the same groove up to two kicks or snares apart
   function scan(hits, M, nBeats){
     var down=M.down, n, nb=Math.floor((nBeats-1-down)/4), bars=[], i, j;
@@ -36,11 +37,31 @@ var LEARN=(function(){
     return {a:at(M.down+4*p.n), b:Math.min(S.duration, at(M.down+4*(p.n+p.bars)))};
   }
   function draw(cv, n, M, w){
-    var g=w>420?7:6, h=Math.round(15.8*g), z=Math.min(3, window.devicePixelRatio||1), c, i, x0=Math.round(3.4*g), yB=Math.round(8.6*g)+0.5, dy=yB-9.4*g;
-    cv.width=w*z; cv.height=h*z; cv.style.height=h+'px'; c=cv.getContext('2d'); c.scale(z,z); c.strokeStyle='#8b8577'; c.lineWidth=1;
+    var g=w>420?7:6, h=Math.round(15.8*g), z=Math.min(3, window.devicePixelRatio||1), c; cv.width=w*z; cv.height=h*z; cv.style.height=h+'px'; c=cv.getContext('2d'); c.scale(z,z); bar(c, g, 0, 0, w, n, M);
+  }
+  function bar(c, g, x, y, w, n, M){                      // the staff, the clef and bar n
+    var i, x0=Math.round(3.4*g), yB=Math.round(8.6*g)+0.5; c.save(); c.translate(x,y); c.strokeStyle='#8b8577'; c.lineWidth=g/6;
     for(i=0;i<5;i++){ c.beginPath(); c.moveTo(0,yB-i*g); c.lineTo(w,yB-i*g); c.stroke(); }
-    c.fillStyle='#111'; c.fillRect(g*0.9,yB-3*g,g*0.45,2*g); c.fillRect(g*1.7,yB-3*g,g*0.45,2*g); c.fillRect(w-1.5,yB-4*g,1.5,4*g);
-    NOTA.printBar(c, {g:g, x:x0+g, y:dy, w:(w-x0-2*g)/4, k0:M.down+4*n, hands:true, handSize:1.6, colors:true});
+    c.fillStyle='#111'; c.fillRect(g*0.9,yB-3*g,g*0.45,2*g); c.fillRect(g*1.7,yB-3*g,g*0.45,2*g); c.fillRect(w-g/4,yB-4*g,g/4,4*g);
+    NOTA.printBar(c, {g:g, x:x0+g, y:yB-9.4*g, w:(w-x0-2*g)/4, k0:M.down+4*n, hands:true, handSize:1.6, colors:true}); c.restore();
+  }
+  function name(p){ return t(p.kind==='groove'?'learnGroove':(p.kind==='more'?'learnMore':'fillMark')); }
+  // a picture of one groove to send on: the kit, the song's name, and the bar in notation. Made on the phone, like the notation itself
+  function picture(p){
+    var W=1080, H=1350, cv=document.createElement('canvas'), c=cv.getContext('2d'), rtl=document.documentElement.dir==='rtl', g=17, x0=60, w=W-2*x0, img=new Image(), icon=new Image(), was=NOTA.model();
+    var ready=function(i, src){ return new Promise(function(ok){ i.onload=i.onerror=ok; i.src=src; }); };
+    cv.width=W; cv.height=H;
+    return Promise.all([ready(img, 'kit.jpg'), ready(icon, 'icon-192.png')]).then(function(){
+      c.fillStyle='#0d0e13'; c.fillRect(0,0,W,H);
+      if(!(window.K3 && K3.picture && K3.picture(c, W, 600)) && img.naturalWidth){ var z=Math.max(W/img.naturalWidth, 600/img.naturalHeight); c.save(); c.beginPath(); c.rect(0,0,W,600); c.clip(); c.drawImage(img,(W-img.naturalWidth*z)/2,(600-img.naturalHeight*z)/2,img.naturalWidth*z,img.naturalHeight*z); c.restore(); }
+      var f=c.createLinearGradient(0,330,0,600); f.addColorStop(0,'rgba(13,14,19,0)'); f.addColorStop(1,'#0d0e13'); c.fillStyle=f; c.fillRect(0,330,W,271);
+      var title=(S.isDemo ? t('demoName') : (S.songName||'').replace(/\.[a-z0-9]{2,4}$/i,'')).trim()||'StikkoDrum', fs=66, font=' -apple-system,Helvetica,Arial,sans-serif'; c.textAlign='center'; c.direction=rtl?'rtl':'ltr'; c.fillStyle='#fff';
+      do{ c.font='800 '+fs+'px'+font; fs-=2; } while(fs>30 && c.measureText(title).width>w); while(c.measureText(title).width>w && title.length>4) title=title.slice(0,-2).trim()+'\u2026';
+      c.fillText(title, W/2, 720); c.fillStyle='#ffc35c'; c.font='600 38px'+font; c.fillText(name(p)+(S.bpm?'  \u00b7  \u2066'+Math.round(S.bpm)+' BPM\u2069':''), W/2, 786);
+      var top=840, h=16.4*g+30; c.fillStyle='#fff'; c.beginPath(); if(c.roundRect) c.roundRect(x0-20,top,w+40,h,34); else c.rect(x0-20,top,w+40,h); c.fill();
+      NOTA.prep(S.beats, S.hits, was.down, was.period, []); bar(c, g, x0, top+14, w, p.show, NOTA.model()); if(window.K3) K3.prep();
+      if(icon.naturalWidth) c.drawImage(icon, W/2-168, H-124, 64, 64); c.textAlign='left'; c.direction='ltr'; c.fillStyle='#fff'; c.font='700 44px'+font; c.fillText('StikkoDrum', W/2-88, H-77);
+      return new Promise(function(ok,no){ cv.toBlob(function(b){ if(b) ok({name:'StikkoDrum groove.png', blob:b}); else no(new Error('no picture')); }, 'image/png'); }); });
   }
   function self(){ close(); markLoop(); }
   function close(){ $('learnSheet').hidden=true; $('learnList').textContent=''; }
@@ -51,10 +72,12 @@ var LEARN=(function(){
     if(list.length){
       $('learnSheet').hidden=false;
       list.forEach(function(p){
-        var L=times(p, M), b=document.createElement('button'), head=document.createElement('span'), nm=document.createElement('b'), sm=document.createElement('small'), cv=document.createElement('canvas');
-        if(L.b-L.a<0.5) return; b.type='button'; b.className='learnCard'; nm.textContent=t(p.kind==='groove'?'learnGroove':(p.kind==='more'?'learnMore':'fillMark')); sm.dir='ltr'; sm.textContent=p.count?'\u00d7'+p.count:fmt(L.a);
-        head.appendChild(nm); head.appendChild(sm); b.appendChild(head); b.appendChild(cv); box.appendChild(b); draw(cv, p.show, M, Math.max(240, cv.clientWidth||300));
-        b.addEventListener('click', function(){ close(); S.loop=L; paintLoop(); setMsg(t('loopHintOn')); restartAt(L.a); if(!S.playing) play(); }); }); }
+        var L=times(p, M), card=document.createElement('div'), b=document.createElement('button'), sh=document.createElement('button'), head=document.createElement('span'), nm=document.createElement('b'), sm=document.createElement('small'), cv=document.createElement('canvas');
+        if(L.b-L.a<0.5) return; card.className='learnCard'; b.type=sh.type='button'; b.className='learnPlay'; sh.className='learnShare'; sh.setAttribute('aria-label', t('learnShare')+': '+name(p)); sh.innerHTML=SHARE;
+        nm.textContent=name(p); sm.dir='ltr'; sm.textContent=p.count?'\u00d7'+p.count:fmt(L.a);
+        head.appendChild(nm); head.appendChild(sm); b.appendChild(head); b.appendChild(cv); card.appendChild(b); card.appendChild(sh); box.appendChild(card); draw(cv, p.show, M, Math.max(240, cv.clientWidth||300));
+        b.addEventListener('click', function(){ close(); S.loop=L; paintLoop(); setMsg(t('loopHintOn')); restartAt(L.a); if(!S.playing) play(); });
+        sh.addEventListener('click', function(){ if(sh.disabled) return; sh.disabled=true; picture(p).then(function(f){ return deliverFiles([f]); }).catch(function(e){ console.warn('groove picture: '+(e && e.message || e)); }).then(function(){ sh.disabled=false; }); }); }); }
     if(window.K3) K3.prep();                            // the notation on the screen goes back to what it shows
     return !!list.length;
   }

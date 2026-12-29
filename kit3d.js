@@ -936,6 +936,13 @@ function setView(angle, silent){
 api.setView=setView;
 api.setTheme=function(id){ TH=THEMES[id]||THEMES.acoustic; LOOK=id; dress(); };
 api.photo=function(){ return PHO ? (PHO.ok?'shown':'loading') : null; };
+// the kit at rest, as wide as w (c: any canvas), for a picture to send on; false when there is no photo of it
+api.picture=function(c, w, h){
+  if(!(PHO && PHO.ok)) return false; var k=Math.max(w/PHOTO.w, h/PHOTO.h), was=[VW.s,VW.ox,VW.oy], x0=(w-k*PHOTO.w)/2, y0=(h-k*PHOTO.h)/2;
+  VW.s=k*PHOTO.f; VW.ox=x0+k*PHOTO.cx; VW.oy=y0+k*PHOTO.cy; c.save(); c.beginPath(); c.rect(0,0,w,h); c.clip(); c.drawImage(PHO.back,x0,y0,k*PHOTO.w,k*PHOTO.h);
+  ['c1','c2','hh','ride'].forEach(function(id){ var o=KIT[id], b=cymBasis(o.n), q=PHOTO.cut[id]; c.save(); poly(c,ring(o.c,b[0],b[1],o.r,72),true); c.clip(); photoAt(c, PHO.cym, q[0], q[1], q[2], q[3], q[4], q[5]); c.restore(); });
+  c.restore(); VW.s=was[0]; VW.ox=was[1]; VW.oy=was[2]; return true;
+};
 api.feet=api._feet=feet;
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
