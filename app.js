@@ -333,13 +333,13 @@ function usage(path, isEvent){
   }catch(e){}
 }
 function loadFile(file, fromList){
-  usage(file.demo ? 'demo' : 'song', true);
+  usage(file.demo ? (file.demo.groove ? 'groove' : 'demo') : 'song', true);
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
   stopAll(); dropSong(); clearTimeline(); setMsg(''); setListen('mix', true); listenReady(-1); S.htdMono=null; S.htdProg=0;
   S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.ownDrums=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
   ensureCtx();
-  $('fname').textContent = S.songName = niceName(file.name);
+  $('fname').textContent = S.songName = niceName(file.name); document.body.classList.toggle('grooveOn', !!(file.demo && file.demo.groove));
   overlay(true,t(file.rec?'recProcessing':'loading'),0.02);
   // a very large file (a long video) would not fit in the phone's memory once read whole: play it as it
   // streams, and find the hits live
@@ -360,7 +360,7 @@ function loadFile(file, fromList){
     S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false; paintExp();
     S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?S.htdTag:null);
     S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
-    S.songName=niceName(file.name); S.isDemo=!!file.demo;
+    S.songName=niceName(file.name); S.isDemo=!!file.demo && !file.demo.groove; S.groove=!!(file.demo && file.demo.groove);
     if(!file.demo) songSave(file, S.songKey, buf.duration, S.songId);   // the demo has its own button
     if(trimmed) setMsg(t('trimmed'));
     // the full-song pass does not need the drum track: start it now, alongside the separation, quietly
@@ -376,7 +376,8 @@ function loadFile(file, fromList){
     // 1) separate the drums from the rest of the song (AI model, runs on the phone); with HTDemucs the song can be
     //    played while the rest is separated
     var early = (S.htd && !file.demo) ? earlyPlay(token, mixP, anaP, function(){ up(); }) : null;
-    var sepP = !S.htd ? separateDrums(buf, token) : separateHtd(buf, token, early && early.part).then(function(stem){
+    var sepP = file.demo && file.demo.groove ? Promise.resolve(buf)      // a groove somebody sent (learn.js): nothing but drums
+      : !S.htd ? separateDrums(buf, token) : separateHtd(buf, token, early && early.part).then(function(stem){
       if(stem || token!==S.fileToken) return stem;
       S.htd=false; S.anaNoPut=true; return separateDrums(buf, token);   // Open-Unmix (its hits are not kept under this key)
     });
@@ -425,7 +426,8 @@ function loadFile(file, fromList){
     if(token!==S.fileToken) return;
     S.loading=false; overlay(false);
     if(!S.htdEarly){ stopAll(); dropSong(); S.songId=null; clearTimeline(); enableControls(false); $('fname').textContent=t('noFile'); renderSongs(); setMsg(t('openBad')); }
-    else { S.htdEarly=false; S.htdPart=true; enableControls(true); $('editBtn').disabled=true; listenReady(S.stem?100:-1); setMsg(t('earlyStop')); }   // what was found so far goes on playing if(window.reportProblem) reportProblem('open file', err, true, t('openFailed')+(err && err.message || err));
+    else { S.htdEarly=false; S.htdPart=true; enableControls(true); $('editBtn').disabled=true; listenReady(S.stem?100:-1); setMsg(t('earlyStop')); }   // what was found so far goes on playing
+    if(window.reportProblem) reportProblem('open file', err, true, t('openFailed')+(err && err.message || err));
   });
 }
 
@@ -2858,9 +2860,9 @@ function rateQuiet(){ // nothing open, nothing went wrong in this visit, and not
     ['editSheet','expSheet','learnSheet','setSheet','srcSheet','shareBox','bigSnare','bigRide','about','intro','cal','recPanel'].every(function(id){ return !$(id) || $(id).hidden; }); }
 function rateTick(){ // once a second
   if(S.songId!==RATE.song){ RATE.song=S.songId; RATE.heard=0; RATE.counted=false; }
-  if(S.playing){ RATE.was=true; if(S.mode==='buffer' && !S.isDemo) RATE.heard++; return; }
+  if(S.playing){ RATE.was=true; if(S.mode==='buffer' && !S.isDemo && !S.groove) RATE.heard++; return; }
   var stopped=RATE.was; RATE.was=false;
-  if(stopped && !RATE.counted && S.mode==='buffer' && !S.isDemo && RATE.heard>=Math.min(90, 0.6*(S.duration||0))){
+  if(stopped && !RATE.counted && S.mode==='buffer' && !S.isDemo && !S.groove && RATE.heard>=Math.min(90, 0.6*(S.duration||0))){
     RATE.counted=true; var st=rateState(); st.n=(st.n||0)+1; rateSave(st); }
   if(!stopped && !RATE.due) return;        // (due: the moment came with a window open; ask when it closes)
   var s=rateState(); if(!RATE.counted || (s.n||0)<RATE.need || s.ver===APP_VERSION || (s.at && Date.now()-s.at<RATE.everyDays*864e5)){ RATE.due=false; return; }
