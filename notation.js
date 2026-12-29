@@ -248,7 +248,7 @@ var NOTA=(function(){
       group(k,M.beats[k],true); group(k,M.beats[k],false);
       if(o.hands) for(var s=0;s<M.beats[k].g;s++){ var ns=M.beats[k].up[s]; if(!ns) continue;
         ['R','L'].forEach(function(hd,row){ if(!ns.some(function(q){ return q.hand===hd; })) return;
-          c.fillStyle='#555'; c.font='700 '+(g*1.15).toFixed(1)+'px Helvetica,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(hd, X(k+s/M.beats[k].g), yB+g*(4.2+row*1.25)); }); }
+          c.fillStyle='#555'; c.font='700 '+(g*1.15).toFixed(1)+'px Helvetica,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(hd, X(k+s/M.beats[k].g), yB+g*(3.8+row*1.2)); }); }
     }
     c.restore();
   }

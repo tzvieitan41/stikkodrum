@@ -17,7 +17,7 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
 
 ## SCNet (iPhone and Android apps)
 
-- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only, in 8 bits (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime (MIT): `com.microsoft.onnxruntime:onnxruntime-android` on Android, and on the iPhone, from 1.8.0, [onnxruntime-swift-package-manager](https://github.com/microsoft/onnxruntime-swift-package-manager). (1.7.x on the iPhone: the same network in Core ML.)
+- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only, in 8 bits (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime (MIT): `com.microsoft.onnxruntime:onnxruntime-android` on Android, and on the iPhone, from 1.8.0, [Microsoft.ML.OnnxRuntime](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime) from NuGet (`scripts/ort-ios.sh`). (1.7.x on the iPhone: the same network in Core ML.)
 - Source: [starrytong/SCNet](https://github.com/starrytong/SCNet). Licence: **MIT**. Copyright (c) 2024 starrytong. The author confirmed that the released weights are MIT too and may be passed on in other formats, with attribution: [issue 35](https://github.com/starrytong/SCNet/issues/35). Commercial use is allowed.
 
 ## HTDemucs (iPhone app up to 1.6.0, no longer used)

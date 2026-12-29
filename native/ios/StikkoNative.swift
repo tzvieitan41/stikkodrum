@@ -142,7 +142,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(false) }
         try? FileManager.default.removeItem(at: dir)   // what a closed app left
     }
-    private func setActive(_ a: Bool) { lock.lock(); active = a; lock.unlock() }
+    private func setActive(_ a: Bool) { lock.lock(); active = a; lock.unlock(); if !a { sep?.interrupted = true } }
     private func isActive() -> Bool { lock.lock(); defer { lock.unlock() }; return active }
     private func live(_ my: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == my }
 

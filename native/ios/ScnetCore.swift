@@ -22,6 +22,8 @@ final class ScnetSeparator {
     private var trial: [Int], nets: [Int: OpaquePointer] = [:], best: [Int: Double] = [:], tried = 0, again = false
     private let onChoice: (Int) -> Void
     private(set) var threads = 0
+    // set from outside when the app goes to the background: the time of the piece at work then says nothing about the phone
+    var interrupted = false
     // seconds spent in the network and in our own transforms and copying (for the log)
     private(set) var modelSecs = 0.0, dspSecs = 0.0
 
@@ -51,12 +53,13 @@ final class ScnetSeparator {
     }
     // the network once, from input to output, with the number of threads whose turn it is
     private func answer() throws {
-        let n = trial.count > 1 ? trial[tried] : trial[0], s = try net(n), t0 = Date()
+        let n = trial.count > 1 ? trial[tried] : trial[0], s = try net(n); interrupted = false
+        let t0 = Date()
         var why = [CChar](repeating: 0, count: 300)
         if stikko_ort_run(s, input, output, [1, 4, Int64(Self.B), Int64(Self.T)], 4, &why, 300) != 0 {
             throw NSError(domain: "Scnet", code: 2, userInfo: [NSLocalizedDescriptionKey: String(cString: why)])
         }
-        threads = n; if trial.count < 2 { return }
+        threads = n; if trial.count < 2 || interrupted { return }
         let secs = -t0.timeIntervalSinceNow; best[n] = min(best[n] ?? .infinity, secs); tried += 1
         print("ScnetCore: \(n) threads", String(format: "%.2f s", secs))
         if tried == trial.count, let b = best.min(by: { $0.value < $1.value }) {
