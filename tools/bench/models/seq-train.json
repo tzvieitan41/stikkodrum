@@ -1,1 +1,10 @@
-{"runs": [52184731165, 52192972044, 52231327129, 52235396009], "jobs": []}
+{"runs": [52184731165, 52192972044, 52231327129, 52235396009],
+ "jobs": [
+  {"name": "a", "seps": "scn,umx", "args": "ep=14 minutes=170"},
+  {"name": "b", "seps": "scn,umx", "args": "size=24.36.48.96 d=128 L=4 h=8 ff=256 ep=10 minutes=290"},
+  {"name": "d", "seps": "scn,umx", "args": "aug=0.5 ep=14 minutes=170"},
+  {"name": "e", "seps": "scn,umx", "args": "aug=1.6 ep=14 minutes=170"},
+  {"name": "f", "seps": "scn,umx", "args": "d=64 h=4 L=2 ff=128 ep=14 minutes=170"},
+  {"name": "g", "seps": "scn,umx", "args": "d=128 h=8 L=4 ff=256 dp=0.2 ep=14 minutes=200"},
+  {"name": "h", "seps": "scn", "args": "ep=20 minutes=150"}
+ ]}

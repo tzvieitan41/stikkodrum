@@ -1,0 +1,39 @@
+# The ear and the whole song learned together (tools/bench/seq.py train) -> branch train-seq-<name> for every job of
+# tools/bench/models/seq-train.json: {"runs": [Ear data runs], "jobs": [{"name": "a", "seps": "scn,umx", "args": "ep=12 d=96"}]}
+name: Song model
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['tools/bench/models/seq-train.json']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs: { jobs: '${{ steps.a.outputs.jobs }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - id: a
+        run: echo "jobs=$(jq -c .jobs tools/bench/models/seq-train.json)" >> $GITHUB_OUTPUT
+  train:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.list.outputs.jobs) }}' } }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          mkdir -p d all b; for s in $(echo ${{ matrix.job.seps }} | tr , ' '); do for r in $(jq -r '.runs[]' tools/bench/models/seq-train.json); do gh run download $r -R ${{ github.repository }} -p "ear-$s-*" -D d; done; git fetch -q --depth 1 origin train-bars-$s && git show FETCH_HEAD:bars-$s.json > b/bars-$s.json; done
+          find d -name '*.npz' -exec mv {} all/ \; ; ls all | wc -l; du -sh all; free -g | head -2; nproc
+          git fetch -q --depth 1 origin train-ear-a && git show FETCH_HEAD:ear.json > ear.json; mkdir -p out
+          python tools/bench/seq.py train out all b ear=ear.json seps=${{ matrix.job.seps }} ${{ matrix.job.args }} 2>&1 | tee out/log.txt
+      - if: always()
+        run: |
+          B=train-seq-${{ matrix.job.name }}; mkdir -p out && cd out && git init -q && git checkout -q -b $B
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Song model ${{ matrix.job.name }} (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B
