@@ -358,7 +358,7 @@ function loadFile(file, fromList){
     // past 10 minutes the drum track and the analysis need more memory than many phones have: keep the first 10
     var trimmed = buf.duration > MAX_SONG_SEC;
     if(trimmed) buf = trimBuffer(buf, MAX_SONG_SEC);
-    S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false;
+    S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false; S.seeking=false; paintExp();
     S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?S.htdTag:null);
     S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
     S.songName=niceName(file.name); S.isDemo=!!file.demo;
@@ -414,7 +414,7 @@ function loadFile(file, fromList){
       return findBars(res.hits, buf.duration, token).then(function(b){ res.bars=b; if(b && res.rec && token===S.fileToken){ res.rec.bars=b; anaPut(S.anaKey, res.rec); } return res; });
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
-      if(S.htdEarly){ S.htdEarly=false; setMsg(''); }
+      if(S.htdEarly){ S.htdEarly=false; setMsg(''); paintExp(); }
       S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); setBars(res); if(!file.demo && res.bars) S.hits=steadyHand(S.hits, S.beats); var none=S.hits.length<4; if(none){ S.bpm=0; S.beats=[]; S.down=-1; S.tempi=[]; }
       loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
       if(none) setMsg(t('noDrums')); else if(file.rec) setMsg(t('recReady'));
@@ -609,6 +609,12 @@ function listenReady(pct){
     b.disabled=!ready; b.textContent=t(b.dataset.mode)+(ready||pct<0?'':' · '+pct+'%');
   });
   if(pct>=0) $('listen').hidden=false;
+  paintExp();
+}
+// the notation is exported once the hits of the whole song are in: until then the button is grey and tells how far it is
+function paintExp(){
+  var wait=!!S.htdEarly; $('expBtn').disabled=wait;
+  $('expBtn').querySelector('span').textContent=t('expBtn')+(wait ? ' · '+Math.min(99, Math.floor(100*(S.htdProg||0)))+'%' : '');
 }
 // The drum track, as the phone separates it: begin, the song in pieces, run; each piece of the song that is done
 // comes back as a file (parts), read with fetch. onPart(stem, n, mono): its first n samples are done (mono: the
@@ -711,7 +717,7 @@ function earlyPlay(token, mixP, anaP){
       buildTimeline(); updateInfo();
       if(!S.htdEarly){ S.htdEarly=true; S.loading=false; overlay(false); enableControls(true); }
       $('editBtn').disabled=true; $('practice').hidden=true;   // until the whole song's hits are in
-      E.at=got;
+      E.at=got; paintExp();
       var pct=Math.floor(100*S.htdProg); setMsg(pct>=100 ? t('htdLast') : t('htdMore').replace('{n}', pct)); listenReady(pct);
     }).catch(function(e){ console.warn('early hits', e); }).then(function(){ E.busy=false; });
   };
@@ -1393,7 +1399,9 @@ $('setBtn').addEventListener('click', openSettings); $('setBtn2').addEventListen
 $('setDone').addEventListener('click', closeSettings);
 var seekEl=$('seek');
 seekEl.addEventListener('input', function(){ S.seeking=true; $('tCur').textContent=fmt(seekEl.value/1000*S.duration); paintRange(seekEl); });
-seekEl.addEventListener('change', function(){ S.seeking=false; seekTo(seekEl.value/1000*S.duration); });
+// Letting go decides. "change" alone is not enough: it does not come when the finger ends where it began, and then the time stood still.
+function seekDone(){ if(!S.seeking) return; S.seeking=false; if(S.duration) seekTo(seekEl.value/1000*S.duration); }
+['change','touchend','pointerup','touchcancel','blur'].forEach(function(e){ seekEl.addEventListener(e, seekDone); });
 var syncEl=$('sync');
 function setSync(v){ v=Math.max(-200,Math.min(200,Math.round(+v))); S.syncMs=v; syncEl.value=v; $('syncVal').textContent=(v>0?'+':'')+v+' ms'; paintRange(syncEl, true);
   try{ localStorage.setItem('drumSync', String(v)); }catch(e){} }
@@ -2308,6 +2316,13 @@ function groupsAround(t0,t1){
     if(g && h.t-g.t<0.025){ if(g.ds.indexOf(norm(h.d))<0) g.ds.push(norm(h.d)); } else out.push({t:h.t, ds:[norm(h.d)]}); });
   return out;
 }
+// attacks the model heard and did not write (it was not sure enough): the editor shows them too, as "?", so that a missed hit
+// gets its drums at its exact place. Not where the person took a hit out.
+var HEARD=12;   // sure to 12% of one drum at least
+function heardAround(t0,t1,gs){
+  return (S.stemEvents||[]).filter(function(e){ return e.t>=t0 && e.t<=t1 && e.p && Math.max.apply(null, e.p.slice(0,9))>=HEARD && !gs.some(function(g){ return Math.abs(g.t-e.t)<0.035; }) && !isFixed(e.t); })
+    .map(function(e){ return {t:e.t, ds:[], heard:true}; });
+}
 function isFixed(t){ return S.corr.some(function(c){ return Math.abs(c.t-t)<0.025; }); }
 function showAt(t){ S.offset=Math.max(0,t+0.06+S.syncMs/1000); resetPointers(); }
 function fmtT(t){ var m=Math.floor(t/60), s=(t%60); return m+':'+(s<10?'0':'')+s.toFixed(2); }
@@ -2319,17 +2334,18 @@ function openEdit(){
 }
 function closeEdit(){ $('editSheet').hidden=true; ED.sel=null; }
 function renderEdit(){
-  var gs=groupsAround(ED.center-1.6, ED.center+0.6), list=$('hitList'); list.textContent='';
+  var gs=groupsAround(ED.center-1.6, ED.center+0.6), list=$('hitList'), written=gs.slice(); list.textContent='';
+  gs=gs.concat(heardAround(ED.center-1.6, ED.center+0.6, gs)).sort(function(a,b){ return a.t-b.t; });
   if(ED.sel && !gs.some(function(g){ return Math.abs(g.t-ED.sel.t)<0.025; }) && !ED.sel.added) ED.sel=null;
-  if(!ED.sel && gs.length){ var best=gs[0]; gs.forEach(function(g){ if(Math.abs(g.t-ED.center)<Math.abs(best.t-ED.center)) best=g; }); ED.sel=best; showAt(best.t); }
+  if(!ED.sel && written.length){ var best=written[0]; written.forEach(function(g){ if(Math.abs(g.t-ED.center)<Math.abs(best.t-ED.center)) best=g; }); ED.sel=best; showAt(best.t); }
   if(ED.sel && ED.sel.added && !gs.some(function(g){ return Math.abs(g.t-ED.sel.t)<0.025; })) gs.push(ED.sel), gs.sort(function(a,b){return a.t-b.t;});
   if(!gs.length){ var e=document.createElement('div'); e.className='empty'; e.textContent=t('noHitsHere'); list.appendChild(e); }
   gs.forEach(function(g){
     var b=document.createElement('button'); b.type='button';
     var tm=document.createElement('span'); tm.className='tm'; tm.textContent=fmtT(g.t); b.appendChild(tm);
-    b.appendChild(document.createTextNode(g.ds.length? g.ds.map(function(d){return ED_SHORT[d];}).join(' + ') : t('noHit')));
+    b.appendChild(document.createTextNode(g.ds.length? g.ds.map(function(d){return ED_SHORT[d];}).join(' + ') : g.heard ? '?' : t('noHit')));
     if(ED.sel && Math.abs(ED.sel.t-g.t)<0.025) b.className='sel';
-    if(isFixed(g.t)) b.className+=' fixed';
+    if(isFixed(g.t)) b.className+=' fixed'; if(g.heard){ b.className+=' heard'; b.setAttribute('aria-label', fmtT(g.t)+' '+t('noHit')); }
     b.addEventListener('click', function(){ ED.sel=g; showAt(g.t); renderEdit(); });
     list.appendChild(b);
   });
@@ -2519,7 +2535,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.7.1';
+var APP_VERSION='1.7.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

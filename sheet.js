@@ -21,8 +21,10 @@ var SHEET=(function(){
       if(r>1){ items.push({n:n, rest:r}); n+=r-1; } else items.push({n:n, k0:k0(n), rest:r}); }
     var P=paper(), rowH=(opts.hands?16.2:14.6)*G, rows=[], pages=[], i;
     for(i=0;i<items.length;i+=PER_ROW) rows.push(items.slice(i,i+PER_ROW));
-    var y=248; pages.push([]);
-    rows.forEach(function(row){ if(y+rowH>P[1]-70){ pages.push([]); y=54; } pages[pages.length-1].push({y:y, items:row}); y+=rowH; });
+    var lay=function(h){ var y=248, a=[[]]; rows.forEach(function(row){ if(y+h>P[1]-70){ a.push([]); y=54; } a[a.length-1].push({y:y, items:row}); y+=h; }); return a; };
+    pages=lay(rowH);
+    // rows a little closer together, when that saves a page: a last page with one bar on it looks like a mistake
+    for(i=0.98;i>0.9 && pages.length>1;i-=0.02){ var tight=lay(rowH*i); if(tight.length<pages.length){ pages=tight; break; } }
     // the tempo at the start, and the bars where the song goes on in another one
     var tp=(window.S && S.tempi || []).map(function(x){ return [Math.max(first, Math.round((M.fb(x[0])-M.down)/4)), Math.round(x[1])]; }).filter(function(x){ return x[0]<=last; }), start=Math.round(60/M.period), marks=[];
     tp.forEach(function(x,i){ if(!i || x[0]<=first) start=x[1]; else if(!marks.length ? x[1]!==start : x[1]!==marks[marks.length-1][1]) marks.push(x); });

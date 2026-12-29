@@ -18,6 +18,11 @@ const {chromium}=require('playwright'); const path=require('path'); const fs=req
   await p.click('#hitList button'); await p.waitForTimeout(150);
   await p.click('#drumGrid button[data-d="8"]'); await p.waitForTimeout(150);
   ok((await p.textContent('#edCount')).trim()==='1', 'one correction counted');
+  // an attack that was heard and not written is in the list as "?", and a drum given to it lands at its exact place
+  const hr=await p.evaluate(()=>{ const D=__drum, ev=D.stemEvents.find(e=>e.t>8&&Math.max(...e.p.slice(0,9))>=12&&!D.hits.some(h=>Math.abs(h.t-e.t)<.035)); if(!ev) return {none:1};
+    const n=D.corr.length, keep=JSON.stringify(D.corr), hits=D.hits.slice(); ED.center=ev.t; ED.sel=null; renderEdit(); const b=[...document.querySelectorAll('#hitList .heard')].find(x=>x.textContent.startsWith(fmtT(ev.t))); if(!b) return {nob:1};
+    const txt=b.textContent; b.click(); document.querySelector('#drumGrid button[data-d="5"]').click(); const at=D.hits.filter(h=>h.d===5&&Math.abs(h.t-ev.t)<.001).length; const r={txt, at, added:D.corr.length-n}; D.corr=JSON.parse(keep); D.hits=hits; saveCorrections(); renderEdit(); return r; });
+  ok(/\?$/.test(hr.txt||'') && hr.at===1 && hr.added===1, 'a hit heard and not written is a "?" in the list, and takes a drum: '+JSON.stringify(hr));
   await p.click('#edShare'); await p.waitForTimeout(150);
   ok(await p.isVisible('#shareBox'), 'a box explains what will be sent');
   ok((await p.textContent('#shareBox')).includes('לא השיר'), 'the box says the song is not sent');

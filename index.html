@@ -222,7 +222,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .sheetHead .nav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:20px}
 .sheetHead .done{border:0;border-radius:10px;background:var(--accent);color:#1b1205;font:inherit;font-weight:700;padding:8px 14px}
 .expBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:15px;font-weight:700}
-.expBtn svg{width:19px;height:19px;color:var(--accent2)} .expBtn[hidden]{display:none}
+.expBtn svg{width:19px;height:19px;color:var(--accent2)} .expBtn[hidden]{display:none} .expBtn:disabled{color:var(--muted)} .expBtn:disabled svg{opacity:.45}
 .wrap.has-song .expBtn{order:5}
 .expPages{max-height:min(34vh,330px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#d9dbe0;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:8px;flex:0 1 auto!important;min-height:110px}
 .expPages canvas{display:block;border-radius:3px;flex:0 0 auto}
@@ -235,7 +235,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .hitList button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:6px 8px;font:inherit;font-size:12.5px;text-align:center;min-width:74px}
 .hitList button .tm{display:block;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .hitList button.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-.hitList button.fixed{background:#24301f}
+.hitList button.fixed{background:#24301f} .hitList button.heard:not(.sel){border-style:dashed;background:none;color:var(--muted)}
 .hitList .empty{color:var(--muted);font-size:13px;padding:8px}
 .edHint{font-size:12px;color:var(--muted);text-align:center}
 .drumGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}

@@ -22,6 +22,9 @@ const {chromium}=require('playwright');
   ok(Math.abs(f-15)<0.01 && Math.abs(bk-5)<0.01, 'skip: 10 → '+f+' → '+bk);
   const xs=await p.evaluate(()=>[document.getElementById('backBtn').getBoundingClientRect().left, document.getElementById('fwdBtn').getBoundingClientRect().left]);
   ok(xs[0]<xs[1], 'back is on the left, forward on the right (like the seek bar), also in Hebrew');
+  // the finger lets go of the time bar where it took it: the browser says "input" and never "change"
+  const sk=await p.evaluate(async()=>{ const e=document.getElementById('seek'); e.value=300; e.dispatchEvent(new Event('input')); const held=__drum.seeking; e.dispatchEvent(new Event('touchend')); const o=__drum.offset, left=__drum.seeking; __drum.offset=20; await new Promise(r=>setTimeout(r,200)); return {held, left, at:o/__drum.duration, shown:document.getElementById('tCur').textContent}; });
+  ok(sk.held && !sk.left && Math.abs(sk.at-0.3)<0.02 && sk.shown==='0:20', 'the time bar goes on after a touch without a change: '+JSON.stringify(sk));
   await p.setViewportSize({width:844,height:390}); await p.waitForTimeout(200);
   ok(await vis('#setBtn2') && !(await vis('#setBtn')), 'landscape: the gear is on the stage');
   await p.click('#setBtn2'); ok(await vis('#sync'), 'landscape: settings open with sync');

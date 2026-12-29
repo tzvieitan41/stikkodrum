@@ -34,15 +34,15 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) process
     await p.goto('http://localhost:8766/index.html'); await p.waitForTimeout(400);
     const open = () => p.evaluate(async () => {
       const ab = await (await fetch('demo/demo.mp3')).arrayBuffer(); window.__early = null;
-      const iv = setInterval(() => { if (S.htdEarly && __early === null) __early = S.hits.length; if (!S.loading && !S.htdEarly && S.hits.length) clearInterval(iv); }, 50);
+      const iv = setInterval(() => { if (S.htdEarly && __early === null) { __early = S.hits.length; window.__exp = [$('expBtn').disabled, $('expBtn').textContent]; } if (!S.loading && !S.htdEarly && S.hits.length) clearInterval(iv); }, 50);
       loadFile(new File([ab], 'song.mp3', { type: 'audio/mpeg' }));
     });
     const done = () => p.waitForFunction(() => !S.loading && !S.htdEarly && S.hits.length > 0 && $('overlay').hidden, undefined, { timeout: 240000 });
     await open(); await done();
-    const r = await p.evaluate(() => ({ calls: __sep.calls, all: __sep.got === __sep.n, early: __early, hits: S.hits.length, htd: S.htd, ok: S.htdOk, key: S.songKey, stem: !!S.stem }));
+    const r = await p.evaluate(() => ({ calls: __sep.calls, all: __sep.got === __sep.n, early: __early, exp: window.__exp, expEnd: [$('expBtn').disabled, $('expBtn').textContent], hits: S.hits.length, htd: S.htd, ok: S.htdOk, key: S.songKey, stem: !!S.stem }));
     if (!slow) {
       ok(r.all && r.htd && r.stem, 'the whole song went over and its drums came back'); ok(r.early > 0, 'playable before the end, with ' + r.early + ' hits');
-      ok(r.hits > 100, r.hits + ' hits at the end'); ok(/^scn1-/.test(r.key), 'kept under its own key: ' + r.key.slice(0, 12));
+      ok(r.exp[0] && /%/.test(r.exp[1]) && !r.expEnd[0] && !/%/.test(r.expEnd[1]), 'the notation waits for the whole song: ' + r.exp[1] + ' -> ' + r.expEnd[1]); ok(r.hits > 100, r.hits + ' hits at the end'); ok(/^scn1-/.test(r.key), 'kept under its own key: ' + r.key.slice(0, 12));
     } else {
       ok(!r.htd && !r.ok && r.stem && r.hits > 100, 'SLOW: Open-Unmix did it, ' + r.hits + ' hits'); const n = r.calls.length;
       await open(); await p.waitForTimeout(300); await done(); ok(await p.evaluate(k => __sep.calls.length === k, n), 'the next song does not ask again');
