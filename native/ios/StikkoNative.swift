@@ -95,7 +95,7 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
 // The song comes in 16-bit pieces as base64. The drums go back as files (16-bit, left then right), one per piece of
 // the song as it is done, read by the page with fetch: no big text through the bridge (Xcode's log printed all of
 // it, which made the app crawl when run from Xcode, 0.24.x).
-//   available()            -> {ok, why, tag}   (iOS 16, the model in the app, 4 GB of memory or more)
+//   available()            -> {ok, why, tag}   (iOS 17, the model in the app, 4 GB of memory or more)
 //   begin({n})              a song of n samples at 44.1 kHz (stereo)
 //   put({at, l, r})         samples from at, each channel base64 of 16-bit little-endian
 //   run()                  -> {secs, load, model, dsp} when the whole song is done; event "ready" {n} after each piece
@@ -154,7 +154,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         why = "Intel simulator"
         #endif
         if !why.isEmpty {}
-        else if #unavailable(iOS 16.0) { why = "iOS" }
+        else if #unavailable(iOS 17.0) { why = "iOS" }
         else if url == nil || !FileManager.default.fileExists(atPath: url!.path) { why = "no model" }
         else if ProcessInfo.processInfo.physicalMemory < 3_500_000_000 { why = "memory" }
         call.resolve(["ok": why.isEmpty, "why": why, "tag": "scnc1-"])   // (tag: stored drum tracks and hits, apart for each network)
@@ -203,7 +203,11 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                 #else
                 let units = MLComputeUnits.cpuAndGPU  // the fastest on the iPhone 16e; the Neural Engine closed the app
                 #endif
-                if self.sep == nil, let u = self.url { self.sep = try ScnetSeparator(compiled: u, units: units) }
+                if self.sep == nil, let u = self.url {
+                    // the GPU's numbers are compared with the processor's once for each version of iOS
+                    let mark = "scnet1 " + ProcessInfo.processInfo.operatingSystemVersionString, kept = UserDefaults.standard
+                    self.sep = try ScnetSeparator(compiled: u, units: units, trusted: kept.string(forKey: "scnetGPU") == mark) { kept.set(mark, forKey: "scnetGPU") }
+                }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
                 let load = -t0.timeIntervalSinceNow, m0 = sep.modelSecs, d0 = sep.dspSecs
                 print("HtdSep: model ready in", load, "s; separating", k, "samples")

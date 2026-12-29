@@ -19,10 +19,16 @@ final class ScnetSeparator {
     private let gain: UnsafeMutablePointer<Float>
     private var wide: UnsafeMutablePointer<Float>?, wideN = 0
     private var told = false
+    // the first piece with sound on this phone's GPU is worked out on the processor as well: a GPU that gives other numbers
+    // (GitHub's Intel Macs do, without an error) is not used. trusted: this was done before; onTrust: remember it
+    private var trusted: Bool
+    private let onTrust: () -> Void
+    private(set) var agreement = 0.0   // dB, the last such check
     // seconds spent in the network and in our own transforms and copying (for the log)
     private(set) var modelSecs = 0.0, dspSecs = 0.0
 
-    init(compiled: URL, units: MLComputeUnits) throws {
+    init(compiled: URL, units: MLComputeUnits, trusted: Bool = false, onTrust: @escaping () -> Void = {}) throws {
+        self.trusted = trusted || units == .cpuOnly; self.onTrust = onTrust
         let N = Self.N, H = Self.H, T = Self.T
         let cfg = MLModelConfiguration(); cfg.computeUnits = units
         model = try MLModel(contentsOf: compiled, configuration: cfg); self.compiled = compiled
@@ -41,7 +47,26 @@ final class ScnetSeparator {
     // a phone whose GPU does not take the network: the same on the processor, slower
     func useProcessor() throws {
         let cfg = MLModelConfiguration(); cfg.computeUnits = .cpuOnly
-        model = try MLModel(contentsOf: compiled, configuration: cfg)
+        model = try MLModel(contentsOf: compiled, configuration: cfg); trusted = true
+    }
+    private func check(_ y: MLMultiArray, _ x: MLDictionaryFeatureProvider) throws -> MLMultiArray {
+        let cfg = MLModelConfiguration(); cfg.computeUnits = .cpuOnly
+        let cpu = try MLModel(contentsOf: compiled, configuration: cfg)
+        guard let z = try cpu.prediction(from: x).featureValue(for: "y")?.multiArrayValue else { return y }
+        let a = some(y), b = some(z); var e = 0.0, d = 0.0
+        for i in 0..<a.count { let u = Double(a[i]), v = Double(b[i]); e += v * v; d += (u - v) * (u - v) }
+        if e / Double(a.count) < 1e-6 { return y }   // too quiet to tell: at the next piece
+        agreement = d.isFinite ? 10 * log10(e / max(d, 1e-20)) : -99; trusted = true
+        print("ScnetCore: GPU against processor", String(format: "%.1f dB", agreement))
+        if agreement > 25 { onTrust(); return y }
+        model = cpu; return z
+    }
+    // every third frame of an answer, each by its own strides
+    private func some(_ m: MLMultiArray) -> [Float] {
+        let st = m.strides.map { $0.intValue }, w = floats(m, 4 * st[1])
+        var o = [Float](); o.reserveCapacity(4 * Self.B * (Self.T / 3))
+        for c in 0..<4 { for k in 0..<Self.B { for f in stride(from: 0, to: Self.T, by: 3) { o.append(w[c * st[1] + k * st[2] + f * st[3]]) } } }
+        return o
     }
     deinit {
         vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv)
@@ -70,10 +95,11 @@ final class ScnetSeparator {
             }
         }
         dspSecs += -t0.timeIntervalSinceNow; t0 = Date()
-        let out = try model.prediction(from: try MLDictionaryFeatureProvider(dictionary: ["x": input]))
-        guard let y = out.featureValue(for: "y")?.multiArrayValue else {
+        let x = try MLDictionaryFeatureProvider(dictionary: ["x": input]), out = try model.prediction(from: x)
+        guard var y = out.featureValue(for: "y")?.multiArrayValue else {
             throw NSError(domain: "Scnet", code: 2, userInfo: [NSLocalizedDescriptionKey: "no output"])
         }
+        if !trusted { y = try check(y, x) }
         modelSecs += -t0.timeIntervalSinceNow; t0 = Date()
         if !told { told = true; print("ScnetCore: output", y.dataType.rawValue, y.shape, y.strides) }
         // (Core ML pads its rows: always go by the strides)
