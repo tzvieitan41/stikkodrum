@@ -158,7 +158,7 @@ body.recording header,body.recording .side>*,body.recording .wrap>:not(#stage):n
 #loopBand[hidden]{display:none}
 .practice{display:flex;gap:8px}
 .practice[hidden]{display:none}
-.pbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);font:inherit;font-size:14px;font-weight:600;padding:0 10px}
+.pbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);font:inherit;font-size:14px;font-weight:600;padding:0 10px}
 .pbtn svg{width:19px;height:19px;flex:0 0 auto;color:var(--accent2)}
 .pbtn b{color:var(--accent2)} .pbtn:disabled{color:var(--muted)} .pbtn:disabled svg,.pbtn:disabled b{opacity:.45}
 .pbtn.on{border-color:var(--accent);background:rgba(245,165,36,.1)}
@@ -228,11 +228,13 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .learnShare svg{width:20px;height:20px}
 .learnLink{inset-inline-end:44px}
 .grooveOn #listen{display:none}
-.learnSelf{border:0;background:none;color:var(--accent2);font:inherit;padding:10px;min-height:44px}
+.learnSheet::before{content:"";position:fixed;inset:0;z-index:-1}
+.learnNote{margin:0;text-align:center} .learnNote:empty{display:none}
+.learnSelf{position:sticky;bottom:-10px;border:0;background:var(--panel);color:var(--accent2);font:inherit;padding:10px;min-height:44px}
 .srcBtn small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
 .sheetHead .nav{display:flex;align-items:center;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;color:var(--muted)}
 .sheetHead .nav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:20px}
-.sheetHead .done{border:0;border-radius:10px;background:var(--accent);color:#1b1205;font:inherit;font-weight:700;padding:8px 14px}
+.sheetHead .done{min-height:44px;border:0;border-radius:10px;background:var(--accent);color:#1b1205;font:inherit;font-weight:700;padding:8px 14px}
 .expBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:15px;font-weight:700}
 .expBtn svg{width:19px;height:19px;color:var(--accent2)} .expBtn[hidden]{display:none} .expBtn:disabled{color:var(--muted)} .expBtn:disabled svg{opacity:.45}
 .wrap.has-song .expBtn{order:5}
@@ -633,6 +635,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
 <div id="learnSheet" class="sheet learnSheet" hidden role="dialog" data-i18n-aria="learnTitle" aria-label="מה מתרגלים?">
   <div class="sheetHead"><strong data-i18n="learnTitle">מה מתרגלים?</strong><button type="button" id="learnDone" class="done" data-i18n="cancel">ביטול</button></div>
   <div id="learnList" class="learnList"></div>
+  <p id="learnNote" class="small learnNote" role="status"></p>
   <button type="button" id="learnSelf" class="learnSelf" data-i18n="learnSelf">לסמן קטע לבד, מכאן</button>
 </div>
 <div id="expSheet" class="sheet expSheet" hidden role="dialog" data-i18n-aria="expTitle" aria-label="ייצוא תווים">

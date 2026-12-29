@@ -219,24 +219,25 @@ var SHEET=(function(){
   }
   function save(a){ a.forEach(function(f,i){ setTimeout(function(){ var l=document.createElement('a'); l.href=URL.createObjectURL(f.blob); l.download=f.name; document.body.appendChild(l); l.click(); setTimeout(function(){ URL.revokeObjectURL(l.href); l.remove(); }, 4000); }, i*350); }); }
   function b64(blob){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(',')[1]); }; r.onerror=function(){ rej(r.error); }; r.readAsDataURL(blob); }); }
-  function deliver(a){
+  function deliver(a, title, say){                        // say: where to write that it needs another tap
+    say=say||function(s){ $('expNote').textContent=s; };
     var P=NATIVE && Capacitor.Plugins, FS=P && P.Filesystem, SH=P && P.Share;
     if(FS && SH){   // the apps: written to the app's temporary folder, and handed to the phone's own share window
       return FS.rmdir({path:'export', directory:'CACHE', recursive:true}).catch(function(){}).then(function(){
         return Promise.all(a.map(function(f){ return b64(f.blob).then(function(d){ return FS.writeFile({path:'export/'+f.name, data:d, directory:'CACHE', recursive:true}); }).then(function(r){ return r.uri; }); }));
-      }).then(function(uris){ return SH.share({files:uris, dialogTitle:t('expTitle')}); }).catch(function(e){ if(!/cancel/i.test(e && e.message||'')) throw e; });
+      }).then(function(uris){ return SH.share({files:uris, dialogTitle:title||t('expTitle')}); }).catch(function(e){ if(!/cancel/i.test(e && e.message||'')) throw e; });
     }
     var fs=null; try{ fs=a.map(function(f){ return new File([f.blob], f.name, {type:f.blob.type}); }); }catch(e){}
     var touch=window.matchMedia && matchMedia('(pointer:coarse)').matches;
     if(touch && fs && navigator.canShare && navigator.canShare({files:fs})) return navigator.share({files:fs}).catch(function(e){
-      if(e && e.name==='AbortError') return; if(e && e.name==='NotAllowedError'){ $('expNote').textContent=t('expReady'); return; } save(a); });   // making the file took longer than the browser lets a tap last: it is ready for a second tap
+      if(e && e.name==='AbortError') return; if(e && e.name==='NotAllowedError'){ say(t('expReady')); return; } save(a); });   // making the file took longer than the browser lets a tap last: it is ready for a second tap
     save(a); return Promise.resolve();
   }
   window.deliverFiles=deliver;                            // (learn.js shares a groove with it)
   // under the page: a tip or, when the drums could not be separated, that this page has many mistakes and what to do
   function note(colors){ var bad=!S.sepOk && !S.isDemo; $('expNote').textContent=t(bad?'expNoSep':(colors?'expTip':'expNote')); $('expNote').classList.toggle('bad', bad); }
   function go(kind, btn){ return function(){ if(busy) return; busy=true; btn.classList.add('busy'); note($('expColors').checked);
-    files(kind).then(deliver).catch(function(e){ console.warn('export: '+(e && e.message || e)); $('expNote').textContent=t('expFail'); if(window.reportProblem) reportProblem('export '+kind, e, false); }).then(function(){ busy=false; btn.classList.remove('busy'); }); }; }
+    files(kind).then(function(a){ return deliver(a); }).catch(function(e){ console.warn('export: '+(e && e.message || e)); $('expNote').textContent=t('expFail'); if(window.reportProblem) reportProblem('export '+kind, e, false); }).then(function(){ busy=false; btn.classList.remove('busy'); }); }; }
   $('expBtn').addEventListener('click', open); $('expDone').addEventListener('click', closeExport);
   $('expName').addEventListener('change', paint); $('expHands').addEventListener('change', paint); $('expFull').addEventListener('change', function(){ setScore(this.checked); paint(); });
   try{ $('expColors').checked=localStorage.getItem('drumExpColors')==='1'; }catch(e){}

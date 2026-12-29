@@ -1060,7 +1060,8 @@ function snapToHit(t){
   var best=null, bd=0.2; (S.hits||[]).forEach(function(h){ var d=Math.abs(h.t-t); if(d<bd){ bd=d; best=h.t; } });
   return Math.max(0, (best===null?t:best)-0.03);
 }
-function markLoop(){ S.loop={a:snapToHit(heardPos(performance.now())-S.syncMs/1000*(S.playRate||1))}; setMsg(t('loopHintA')); paintLoop(); }
+function loopPos(){ return heardPos(performance.now())-S.syncMs/1000*(S.playRate||1); }
+function markLoop(at){ S.loop={a:snapToHit(at===undefined?loopPos():at)}; setMsg(t('loopHintA')); paintLoop(); }
 function paintLoop(){
   var L=S.loop, band=$('loopBand'), btn=$('loopBtn');
   btn.setAttribute('aria-pressed', L&&L.b?'true':'false'); btn.classList.toggle('on', !!(L&&!L.b));
@@ -1071,7 +1072,7 @@ function paintLoop(){
 }
 $('loopBtn').addEventListener('click', function(){
   if(S.mode!=='buffer') return;
-  var pos=heardPos(performance.now())-S.syncMs/1000*(S.playRate||1);
+  var pos=loopPos();
   if(!S.loop){ if(!LEARN.open()) markLoop(); return; }      // the song's groove and fills (learn.js), or a part marked by hand
   if(!S.loop.b){
     var b=snapToHit(pos); if(b<S.loop.a){ var x=S.loop.a; S.loop.a=b; b=x; }
@@ -2653,7 +2654,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.10.0';
+var APP_VERSION='1.10.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

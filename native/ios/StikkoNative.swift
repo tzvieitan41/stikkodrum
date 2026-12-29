@@ -232,7 +232,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func end(_ call: CAPPluginCall) {
         lock.lock(); gen += 1; let g = gen; lock.unlock()
-        work.async { self.lock.lock(); if self.gen == g { self.free() }; self.lock.unlock() }   // after a running song stops
+        work.async { self.lock.lock(); if self.gen == g { self.free(); self.sep = nil }; self.lock.unlock() }   // after a running song stops: its memory goes, and the network's (some 200 MB)
         call.resolve()
     }
 }

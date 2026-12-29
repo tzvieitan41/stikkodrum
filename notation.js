@@ -94,8 +94,8 @@ var NOTA=(function(){
     if(STEP[d]>=10){ c.strokeStyle=ink; c.lineWidth=1; c.beginPath(); c.moveTo(x-g*0.95,Math.round(Y(10))+0.5); c.lineTo(x+g*0.95,Math.round(Y(10))+0.5); c.stroke(); }
     c.globalAlpha=1;
   }
-  function rest(x, up, sixteenth, dotted){
-    var y0=up?Y(5.5):Y(1.6), r=g*0.24;
+  function rest(x, up, sixteenth, dotted, high){
+    var y0=up?Y(high?(sixteenth?7.8:6.4):5.5):Y(1.6), r=g*0.24;
     c.fillStyle=ink; c.strokeStyle=ink; c.lineWidth=Math.max(1.1,g*0.15); c.lineCap='round';
     var hooks=sixteenth?2:1;
     for(var h=0;h<hooks;h++){ var yy=y0+h*g*0.9, xx=x-h*g*0.22;
@@ -110,11 +110,13 @@ var NOTA=(function(){
       c.beginPath(); c.moveTo(sx,y0); c.bezierCurveTo(sx+g*0.2,y0+(up?1:-1)*g*0.9, sx+g*1.1,y0+(up?1:-1)*g*1.2, sx+g*0.65,y0+(up?1:-1)*g*2.2); c.stroke(); }
   }
 
-  // one voice of one beat: notes, stems, beams or flags, rests, dots, triplet mark
+  // one voice of one beat: notes, stems, beams or flags, rests, dots, triplet mark. A rest for the feet is written only where
+  // the hands have nothing in the whole beat (next to the hands' notes it says nothing new, and it runs into them); the hands' rest stands
+  // higher over a kick
   function group(k, b, up){
-    var side=up?b.up:b.dn, G=b.g, P=[];
-    for(var s=0;s<G;s++) if(side[s] && side[s].length) P.push(s);
-    if(!P.length) return;
+    var side=up?b.up:b.dn, G=b.g, P=[], hands=false, rests, high=up && !!(b.dn[0] && b.dn[0].length);
+    for(var s=0;s<G;s++){ if(side[s] && side[s].length) P.push(s); if(b.up[s] && b.up[s].length) hands=true; }
+    if(!P.length) return; rests=up || !hands;
     var dir=up?-1:1, xs=[], tips=[], durs=[], i, j, n=P.length;
     for(i=0;i<n;i++) durs.push((i+1<n?P[i+1]:G)-P[i]);
     var quarter = (n===1 && P[0]===0);
@@ -143,8 +145,8 @@ var NOTA=(function(){
       xs.push(sx); tips.push(tip);
     }
     // rests: before the first note (16ths), or in every empty slot (triplets)
-    if(G===4 && P[0]>0) rest(X(k)+g*0.2, up, P[0]===1, P[0]===3);
-    if(G===3 && !quarter) for(var e2=0;e2<3;e2++) if(P.indexOf(e2)<0) rest(X(k+e2/3)+g*0.2, up, false, false);
+    if(rests && G===4 && P[0]>0) rest(X(k)+g*0.2, up, P[0]===1, P[0]===3, high);
+    if(rests && G===3 && !quarter) for(var e2=0;e2<3;e2++) if(P.indexOf(e2)<0) rest(X(k+e2/3)+g*0.2, up, false, false, up && !!(b.dn[e2] && b.dn[e2].length));
     if(beamed){
       var bw=g*0.46, y1=far, y2=far+(up?1:-1)*g*0.78;
       c.fillStyle=ink;
@@ -237,7 +239,7 @@ var NOTA=(function(){
   // o: {g: staff space, x, y: the top left of the bar (the staff's bottom line is 9.4 g below), w: width of a beat, k0: its first beat, hands}
   var BLACK=['#111','#111','#111','#111','#111','#111','#111','#111','#111','#111'];
   // the app's colours, darker, for white paper (kick, snare, hi-hat twice, high, mid and floor tom, ride, crash twice)
-  var PAPER=['#dd2257','#1f78d8','#dba100','#dba100','#22a35f','#0f98a8','#7b4fe0','#f07818','#94673a','#94673a'];
+  var PAPER=['#dd2257','#1f78d8','#c48a00','#c48a00','#22a35f','#0f98a8','#7b4fe0','#f07818','#94673a','#94673a'];
   function empty(k){ var b=M.beats[k], s; if(!b) return true; for(s=0;s<b.g;s++) if((b.up[s]&&b.up[s].length)||(b.dn[s]&&b.dn[s].length)) return false; return true; }
   function quarterRest(x){ var y=Y(4); c.strokeStyle=ink; c.lineCap='round'; c.lineJoin='round'; c.lineWidth=g*0.34; c.beginPath(); c.moveTo(x-g*0.3,y-g*1.35); c.lineTo(x+g*0.3,y-g*0.6); c.lineTo(x-g*0.22,y+g*0.05); c.lineTo(x+g*0.36,y+g*0.8); c.stroke();
     c.lineWidth=g*0.2; c.beginPath(); c.moveTo(x+g*0.36,y+g*0.8); c.bezierCurveTo(x-g*0.5,y+g*0.45, x-g*0.6,y+g*1.1, x,y+g*1.5); c.stroke(); }
