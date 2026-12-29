@@ -10,4 +10,3 @@ __pycache__/
 tools/brand/out/raw-*.png
 tools/brand/out/kit-*.png
 test/test/
-native/ios/StikkoOrt/onnxruntime.xcframework/

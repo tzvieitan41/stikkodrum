@@ -89,8 +89,8 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
     }
 }
 
-// HtdSep: the drum track by SCNet (starrytong, MIT) on ONNX Runtime (native/ios/ScnetCore.swift), the bigger separation of
-// the iPhone app. The network is in the app (public/models/scnet/scnet-drums-q8.onnx, scripts/build-ios.sh). Until
+// HtdSep: the drum track by SCNet (starrytong, MIT) in C on Accelerate (native/ios/ScnetCore.swift, StikkoNet), the bigger separation of
+// the iPhone app. The network is in the app (public/models/scnet/scnet-drums-f16.bin, scripts/build-ios.sh). Until
 // 1.6.0 it was HTDemucs, and the name stayed; the Android app has the same network and the same calls (StikkoSepPlugin).
 // The song comes in 16-bit pieces as base64. The drums go back as files (16-bit, left then right), one per piece of
 // the song as it is done, read by the page with fetch: no big text through the bridge (Xcode's log printed all of
@@ -98,7 +98,7 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
 //   available()            -> {ok, why, tag}   (the model in the app, 4 GB of memory or more)
 //   begin({n})              a song of n samples at 44.1 kHz (stereo)
 //   put({at, l, r})         samples from at, each channel base64 of 16-bit little-endian
-//   run()                  -> {secs, load, model, dsp, threads} when the whole song is done; event "ready" {n} after each piece
+//   run()                  -> {secs, load, model, dsp} when the whole song is done; event "ready" {n} after each piece
 //   parts({from})          -> {parts: [{from, to, url}]}: the drums files from sample `from` on
 //   end()                   stops and frees the song and its files (the model stays loaded)
 // In the background (another app, the screen locked) the separation waits: iOS stops the app there anyway.
@@ -130,10 +130,10 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     private var sep: ScnetSeparator?
     private var inL: UnsafeMutablePointer<Int16>?, inR: UnsafeMutablePointer<Int16>?
     private var outL: UnsafeMutablePointer<Int16>?, outR: UnsafeMutablePointer<Int16>?
-    private var n = 0, gen = 0, active = true, left = 0   // left: times in the background
+    private var n = 0, gen = 0, active = true
     private var done: [(from: Int, to: Int, url: String)] = []
     private let lock = NSLock(), work = DispatchQueue(label: "htd", qos: .userInitiated)
-    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/scnet/scnet-drums-q8.onnx") }
+    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/scnet/scnet-drums-f16.bin") }
     private var dir: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("htd-parts") }
 
     override public func load() {
@@ -142,7 +142,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(false) }
         try? FileManager.default.removeItem(at: dir)   // what a closed app left
     }
-    private func setActive(_ a: Bool) { lock.lock(); active = a; if !a { left += 1 }; lock.unlock() }
+    private func setActive(_ a: Bool) { lock.lock(); active = a; lock.unlock() }
     private func isActive() -> Bool { lock.lock(); defer { lock.unlock() }; return active }
     private func live(_ my: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == my }
 
@@ -191,14 +191,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         work.async {
             do {
                 let t0 = Date()
-                if self.sep == nil, let u = self.url {
-                    // how many threads are fastest is found on the first song, once for each version of iOS (ScnetCore.swift)
-                    let mark = "scnetThreads " + ProcessInfo.processInfo.operatingSystemVersionString, kept = UserDefaults.standard
-                    let known = kept.integer(forKey: mark), cores = ProcessInfo.processInfo.activeProcessorCount
-                    let all = [4, 3, 6, 2].filter { $0 <= max(2, cores) }   // (the likeliest first: the song can be played after four pieces)
-                    self.sep = try ScnetSeparator(model: u.path, threads: known > 0 ? [known] : all) { kept.set($0, forKey: mark) }
-                    self.sep?.away = { [weak self] in guard let me = self else { return 0 }; me.lock.lock(); defer { me.lock.unlock() }; return me.left }
-                }
+                if self.sep == nil, let u = self.url { self.sep = try ScnetSeparator(model: u.path) }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
                 let load = -t0.timeIntervalSinceNow, m0 = sep.modelSecs, d0 = sep.dspSecs
                 print("HtdSep: model ready in", load, "s; separating", k, "samples")
@@ -228,7 +221,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let model = sep.modelSecs - m0, dsp = sep.dspSecs - d0, secs = -t0.timeIntervalSinceNow
                 print("HtdSep: done in", secs, "s (network", model, "s, our part", dsp, "s)")
-                self.live(my) ? call.resolve(["secs": secs, "load": load, "model": model, "dsp": dsp, "threads": sep.threads]) : call.reject("stopped", "STOPPED")
+                self.live(my) ? call.resolve(["secs": secs, "load": load, "model": model, "dsp": dsp]) : call.reject("stopped", "STOPPED")
             } catch { call.reject(String(describing: error), "FAILED") }
         }
     }

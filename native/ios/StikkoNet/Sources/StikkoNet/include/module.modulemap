@@ -1,0 +1,4 @@
+module StikkoNet {
+    header "stikko_net.h"
+    export *
+}

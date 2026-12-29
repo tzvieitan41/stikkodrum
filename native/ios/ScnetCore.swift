@@ -1,34 +1,29 @@
-// ScnetCore: the drum track of a whole song with SCNet (starrytong/SCNet, MIT; models/scnet, drums only, 8 bit) on ONNX
-// Runtime, on the processor. The network sees 5.55 s at a time: 240 frames of a 4096/1024 STFT without a window, as it was
-// trained. Neighbouring pieces share 24 frames and are cross-faded there. The same sums as native/android/ScnetCore.java. No
-// Capacitor here, so the same file also builds into a Mac command-line check (tools/sep/scnet_cli, .github/workflows/scnet-swift.yml).
-// (until 1.7.2 on Core ML: 3.4 s a piece on an iPhone 16e, against 1 s with ONNX Runtime on an M1)
+// ScnetCore: the drum track of a whole song with SCNet (starrytong/SCNet, MIT; models/scnet, drums only). The network itself is
+// native/ios/StikkoNet, in C on Accelerate, in full precision. It sees 5.55 s at a time: 240 frames of a 4096/1024 STFT without a
+// window, as it was trained. Neighbouring pieces share 24 frames and are cross-faded there. The same sums as
+// native/android/ScnetCore.java. No Capacitor here, so the same file also builds into a Mac command-line check (tools/sep/scnet_cli,
+// .github/workflows/scnet-swift.yml).
+// (An iPhone 16e, a piece: 3.4 s on Core ML until 1.7.2, 3.0 s on ONNX Runtime in 1.8)
 // (scripts/build-ios.sh drops the imports when it appends this file to AppDelegate.swift, which has them)
 import Foundation
 import Accelerate
-import StikkoOrt
+import StikkoNet
 
 final class ScnetSeparator {
     static let N = 4096, H = 1024, B = 2049, T = 240, OV = 24
     static let LEN = (T - 1) * H, STEP = (T - 1 - OV) * H, FADE = OV * H
-    private let model: String, input: UnsafeMutablePointer<Float>, output: UnsafeMutablePointer<Float>   // spectra: [1, 4, B, T]
+    private let net: OpaquePointer, input: UnsafeMutablePointer<Float>, output: UnsafeMutablePointer<Float>   // spectra: [4, B, T]
     private let fwd: vDSP_DFT_Setup, inv: vDSP_DFT_Setup
     // scratch memory, made once: a frame in and out of the transform (left real, right imaginary), and how many frames lie
     // over each sample
     private let re: UnsafeMutablePointer<Float>, im: UnsafeMutablePointer<Float>, xr: UnsafeMutablePointer<Float>, xi: UnsafeMutablePointer<Float>
     private let gain: UnsafeMutablePointer<Float>
-    // How many threads are fastest is found on the phone itself (fast and slow cores, other in every model): the first pieces
-    // are done with each number in turn, those near the best once more, and the best one goes on alone. onChoice: remember it.
-    private var trial: [Int], nets: [Int: OpaquePointer] = [:], best: [Int: Double] = [:], tried = 0, again = false
-    private let onChoice: (Int) -> Void
-    private(set) var threads = 0
-    // how many times the app has gone to the background: if it did during a piece, its time says nothing about the phone
-    var away: () -> Int = { 0 }
     // seconds spent in the network and in our own transforms and copying (for the log)
     private(set) var modelSecs = 0.0, dspSecs = 0.0
 
-    init(model: String, threads: [Int], onChoice: @escaping (Int) -> Void = { _ in }) throws {
-        self.model = model; trial = threads; self.onChoice = onChoice; self.threads = threads[0]
+    init(model: String) throws {
+        guard let w = stikko_net_open(model) else { throw NSError(domain: "Scnet", code: 3, userInfo: [NSLocalizedDescriptionKey: "no network"]) }
+        net = w
         let N = Self.N, H = Self.H, T = Self.T
         guard let f = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(N), .FORWARD),
               let i = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(N), .INVERSE) else {
@@ -41,37 +36,11 @@ final class ScnetSeparator {
         gain = .allocate(capacity: len); gain.initialize(repeating: 0, count: len)
         for f in 0..<T { for k in 0..<N { gain[f * H + k] += 1 } }
         for k in 0..<len { gain[k] = gain[k] > 0 ? 64 / Float(N) / gain[k] : 0 }
-        _ = try net(trial[0])
-    }
-    private func net(_ n: Int) throws -> OpaquePointer {
-        if let s = nets[n] { return s }
-        var why = [CChar](repeating: 0, count: 300)
-        guard let s = stikko_ort_open(model, Int32(n), &why, 300) else {
-            throw NSError(domain: "Scnet", code: 3, userInfo: [NSLocalizedDescriptionKey: String(cString: why)])
-        }
-        nets[n] = s; return s
-    }
-    // the network once, from input to output, with the number of threads whose turn it is
-    private func answer() throws {
-        let n = trial.count > 1 ? trial[tried] : trial[0], s = try net(n), left = away(), t0 = Date()
-        var why = [CChar](repeating: 0, count: 300)
-        if stikko_ort_run(s, input, output, [1, 4, Int64(Self.B), Int64(Self.T)], 4, &why, 300) != 0 {
-            throw NSError(domain: "Scnet", code: 2, userInfo: [NSLocalizedDescriptionKey: String(cString: why)])
-        }
-        threads = n; if trial.count < 2 || away() != left { return }
-        let secs = -t0.timeIntervalSinceNow; best[n] = min(best[n] ?? .infinity, secs); tried += 1
-        print("ScnetCore: \(n) threads", String(format: "%.2f s", secs))
-        if tried == trial.count, let b = best.min(by: { $0.value < $1.value }) {
-            trial = again ? [b.key] : trial.filter { best[$0]! < 1.25 * b.value }; again = true; tried = 0
-            for (k, v) in nets where !trial.contains(k) { stikko_ort_close(v) }
-            nets = nets.filter { trial.contains($0.key) }
-            if trial.count == 1 { print("ScnetCore: \(b.key) threads from here on"); onChoice(b.key) }
-        }
     }
     deinit {
         vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv)
         for p in [re, im, xr, xi, gain, input, output] { p.deallocate() }
-        nets.values.forEach { stikko_ort_close($0) }
+        stikko_net_close(net)
     }
 
     // one piece: LEN samples in, the drums in yl, yr (LEN + N long) from N/2 on
@@ -95,7 +64,7 @@ final class ScnetSeparator {
             }
         }
         dspSecs += -t0.timeIntervalSinceNow; t0 = Date()
-        try answer()
+        if stikko_net_run(net, input, output) != 0 { throw NSError(domain: "Scnet", code: 2, userInfo: [NSLocalizedDescriptionKey: "the network failed"]) }
         modelSecs += -t0.timeIntervalSinceNow; t0 = Date()
         let w = output
         for f in 0..<T {

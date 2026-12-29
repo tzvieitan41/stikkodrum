@@ -1,10 +1,10 @@
-# The iPhone app's SCNet drum separation (native/ios/ScnetCore.swift, ONNX Runtime): the Swift code's drums of a made-up song
+# The iPhone app's SCNet drum separation (native/ios/ScnetCore.swift and StikkoNet): its drums of a made-up song
 # are compared, on a Mac, with the same network in Python, and its speed and memory are measured.
 name: SCNet Swift check
 on:
   push:
     branches: [main]
-    paths: ['native/ios/ScnetCore.swift', 'native/ios/StikkoOrt/**', 'scripts/ort-ios.sh', 'tools/sep/scnet_cli/**', 'tools/sep/scnet_ref.py', 'models/scnet/*.onnx', '.github/workflows/scnet-swift.yml']
+    paths: ['native/ios/ScnetCore.swift', 'native/ios/StikkoNet/**', 'tools/sep/scnet_cli/**', 'tools/sep/scnet_ref.py', 'models/scnet/**', '.github/workflows/scnet-swift.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,20 +24,18 @@ jobs:
       - name: Build
         run: |
           set -euo pipefail
-          O="$RUNNER_TEMP/ort"; bash scripts/ort-ios.sh "$O"; S=native/ios/StikkoOrt/Sources/StikkoOrt
-          clang -O2 -c -I "$S/include" -I "$O/mac" "$S/stikko_ort.c" -o "$RUNNER_TEMP/stikko_ort.o"
-          L=$(ls "$O"/mac/*.dylib | head -1); otool -D "$L" | tail -1
-          swiftc -O -o "$RUNNER_TEMP/scnet_cli" -I "$S/include" native/ios/ScnetCore.swift tools/sep/scnet_cli/main.swift "$RUNNER_TEMP/stikko_ort.o" "$L" -Xlinker -rpath -Xlinker "$O/mac"
-          ls "$O/mac"
+          S=native/ios/StikkoNet/Sources/StikkoNet
+          clang -O3 -Wall -c -I "$S/include" "$S/stikko_net.c" -o "$RUNNER_TEMP/stikko_net.o"
+          swiftc -O -o "$RUNNER_TEMP/scnet_cli" -I "$S/include" native/ios/ScnetCore.swift tools/sep/scnet_cli/main.swift "$RUNNER_TEMP/stikko_net.o" -framework Accelerate
       - name: Compare
         run: |
           set -euo pipefail
           pip install --quiet onnxruntime numpy
           command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg > /dev/null
           node test/synth.js 7 112 --wav "$RUNNER_TEMP/song.wav" > /dev/null
-          W="$GITHUB_WORKSPACE"; M="$W/models/scnet/scnet-drums-q8.onnx"; cd "$RUNNER_TEMP"
+          W="$GITHUB_WORKSPACE"; M="$W/models/scnet/scnet-drums-f16.bin"; cd "$RUNNER_TEMP"
           python "$W/tools/sep/scnet_ref.py" make song.wav song.pcm ref.pcm
           sysctl -n machdep.cpu.brand_string hw.physicalcpu
-          for t in 1 2 3 4; do ./scnet_cli "$M" song.pcm out.pcm $t; STIKKO_SPIN=1 ./scnet_cli "$M" song.pcm out.pcm $t | sed 's/^/spinning: /'; done
-          ./scnet_cli "$M" song.pcm out.pcm 4,3,2
+          ./scnet_cli "$M" song.pcm out.pcm; ./scnet_cli "$M" song.pcm out.pcm
+          VECLIB_MAXIMUM_THREADS=1 ./scnet_cli "$M" song.pcm out.pcm | sed 's/^/one thread: /'
           python "$W/tools/sep/scnet_ref.py" compare ref.pcm out.pcm 25
