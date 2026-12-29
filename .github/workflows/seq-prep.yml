@@ -1,0 +1,31 @@
+# Beats and bars of all songs of the "Ear data" runs (seq.py bars) -> branch train-bars-<separation>
+name: Song model, beats
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/seq-prep.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  bars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, matrix: { sep: [scn, umx, htd] } }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: |
+          pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          mkdir -p d all out; for r in $(jq -r '.runs[]' tools/bench/models/seq-train.json); do gh run download $r -R ${{ github.repository }} -p 'ear-${{ matrix.sep }}-*' -D d; done
+          find d -name '*.npz' -exec mv {} all/ \; ; ls all | wc -l
+          git fetch -q --depth 1 origin train-ear-a && git show FETCH_HEAD:ear.json > ear.json
+          git fetch -q --depth 1 origin main && git show FETCH_HEAD:index.html > index.html
+          python tools/bench/seq.py bars ear.json 'all/*.npz' out/bars-${{ matrix.sep }}.json
+          B=train-bars-${{ matrix.sep }}; cd out && git init -q && git checkout -q -b $B
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Beats and bars (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B
