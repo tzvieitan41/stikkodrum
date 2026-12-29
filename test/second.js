@@ -11,6 +11,8 @@ for(const k in nets){ const N=nets[k];
   let H=run(N,()=>{}); ok(n(H,[0])===48 && n(H,[1])===32 && n(H,[2])>=124 && n(H,[4,5,6,7,8,9])===0, k+': a clean beat stays as it is: '+[0,1,2].map(d=>n(H,[d])).join(' ')+', others '+n(H,[4,5,6,7,8,9]));
   const lost=[]; H=run(N,(p,i)=>{ if(rnd()<.2){ p[2]=.3; lost.push(i); } }); const back=lost.filter(i=>H.some(x=>x.i===i&&x.d===2)).length; ok(back>=lost.length*.7, k+': hi-hats half heard at their steady place: '+back+' of '+lost.length+' are written');
   H=run(N,(p,i,s)=>{ if(p[0]>.5) p[5]=.35+.35*rnd(); }); ok(n(H,[4,5,6])<=6, k+': a tom heard under every kick: '+n(H,[4,5,6])+' written, of 48');
+  const fill=(p,i)=>{ if(i%32>=28){ p[2]=.05; p[0]=.03; p[1]=.05; p[4]=.48; p[5]=.4; p[6]=.45; } }, f1=n(run(Object.assign({},N,{any:null}),fill),[4,5,6]), f2=n(run(N,fill),[4,5,6]);
+  ok(f2>f1, k+': a fill every fourth bar on toms, not surely which one: '+f2+' written of 16, '+f1+' without N.any');
   H=run(N,(p,i,s)=>{ if(i===37) p[8]=.6; }); ok(n(H,[8,9])===0, k+': one crash half heard in mid-bar: '+n(H,[8,9])+' written');
 }
 console.log(bad?bad+' failed':'all passed'); process.exit(bad?1:0);

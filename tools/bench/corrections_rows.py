@@ -12,10 +12,12 @@ there: a negative example). Since 0.18.6 a line holds 144 numbers (46 of the hit
 one after, 6 gaps); the first 46 are what the plain model hears. Lines with too few numbers are skipped.
 Since 0.19.0 the header may also hold "song-snare" and "song-kick" (46 numbers each, the song's own snare and kick);
 --rel builds the song-relative model's 140 inputs from them (zeros and a 0 flag where the mail has none).
+Since 1.7.1 a line ends with "|" and 18 numbers from 0 to 100: how sure the model was of each of the nine drums, at first and after
+its second look (for thresholds and rules; not used here).
 """
 import re, sys
 
-LINE = re.compile(r'^\s*(\d+(?:\.\d+)?)\s+([0-8]*|-)>([0-8]*|-)\s+([-\d.,e]+)\s*$')
+LINE = re.compile(r'^\s*(\d+(?:\.\d+)?)\s+([0-8]*|-)>([0-8]*|-)\s+([-\d.,e]+)(?:\|([\d,]+))?\s*$')
 ctx = '--ctx' in sys.argv
 relm = '--rel' in sys.argv
 rows = skipped = 0

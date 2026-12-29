@@ -2481,12 +2481,13 @@ function corrText(list){
   // The numbers: 144 when the attack is on the drum track (46 of its own, 46 of the attack before, 46 of the one after,
   // 6 gaps; the first 46 are what a plain model hears), else the 46 kept with the hit, else none (a hit never heard).
   head.push('inputs 144 = 46 own + 46 before + 46 after + 6 gaps');
+  // Since 1.7.1 a line ends with |18 numbers, 0-100: how sure the model was of each of the nine drums there, at first and after its second look.
   // this song's own snare and kick as the song-relative model heard them (medians), when it has them
   var R=S.stemRel||{}, num=function(a){ return a.map(function(v){ return +(+v).toFixed(3); }).join(','); };
   if(R.s) head.push('song-snare '+num(R.s));
   if(R.k) head.push('song-kick '+num(R.k));
-  return head.concat(list.map(function(c){ var x=eventContext(c.t)||c.x||eventFeatures(c.t);
-    return c.t.toFixed(3)+' '+((c.before||[]).join('')||'-')+'>'+(c.after.join('')||'-')+(x?' '+x.map(function(v){ return +(+v).toFixed(3); }).join(','):''); })).join('\n');
+  return head.concat(list.map(function(c){ var x=eventContext(c.t)||c.x||eventFeatures(c.t), a=(S.stemEvents||[])[eventIndex(c.t)];
+    return c.t.toFixed(3)+' '+((c.before||[]).join('')||'-')+'>'+(c.after.join('')||'-')+(x?' '+x.map(function(v){ return +(+v).toFixed(3); }).join(','):'')+(x && a && a.p && a.p.length?'|'+a.p.join(','):''); })).join('\n');
 }
 function openShareBox(){
   var n=unsentCorr().length;
@@ -2518,7 +2519,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.7.0';
+var APP_VERSION='1.7.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
