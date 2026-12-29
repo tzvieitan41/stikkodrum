@@ -18,6 +18,6 @@ const {chromium}=require('playwright');
  const again={ms:Date.now()-t1, hits:await p.evaluate(()=>__drum.hits.length), workers:await p.evaluate(()=>__workers), events:await p.evaluate(()=>(__drum.stemEvents||[]).length)};
  await p.waitForTimeout(500);
  const n2=await p.evaluate(()=>document.querySelectorAll('#songList .song').length);
- await p.click('#songList .song .del'); await p.waitForTimeout(600);
+ await p.click('#songList .song .del'); await p.waitForTimeout(150); await p.click('#songList .song .del'); await p.waitForTimeout(600);   // (it asks once more)
  const after=await p.evaluate(async()=>({hidden:document.getElementById('mySongs').hidden, n:document.querySelectorAll('#songList .song').length}));
  console.log(JSON.stringify({first, list1, again, entriesAfterReopen:n2, after}), 'errors', errs.length?errs:'none'); await b.close(); })();

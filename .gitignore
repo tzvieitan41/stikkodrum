@@ -9,3 +9,4 @@ www/
 __pycache__/
 tools/brand/out/raw-*.png
 tools/brand/out/kit-*.png
+test/test/

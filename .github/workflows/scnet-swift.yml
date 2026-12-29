@@ -1,0 +1,52 @@
+# The iPhone app's SCNet drum separation (native/ios/ScnetCore.swift on Core ML): the network is made on Linux from the
+# author's checkpoint, and the Swift code's drums of a made-up song are compared, on a Mac, with the same network in torch.
+name: SCNet Swift check
+on:
+  push:
+    branches: [main, ios-scnet]
+    paths: ['native/ios/ScnetCore.swift', 'tools/sep/scnet_cli/**', 'tools/sep/scnet_coreml.py', 'tools/sep/scnet_ref.py', '.github/workflows/scnet-swift.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null
+          pip install --quiet torch==2.7.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet coremltools==9.0 "numpy<2" einops
+          curl -sSfL -o /tmp/scnet.ckpt https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6/scnet_checkpoint_musdb18.ckpt
+          git clone -q --depth 1 https://github.com/starrytong/SCNet /tmp/SCNet
+          python tools/sep/scnet_coreml.py /tmp/SCNet /tmp/scnet.ckpt out 2>&1 | grep -v "passes/s\|ops/s\|libcoremlpython"
+          node test/synth.js 7 112 --wav /tmp/song.wav >/dev/null; ls -la /tmp/song.wav
+          python tools/sep/scnet_ref.py make /tmp/song.wav out/song.pcm out/ref.pcm out/scnet.pt
+          rm out/scnet.pt
+      - uses: actions/upload-artifact@v4
+        with: { name: scnet, path: out, retention-days: 7 }
+  swift:
+    needs: network
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-15-intel, macos-15] }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: scnet, path: out }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2"
+          xcrun coremlcompiler compile out/scnet.mlpackage out/ && du -sh out/scnet.mlmodelc
+          swiftc -O -o scnet_cli native/ios/ScnetCore.swift tools/sep/scnet_cli/main.swift
+          sysctl -n machdep.cpu.brand_string
+          for u in cpu gpu; do ./scnet_cli out/scnet.mlmodelc out/song.pcm out/$u.pcm $u && python3 tools/sep/scnet_ref.py compare out/ref.pcm out/$u.pcm 35 || touch failed-$u; done
+          [ ! -e failed-cpu ] && [ ! -e failed-gpu ]

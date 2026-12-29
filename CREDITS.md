@@ -15,15 +15,14 @@ This app ships third-party components so drum separation can run entirely in the
 
 Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference Implementation for Music Source Separation”, Journal of Open Source Software, 2019.
 
-## HTDemucs (iPhone app only)
+## SCNet (iPhone and Android apps)
 
-- What: Meta's Hybrid Transformer Demucs, converted to Core ML (`models/htd/htd.mlpackage`), for a better drum separation on the iPhone.
-- Source: [facebookresearch/demucs](https://github.com/facebookresearch/demucs). Licence: **MIT**. Copyright (c) Meta Platforms, Inc. and affiliates. Commercial use is allowed.
+- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only: as Core ML on the iPhone (`models/scnet/scnet.mlpackage`, made by `tools/sep/scnet_coreml.py`), and in 8 bits on Android (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`, MIT).
+- Source: [starrytong/SCNet](https://github.com/starrytong/SCNet). Licence: **MIT**. Copyright (c) 2024 starrytong. The author confirmed that the released weights are MIT too and may be passed on in other formats, with attribution: [issue 35](https://github.com/starrytong/SCNet/issues/35). Commercial use is allowed.
 
-## SCNet (Android app only)
+## HTDemucs (iPhone app up to 1.6.0, no longer used)
 
-- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only, 8 bit (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`, MIT).
-- Source: [starrytong/SCNet](https://github.com/starrytong/SCNet). Licence: **MIT**. Copyright (c) 2024 starrytong. Commercial use is allowed.
+- Replaced in 1.7.0. Its code is MIT (Copyright (c) Meta Platforms, Inc. and affiliates), but the licence of its trained weights is not settled: the author's page for them, [adefossez/HTDemucs](https://huggingface.co/adefossez/HTDemucs), marks them MIT, while the [README](https://github.com/adefossez/demucs) of his code says it is not clear, because of the data they were trained on (checked on 29 December 2026).
 
 ## ONNX Runtime Web
 
@@ -31,6 +30,11 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
 - Package: onnxruntime-web 1.19.2.
 - Licence: **MIT**. Copyright Microsoft. Commercial use is allowed.
 - Loaded only when a song is separated, not during service-worker install.
+
+## Capacitor (iPhone and Android apps)
+
+- What: the shell of the apps and its official plugins (`@capacitor/*`), with Ionic's ion-ios-filesystem.
+- Licence: **MIT**. Copyright 2020-present Ionic; Copyright (c) 2025 Ionic (ion-ios-filesystem). Commercial use is allowed.
 
 ## Drum sounds (tap to play)
 
