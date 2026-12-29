@@ -89,12 +89,13 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
     }
 }
 
-// HtdSep: the drum track by HTDemucs (Meta, MIT) on Core ML (native/ios/HtdCore.swift), the bigger separation that
-// only the iPhone app has. The model is compiled into the app (public/models/htd/htd.mlmodelc, scripts/build-ios.sh).
+// HtdSep: the drum track by SCNet (starrytong, MIT) on Core ML (native/ios/ScnetCore.swift), the bigger separation of
+// the iPhone app. The model is compiled into the app (public/models/scnet/scnet.mlmodelc, scripts/build-ios.sh). Until
+// 1.6.0 it was HTDemucs, and the name stayed; the Android app has the same network and the same calls (StikkoSepPlugin).
 // The song comes in 16-bit pieces as base64. The drums go back as files (16-bit, left then right), one per piece of
 // the song as it is done, read by the page with fetch: no big text through the bridge (Xcode's log printed all of
 // it, which made the app crawl when run from Xcode, 0.24.x).
-//   available()            -> {ok, why}   (iOS 17, the model in the app, 6 GB of memory or more)
+//   available()            -> {ok, why, tag}   (iOS 16, the model in the app, 4 GB of memory or more)
 //   begin({n})              a song of n samples at 44.1 kHz (stereo)
 //   put({at, l, r})         samples from at, each channel base64 of 16-bit little-endian
 //   run()                  -> {secs, load, model, dsp} when the whole song is done; event "ready" {n} after each piece
@@ -126,13 +127,13 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = ["available", "begin", "put", "run", "parts", "end"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
-    private var sep: HtdSeparator?
+    private var sep: ScnetSeparator?
     private var inL: UnsafeMutablePointer<Int16>?, inR: UnsafeMutablePointer<Int16>?
     private var outL: UnsafeMutablePointer<Int16>?, outR: UnsafeMutablePointer<Int16>?
     private var n = 0, gen = 0, active = true
     private var done: [(from: Int, to: Int, url: String)] = []
     private let lock = NSLock(), work = DispatchQueue(label: "htd", qos: .userInitiated)
-    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/htd/htd.mlmodelc") }
+    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/scnet/scnet.mlmodelc") }
     private var dir: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("htd-parts") }
 
     override public func load() {
@@ -148,15 +149,15 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func available(_ call: CAPPluginCall) {
         var why = ""
         #if targetEnvironment(simulator) && arch(x86_64)
-        // GitHub's Intel Macs: about 90 s a piece on their CPU, and its drum tracks gave no hits; the simulator check
-        // goes the Open-Unmix way, and the Swift code is checked on an Apple-silicon Mac (htd-swift.yml)
+        // GitHub's Intel Macs: the simulator check goes the Open-Unmix way there, as phones with little memory do; the
+        // Swift code is checked by itself (scnet-swift.yml)
         why = "Intel simulator"
         #endif
         if !why.isEmpty {}
-        else if #unavailable(iOS 17.0) { why = "iOS" }
+        else if #unavailable(iOS 16.0) { why = "iOS" }
         else if url == nil || !FileManager.default.fileExists(atPath: url!.path) { why = "no model" }
-        else if ProcessInfo.processInfo.physicalMemory < 5_500_000_000 { why = "memory" }
-        call.resolve(["ok": why.isEmpty, "why": why])
+        else if ProcessInfo.processInfo.physicalMemory < 3_500_000_000 { why = "memory" }
+        call.resolve(["ok": why.isEmpty, "why": why, "tag": "scnc1-"])   // (tag: stored drum tracks and hits, apart for each network)
     }
     private func free() {   // with the lock held
         for p in [inL, inR, outL, outR] { p?.deallocate() }
@@ -202,7 +203,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                 #else
                 let units = MLComputeUnits.cpuAndGPU  // the fastest on the iPhone 16e; the Neural Engine closed the app
                 #endif
-                if self.sep == nil, let u = self.url { self.sep = try HtdSeparator(compiled: u, units: units) }
+                if self.sep == nil, let u = self.url { self.sep = try ScnetSeparator(compiled: u, units: units) }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
                 let load = -t0.timeIntervalSinceNow, m0 = sep.modelSecs, d0 = sep.dspSecs
                 print("HtdSep: model ready in", load, "s; separating", k, "samples")
@@ -216,7 +217,8 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                     tries += 1
                     print("HtdSep: piece failed (try \(tries)):", err)
                     if !self.isActive() { return waitActive() }    // sent to the background mid-piece: again once back
-                    return tries <= 2 && self.live(my)
+                    if tries == 2 { do { try sep.useProcessor(); print("HtdSep: on the processor from here on") } catch { return false } }
+                    return tries <= 3 && self.live(my)
                 }) { r in
                     tries = 0
                     guard self.live(my) else { return false }

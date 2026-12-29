@@ -86,6 +86,8 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #drumName span{display:inline-block;background:rgba(12,14,19,.72);border:1px solid rgba(245,165,36,.45);color:var(--accent2);
   font-weight:700;font-size:17px;padding:5px 14px;border-radius:999px;min-width:96px;transition:opacity .3s}
 #drumName span.empty{opacity:0}
+@media (max-width:400px) and (orientation:portrait){#drumName span{font-size:15px;padding:4px 11px}}
+@media (max-width:359px) and (orientation:portrait){#drumName span{font-size:13px;padding:4px 9px}}
 #drumName span.pop{animation:pop .18s ease-out}
 @keyframes pop{0%{transform:scale(1.18)}100%{transform:scale(1)}}
 #overlay{position:absolute;inset:0;z-index:3;background:rgba(8,10,14,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:17px;font-weight:600}
@@ -94,6 +96,7 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 #cal[hidden]{display:none}
 #recPanel{position:absolute;inset:0;background:rgba(8,10,14,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:3;text-align:center;padding:0 18px}
 #recPanel[hidden]{display:none}
+body.recording .side>*,body.recording .wrap>:not(header):not(#stage):not(.side){opacity:.35;pointer-events:none}
 .recTop{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700}
 .recDot{width:14px;height:14px;border-radius:50%;background:#ff4d4d;animation:recBlink 1.2s ease-in-out infinite}
 @keyframes recBlink{50%{opacity:.25}}
@@ -125,6 +128,7 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 .file input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer}
 .file svg{width:22px;height:22px}
 .padhint{font-size:12.5px;color:var(--muted);text-align:center;margin-top:-4px}
+@media (orientation:landscape) and (min-width:900px){.padhint{margin-top:0;padding-top:5px;line-height:1.35}}
 .mixRow{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer}
 .mixRow[hidden]{display:none} .mixRow input{position:absolute;opacity:0;width:1px;height:1px}
 .mixRow .sw{flex:0 0 auto;width:40px;height:24px;border-radius:12px;background:#2b3242;position:relative;transition:background .2s}
@@ -145,7 +149,8 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 .song .open{display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:none;border:0;color:var(--text);font:inherit;padding:7px 4px 7px 11px;min-width:0;text-align:start}
 .song .nm{font-size:13px;font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .song .meta{font-size:11px;color:var(--muted)}
-.song .del{background:none;border:0;color:var(--muted);font-size:18px;line-height:1;padding:8px 10px;align-self:stretch}
+.song .del{background:none;border:0;color:var(--muted);font-size:18px;line-height:1;padding:8px 10px;min-width:40px;align-self:stretch}
+.song .del.sure{color:#ff9a9d;font-size:13px;font-weight:700}
 #fname{font-size:13px;color:var(--muted);text-align:center;min-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seekWrap{position:relative;flex:1;display:flex;align-items:center}
 .seekWrap input{flex:1;width:100%}
@@ -179,13 +184,15 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .sync{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 14px 6px}
 .sync .row{display:flex;justify-content:space-between;align-items:center;font-weight:700}
 .sync output{font-variant-numeric:tabular-nums;color:var(--accent2);direction:ltr;unicode-bidi:isolate}
-.sync .row button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;font:inherit;font-size:12px;padding:4px 8px;margin-inline-start:8px}
+.sync .row{flex-wrap:nowrap;gap:6px} .sync .row button{min-height:34px;white-space:nowrap;background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;font:inherit;font-size:12px;padding:4px 8px;margin-inline-start:6px}
 .diag{direction:ltr;text-align:left;font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);background:#0d1017;border-radius:8px;padding:6px 8px;margin:4px 0;white-space:pre-wrap}
 .diag[hidden]{display:none}
 .hint{font-size:11.5px;color:var(--muted);text-align:center;margin-top:-2px}
 .soundhint{font-size:13px;color:#1b1205;background:var(--accent2);border-radius:10px;padding:8px 10px;text-align:center;font-weight:600}
 .soundhint[hidden]{display:none}
 #msg{font-size:13px;color:#ff9d7a;text-align:center;min-height:0}
+/* before a song is open: a message right under the kit, where it is seen on a small phone too */
+.wrap:not(.has-song) header{order:-3}.wrap:not(.has-song) #stage{order:-2}.wrap:not(.has-song) #msg:not(:empty){order:-1}
 #sync{width:100%}
 @media (max-height:700px){
   .mixRow{padding:5px 10px;font-size:13px} .padhint{display:none}
@@ -198,11 +205,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .help.lang{width:auto;padding:0 9px;font-size:12.5px;position:relative;display:flex;align-items:center;justify-content:center}
 .help.lang select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;font-size:16px;cursor:pointer}
 .help.lang:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.help{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-weight:700}
+.help{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-weight:700;position:relative}
+.help::after,#viewBtn::after,#notesBtn::after{content:'';position:absolute;inset:-7px -4px}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;
-  padding:10px max(14px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;box-shadow:0 -10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px}
+  padding:10px max(14px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;box-shadow:0 -10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px;
+  max-height:calc(100vh - 12px);max-height:calc(100dvh - env(safe-area-inset-top) - 8px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sheet>*{flex-shrink:0}
 .sheet[hidden]{display:none}
-.sheetHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheetHead{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-10px;z-index:2;background:var(--panel);margin:-10px 0 0;padding:10px 0 4px}
 .srcBtn{display:flex;align-items:center;gap:12px;width:100%;text-align:start;background:var(--panel2);border:1px solid var(--line);border-radius:14px;color:var(--text);font:inherit;padding:12px 14px;margin-top:10px}
 .srcBtn svg{width:26px;height:26px;flex:0 0 auto;color:var(--accent2)}
 .srcBtn b{display:block;font-size:16px}
@@ -213,7 +223,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .expBtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:15px;font-weight:700}
 .expBtn svg{width:19px;height:19px;color:var(--accent2)} .expBtn[hidden]{display:none}
 .wrap.has-song .expBtn{order:5}
-.expPages{max-height:min(34vh,330px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#d9dbe0;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:8px;flex:0 1 auto;min-height:110px}
+.expPages{max-height:min(34vh,330px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#d9dbe0;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:8px;flex:0 1 auto!important;min-height:110px}
 .expPages canvas{display:block;border-radius:3px;flex:0 0 auto}
 .expName{display:flex;align-items:center;gap:10px;font-size:13.5px} .expName span{flex:0 0 auto}
 .expName input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:16px;padding:0 12px}
@@ -320,6 +330,8 @@ body.fixing #fixDone{background:var(--accent);border-color:var(--accent);color:#
   .pbtn span{white-space:nowrap;font-size:11px}
   #mySongs{display:none}
   #msg,#soundHint{grid-column:2;grid-row:5;align-self:end;font-size:11px}
+  .wrap.has-song #msg,.wrap.has-song #soundHint{grid-column:1;grid-row:1/6;align-self:start;justify-self:center;margin-top:46px;max-width:80%;z-index:4;pointer-events:none;font-size:13px;background:rgba(12,14,19,.88);border-radius:12px;padding:6px 12px}
+  .wrap.has-song #msg:not(.fresh),.wrap.has-song #msg:empty{display:none}
   #drumName span{font-size:15px;padding:3px 12px}
   #tempoTag{top:9px;inset-inline-start:46px}
   #stage.angle{display:flex;flex-direction:column}
@@ -682,8 +694,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
     <h3 data-i18n="aboutCreditsT"></h3>
     <ul class="credits">
       <li><b>Open-Unmix (UMX-HQ)</b> · Inria / SigSep · MIT</li>
-      <li><b>HTDemucs</b> · Meta · MIT <span class="small">(iPhone)</span></li>
-      <li><b>SCNet</b> · starrytong · MIT <span class="small">(Android)</span></li>
+      <li><b>SCNet</b> · starrytong · MIT <span class="small">(iPhone, Android)</span></li>
       <li><b>ONNX Runtime</b> · Microsoft · MIT</li>
       <li><b>Capacitor</b> · Ionic · MIT <span class="small">(iPhone, Android)</span></li>
       <li><b>Sonic Pi drum samples</b> · CC0 1.0</li>
@@ -697,12 +708,7 @@ MIT License
 
 Copyright (c) 2019 Inria (Fabian-Robert Stöter, Antoine Liutkus)
 
-HTDemucs (iPhone app)
-MIT License
-
-Copyright (c) Meta Platforms, Inc. and affiliates.
-
-SCNet (Android app)
+SCNet (iPhone and Android apps)
 MIT License
 
 Copyright (c) 2024 starrytong
@@ -781,7 +787,7 @@ self.onmessage = function(e){
   try{
     if(e.data.bars){ self.postMessage({type:'done', bars:trackBars(e.data.bars, e.data.dur)}); return; }   // only the beats and bars of these hits
     STEM = !!e.data.stem; USE_MODEL = !e.data.noModel; LIVE = !!e.data.live;
-    if(e.data.model) MODEL = e.data.model;   // another hit model (the iPhone app's, for HTDemucs drum tracks)
+    if(e.data.model) MODEL = e.data.model;   // another hit model (the apps', for the drum tracks of their own separation)
     self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:e.data.samples, sr:e.data.sr, mix:e.data.mix||e.data.samples, msr:e.data.mix?e.data.msr:e.data.sr} : null;
     var r = analyze(e.data.samples, e.data.sr);
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects

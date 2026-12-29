@@ -10,7 +10,8 @@ import Accelerate
 final class ScnetSeparator {
     static let N = 4096, H = 1024, B = 2049, T = 240, OV = 24
     static let LEN = (T - 1) * H, STEP = (T - 1 - OV) * H, FADE = OV * H
-    private let model: MLModel, input: MLMultiArray
+    private var model: MLModel
+    private let compiled: URL, input: MLMultiArray
     private let fwd: vDSP_DFT_Setup, inv: vDSP_DFT_Setup
     // scratch memory, made once: a frame in and out of the transform (left real, right imaginary), how many frames lie
     // over each sample, and the network's answer as 32-bit floats when Core ML gives 16-bit ones
@@ -24,7 +25,7 @@ final class ScnetSeparator {
     init(compiled: URL, units: MLComputeUnits) throws {
         let N = Self.N, H = Self.H, T = Self.T
         let cfg = MLModelConfiguration(); cfg.computeUnits = units
-        model = try MLModel(contentsOf: compiled, configuration: cfg)
+        model = try MLModel(contentsOf: compiled, configuration: cfg); self.compiled = compiled
         guard let f = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(N), .FORWARD),
               let i = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(N), .INVERSE) else {
             throw NSError(domain: "Scnet", code: 1, userInfo: [NSLocalizedDescriptionKey: "no DFT"])
@@ -36,6 +37,11 @@ final class ScnetSeparator {
         gain = .allocate(capacity: len); gain.initialize(repeating: 0, count: len)
         for f in 0..<T { for k in 0..<N { gain[f * H + k] += 1 } }
         for k in 0..<len { gain[k] = gain[k] > 0 ? 64 / Float(N) / gain[k] : 0 }
+    }
+    // a phone whose GPU does not take the network: the same on the processor, slower
+    func useProcessor() throws {
+        let cfg = MLModelConfiguration(); cfg.computeUnits = .cpuOnly
+        model = try MLModel(contentsOf: compiled, configuration: cfg)
     }
     deinit {
         vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv)

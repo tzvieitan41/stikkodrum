@@ -15,16 +15,14 @@ This app ships third-party components so drum separation can run entirely in the
 
 Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference Implementation for Music Source Separation”, Journal of Open Source Software, 2019.
 
-## HTDemucs (iPhone app only)
+## SCNet (iPhone and Android apps)
 
-- What: Meta's Hybrid Transformer Demucs, converted to Core ML (`models/htd/htd.mlpackage`), for a better drum separation on the iPhone.
-- Source: [facebookresearch/demucs](https://github.com/facebookresearch/demucs). Copyright (c) Meta Platforms, Inc. and affiliates.
-- Licence of the code: **MIT**. Licence of the trained weights: **not settled**. The author's page for these weights, [adefossez/HTDemucs](https://huggingface.co/adefossez/HTDemucs), marks them MIT, while the [README](https://github.com/adefossez/demucs) of his code says their licence is not clear, because of the data they were trained on (checked on 29 December 2026). To be settled, or the network replaced, before the app charges money.
+- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only: as Core ML on the iPhone (`models/scnet/scnet.mlpackage`, made by `tools/sep/scnet_coreml.py`), and in 8 bits on Android (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`, MIT).
+- Source: [starrytong/SCNet](https://github.com/starrytong/SCNet). Licence: **MIT**. Copyright (c) 2024 starrytong. The author confirmed that the released weights are MIT too and may be passed on in other formats, with attribution: [issue 35](https://github.com/starrytong/SCNet/issues/35). Commercial use is allowed.
 
-## SCNet (Android app only)
+## HTDemucs (iPhone app up to 1.6.0, no longer used)
 
-- What: SCNet by starrytong, the MUSDB18-HQ checkpoint, drums only, 8 bit (`models/scnet/scnet-drums-q8.onnx`), run with Microsoft's ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`, MIT).
-- Source: [starrytong/SCNet](https://github.com/starrytong/SCNet). Licence: **MIT**. Copyright (c) 2024 starrytong. Commercial use is allowed.
+- Replaced in 1.7.0. Its code is MIT (Copyright (c) Meta Platforms, Inc. and affiliates), but the licence of its trained weights is not settled: the author's page for them, [adefossez/HTDemucs](https://huggingface.co/adefossez/HTDemucs), marks them MIT, while the [README](https://github.com/adefossez/demucs) of his code says it is not clear, because of the data they were trained on (checked on 29 December 2026).
 
 ## ONNX Runtime Web
 

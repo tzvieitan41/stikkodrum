@@ -12,12 +12,10 @@ cd "$(dirname "$0")/.."
 BUILD="${BUILD_NUMBER:-1}"
 VERSION="$(node -p "require('./package.json').version")"
 bash scripts/build-www.sh
-# the bigger drum separation, iPhone only (models/htd/README.md): its weights joined (they are kept in two halves) and
-# the model compiled for Core ML here, so the app loads it at once; and its hit model
-H=www/models/htd; mkdir -p $H/pkg && cp -r models/htd/htd.mlpackage $H/pkg/ && cp models/htd/hits.json $H/
-W=$H/pkg/htd.mlpackage/Data/com.apple.CoreML/weights
-cat $W/weight.bin.0 $W/weight.bin.1 > $W/weight.bin && rm $W/weight.bin.0 $W/weight.bin.1
-xcrun coremlcompiler compile $H/pkg/htd.mlpackage $H/ && rm -rf $H/pkg && du -sh $H
+# the bigger drum separation (models/scnet/README.md), compiled for Core ML here so the app loads it at once, and the hit
+# model for its drum tracks
+mkdir -p www/models/htd www/models/scnet && cp models/htd/hits.json www/models/htd/
+xcrun coremlcompiler compile models/scnet/scnet.mlpackage www/models/scnet/ && cp models/scnet/LICENSE www/models/scnet/ && du -sh www/models/scnet
 if [ "${AUTOTEST:-}" = "1" ]; then
   cp scripts/ios-autotest.js www/autotest.js
   perl -0pi -e 's#</body>#<script src="autotest.js"></script>\n</body>#' www/index.html
@@ -71,8 +69,8 @@ for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.
 perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport CoreML\nimport Accelerate\nimport StoreKit\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
-# our own native code (the Music library picker, the HTDemucs separation)
-printf '\n' >> $A/AppDelegate.swift; grep -v '^import ' native/ios/HtdCore.swift >> $A/AppDelegate.swift
+# our own native code (the Music library picker, the drum separation)
+printf '\n' >> $A/AppDelegate.swift; grep -v '^import ' native/ios/ScnetCore.swift >> $A/AppDelegate.swift
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
 npx cap sync ios
 # App Store build: only a minimum iOS version, no device restriction, so every iPhone and iPad on iOS 27 can install it.

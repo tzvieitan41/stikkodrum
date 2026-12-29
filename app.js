@@ -208,9 +208,10 @@ function soundHint(){
   $('soundHint').hidden = !off;
 }
 ['touchend','click','keydown'].forEach(function(t){ document.addEventListener(t, function(e){ if(e.target && e.target.closest && e.target.closest('#mixRow')) return; unlockAudio(); }, {capture:true, passive:true}); });
-function setMsg(t){ $('msg').textContent = t||''; }
+var msgT=0;
+function setMsg(t){ var m=$('msg'); m.textContent = t||''; m.classList.add('fresh'); clearTimeout(msgT); msgT=setTimeout(function(){ m.classList.remove('fresh'); }, 6000); }   // (on a phone held sideways a message leaves the kit after a while)
 function overlay(show, text, p){
-  var flip=$('overlay').hidden===show; $('overlay').hidden=!show; if(text) $('ovText').textContent=text;
+  var flip=$('overlay').hidden===!!show; $('overlay').hidden=!show; if(text) $('ovText').textContent=text;
   if(flip) keepAwake();
   $('ovBar').firstChild.style.width = Math.round((p||0)*100)+'%';
   // time left: from how fast the bar has moved since this file started (shown once it is worth waiting for)
@@ -414,8 +415,9 @@ function loadFile(file, fromList){
     }).then(function(res){
       if(!res || token!==S.fileToken) return;
       if(S.htdEarly){ S.htdEarly=false; setMsg(''); }
-      S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); setBars(res); if(!file.demo && res.bars) S.hits=steadyHand(S.hits, S.beats); loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
-      if(file.rec) setMsg(t('recReady'));
+      S.loading=false; S.hits=res.hits; S.hits.forEach(function(h){ if(h.a==='bell') h.a='bow'; }); setBars(res); if(!file.demo && res.bars) S.hits=steadyHand(S.hits, S.beats); var none=S.hits.length<4; if(none){ S.bpm=0; S.beats=[]; S.down=-1; S.tempi=[]; }
+      loadCorrections(); buildTimeline(); overlay(false); enableControls(true); updateInfo();
+      if(none) setMsg(t('noDrums')); else if(file.rec) setMsg(t('recReady'));
     });
   }).catch(function(err){
     if(token!==S.fileToken) return;
@@ -506,7 +508,8 @@ function songSave(file, key, dur, id){
     rec.last=now; rec.key=key; rec.dur=dur; S.songId=id;
     return idbReq('files','readwrite',function(st){ return st.put(rec,id); });
   }).then(function(){ return songList(); }).then(function(l){
-    l.slice(SONG_MAX).forEach(function(r){ songRemove(r); });
+    var files=l.filter(function(r){ return !isRecording(r); });   // a recording exists nowhere else: only the person removes it
+    files.slice(Math.max(1, SONG_MAX-(l.length-files.length))).forEach(function(r){ songRemove(r); });
     renderSongs();
   });
 }
@@ -536,7 +539,11 @@ function renderSongs(){
         });
       });
       var x=document.createElement('button'); x.type='button'; x.className='del'; x.textContent='×'; x.setAttribute('aria-label', t('removeSong')+': '+niceName(r.name));
-      x.addEventListener('click', function(){ songRemove(r).then(renderSongs); });
+      x.addEventListener('click', function(){   // asks once more, on the same button
+        if(x.classList.contains('sure')){ songRemove(r).then(renderSongs); return; }
+        x.classList.add('sure'); x.textContent=t('delSure');
+        setTimeout(function(){ x.classList.remove('sure'); x.textContent='×'; }, 3000);
+      });
       row.appendChild(b); row.appendChild(x); box.appendChild(row);
     });
   });
@@ -562,14 +569,13 @@ function separateDrums(buf, token){
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
 }
-// ---------------- the bigger drum separation, in the apps only: HTDemucs (Meta, MIT) on Core ML on the iPhone,
-// SCNet (starrytong, MIT) on ONNX Runtime on Android ----------------
-// HtdSep in native/ios (HtdCore.swift does what demucs does). It separates better than Open-Unmix (hit F1 74->84 on
-// the song tests, with the hit model trained on its drum tracks, models/htd/hits.json) but takes about 9 s of
-// phone time per minute of song, so the song can be played once its start is done (earlyPlay below).
-// On Android HtdSep is native/android/StikkoSepPlugin.java, with the same calls and a smaller network (F1 81 on the song
-// tests), and only on phones that separate a song faster than it plays (error SLOW otherwise; S.htdPatient: tests, any speed).
-// Elsewhere, or if it fails, Open-Unmix as before.
+// ---------------- the bigger drum separation, in the apps only: SCNet (starrytong, MIT), on Core ML on the iPhone and
+// on ONNX Runtime on Android ----------------
+// HtdSep in native/ios (ScnetCore.swift does the network's STFT and pieces; HTDemucs until 1.6.0, and the names here
+// stayed). It separates better than Open-Unmix (hit F1 73.7 -> 77.7 on 540 songs, 77.8 with HTDemucs, December 2026) but
+// takes longer, so the song can be played once its start is done (earlyPlay below). On Android HtdSep is
+// native/android/StikkoSepPlugin.java, with the same calls, and only on phones that separate a song faster than it plays
+// (error SLOW otherwise; S.htdPatient: tests, any speed). Elsewhere, or if it fails, Open-Unmix as before.
 var HTD=null;
 (function(){
   var C=window.Capacitor;
@@ -1246,7 +1252,7 @@ function play(){
     if(viaDrums) S.startCtx+=DRUMS_LAT;   // heard that much later, through the limiter
     src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); } };
     S.src=src; S.playing=true; S.clkOff=null;
-  } else if(S.mode==='live'){ S.media.play(); S.playing=true; }
+  } else if(S.mode==='live'){ var pl=S.media.play(); if(pl && pl.catch) pl.catch(function(e){ console.warn('play', e); S.playing=false; setPlayIcon(); }); S.playing=true; }
   setPlayIcon();
 }
 function pause(){
@@ -1345,7 +1351,7 @@ function recStart(){
       if(REC.n/REC.sr >= MAX_SONG_SEC){ setTimeout(function(){ recStop(true); setMsg(t('recMax')); }, 0); }
     };
     src.connect(proc); proc.connect(mute); mute.connect(c.destination);
-    $('recPanel').hidden=false; $('recTime').textContent='0:00'; $('recHint').textContent=t('recHint');
+    document.body.classList.add('recording'); $('recPanel').hidden=false; $('recTime').textContent='0:00'; $('recHint').textContent=t('recHint');
     REC.timer=setInterval(function(){
       var sec=REC.n/REC.sr; $('recTime').textContent=fmt(sec);
       $('recLevel').firstChild.style.width=Math.min(100, Math.round(Math.sqrt(REC.peak)*100))+'%';
@@ -1360,7 +1366,7 @@ function recEnd(){
   REC.on=false; clearInterval(REC.timer);
   try{ REC.src.disconnect(); REC.proc.disconnect(); REC.mute.disconnect(); }catch(e){}
   try{ REC.stream.getTracks().forEach(function(tr){ tr.stop(); }); }catch(e){}
-  setSessionType(); $('recPanel').hidden=true; $('recLevel').firstChild.style.width='0';
+  setSessionType(); document.body.classList.remove('recording'); $('recPanel').hidden=true; $('recLevel').firstChild.style.width='0';
 }
 // keep: false = cancel (the recording is thrown away)
 function recStop(keep){
@@ -1381,7 +1387,7 @@ function skipBy(d){ if(!S.duration) return; seekTo(heardPos(performance.now())+d
 $('backBtn').addEventListener('click', function(){ skipBy(-5); });
 $('fwdBtn').addEventListener('click', function(){ skipBy(5); });
 // settings: sync and calibration, playing along with another app, tempo, about
-function openSettings(){ updateInfo(); $('setSheet').hidden=false; }
+function openSettings(){ closeEdit(); updateInfo(); $('setSheet').hidden=false; }
 function closeSettings(){ $('setSheet').hidden=true; }
 $('setBtn').addEventListener('click', openSettings); $('setBtn2').addEventListener('click', openSettings);
 $('setDone').addEventListener('click', closeSettings);
@@ -1458,7 +1464,7 @@ function endCal(){ CAL=null; $('cal').hidden=true; }
 
 // ---------------- live fallback (video whose audio can't be decoded) ----------------
 function startLive(file, why){
-  S.loading=false;
+  S.loading=false; S.buffer=null; S.duration=0;
   var el=$('media'), c=ensureCtx();
   S.mode='live'; S.media=el; S.hits=[]; S.bpm=0; clearTimeline();
   el.src=URL.createObjectURL(file); el.load();
@@ -1470,7 +1476,7 @@ function startLive(file, why){
   el.onloadedmetadata=function(){ S.duration=el.duration||0; overlay(false); enableControls(true); updateInfo();
     setMsg(t(why||'liveMode')); };
   el.onended=function(){ S.playing=false; setPlayIcon(); };
-  el.onerror=function(){ overlay(false); setMsg(t('openBad')); if(window.reportProblem) reportProblem('media element', (el.error&&el.error.code)||'', true, t('openBad')); };
+  el.onerror=function(){ if(S.mode!=='live') return; stopAll(); S.mode=null; S.buffer=null; S.duration=0; S.songId=null; overlay(false); enableControls(false); updateInfo(); $('fname').textContent=t('noFile'); renderSongs(); setMsg(t('openBad')); console.warn('media element', el.error && el.error.code, el.error && el.error.message); };
   S.live={prev:[0,0,0], mean:[0.05,0.05,0.05], last:[-9,-9,-9]};
 }
 function clearLiveHits(){ S.hits=[]; buildTimeline(); }
@@ -2512,7 +2518,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION = '1.6.0';
+var APP_VERSION='1.7.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2625,7 +2631,14 @@ function setDrumMode(on){
 $('fullBtn').addEventListener('click', function(){ setDrumMode(true); });
 $('fullExit').addEventListener('click', function(){ setDrumMode(false); });
 $('fullPlay').addEventListener('click', function(){ $('playBtn').click(); });
-document.addEventListener('keydown', function(e){ if(e.key==='Escape' && document.body.classList.contains('drumMode')) setDrumMode(false); });
+// Escape closes the window on top (its own button does it), then the full screen
+Array.prototype.forEach.call(document.querySelectorAll('.sheet,.intro'), function(x){ x.setAttribute('aria-modal','true'); });
+document.addEventListener('keydown', function(e){
+  if(e.key!=='Escape') return;
+  var L=[['shareBox','shareCancel'],['about','aboutOk'],['intro','introOk'],['srcSheet','srcDone'],['expSheet','expDone'],['editSheet','edDone'],['setSheet','setDone']];
+  for(var i=0;i<L.length;i++) if($(L[i][0]) && !$(L[i][0]).hidden && $(L[i][1])){ $(L[i][1]).click(); return; }
+  if(document.body.classList.contains('drumMode')) setDrumMode(false);
+});
 document.addEventListener('fullscreenchange', function(){ if(!document.fullscreenElement && !window.NATIVE && document.body.classList.contains('drumMode')) setDrumMode(false); });
 
 // ---------------- language switch ----------------

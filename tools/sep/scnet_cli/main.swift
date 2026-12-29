@@ -15,7 +15,12 @@ var t = Date()
 let sep = try ScnetSeparator(compiled: URL(fileURLWithPath: a[1]), units: units)
 print("load", String(format: "%.2f", -t.timeIntervalSinceNow), "s"); t = Date()
 var last = 0
-try sep.song(inL, inR, n, &outL, &outR) { r in precondition(r > last); last = r; return true }
+var tries = 0
+try sep.song(inL, inR, n, &outL, &outR, retry: { e in   // as StikkoNative does it: once more, then on the processor
+    tries += 1; print("piece failed (try \(tries)):", String("\(e)".prefix(160)))
+    if tries == 2 { do { try sep.useProcessor(); print("on the processor from here on") } catch { return false } }
+    return tries <= 3
+}) { r in tries = 0; precondition(r > last); last = r; return true }
 precondition(last == n)
 print("song", String(format: "%.1f", Double(n) / 44100), "s separated in", String(format: "%.2f", -t.timeIntervalSinceNow), "s: network", String(format: "%.2f", sep.modelSecs), "s, our part", String(format: "%.3f", sep.dspSecs), "s")
 try outL.withUnsafeBufferPointer { l in try outR.withUnsafeBufferPointer { r in var o = Data(buffer: l); o.append(Data(buffer: r)); try o.write(to: URL(fileURLWithPath: a[3])) } }
