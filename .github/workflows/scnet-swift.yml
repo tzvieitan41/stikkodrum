@@ -27,6 +27,8 @@ jobs:
           S=native/ios/StikkoNet/Sources/StikkoNet
           clang -O3 -Wall -c -I "$S/include" "$S/stikko_net.c" -o "$RUNNER_TEMP/stikko_net.o"
           swiftc -O -o "$RUNNER_TEMP/scnet_cli" -I "$S/include" native/ios/ScnetCore.swift tools/sep/scnet_cli/main.swift "$RUNNER_TEMP/stikko_net.o" -framework Accelerate
+          clang -O3 -DSTIKKO_PROF -I "$S/include" "$S/stikko_net.c" tools/sep/scnet_cli/speed.c -framework Accelerate -o "$RUNNER_TEMP/speed"
+          sysctl -n machdep.cpu.brand_string hw.physicalcpu; "$RUNNER_TEMP/speed" models/scnet/scnet-drums-f16.bin; VECLIB_MAXIMUM_THREADS=1 "$RUNNER_TEMP/speed" models/scnet/scnet-drums-f16.bin | tail -2
       - name: Compare
         run: |
           set -euo pipefail

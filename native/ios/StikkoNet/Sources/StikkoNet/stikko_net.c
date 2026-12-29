@@ -34,11 +34,16 @@ static inline v8 expv(v8 x) {
 }
 static inline v8 sigv(v8 x) { return 1.f / (1.f + expv(-x)); }
 static inline v8 tanhv(v8 x) { return 1.f - 2.f / (1.f + expv(2.f * x)); }
-// lines are 240, 121 or 57 long: the last few go through a small buffer
-#define LINE(n, BODY, TAIL) { int i_ = 0; for (; i_ + 8 <= (n); i_ += 8) { BODY(i_, 8) } if (i_ < (n)) { int m_ = (n) - i_; TAIL(i_, m_) } }
 
+#ifdef STIKKO_PROF   // where the time goes (tools/sep/scnet_cli/speed.c)
+#include <time.h>
+double stikko_prof[8]; static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+#define PROF(i, X) { double t_ = now(); X; stikko_prof[i] += now() - t_; }
+#else
+#define PROF(i, X) { X; }
+#endif
 static void gemm(int m, int k, int n, const float *a, int la, const float *b, int lb, float beta, float *c, int lc) {
-    cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, m, n, k, 1.f, a, la, b, lb, beta, c, lc);
+    PROF(0, cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, m, n, k, 1.f, a, la, b, lb, beta, c, lc))
 }
 
 typedef struct { const float *g1, *b1, *w1, *o1, *dw, *od, *g2, *b2, *w2, *o2; } Branch;
@@ -184,16 +189,16 @@ int stikko_net_run(StikkoNet *n, const float *in, float *res) {
     double N = 4.0 * FR * T, mean = sum / N, sd = sqrt(fmax(0, sq / N - mean * mean)); float k = (float)(1 / (1e-5 + sd)), m = (float)mean, sdf = (float)sd;
     float *x = n->x0; for (int f = 0; f < FR; f++) for (int c = 0; c < 4; c++) { const float *p = in + ((size_t)c * FR + f) * T; float *o = x + ((size_t)f * 4 + c) * TS + 1; for (int t = 0; t < T; t += 8) st(o + t, (ld(p + t) - m) * k); }
     int F[4] = {FR, 0, 0, 0}, len[3][3], want[3][3]; float *a = n->x1 + 256 * TS, *b = n->x2 + 256 * TS, *sk[3] = {n->skip[0] + 32 * TS, n->skip[1] + 64 * TS, n->skip[2] + 128 * TS};
-    const float *cur = x; for (int e = 0; e < 3; e++) { bands(F[e], want[e]); F[e + 1] = encode(n, e, cur, F[e], a, sk[e], len[e]); float *z = a; a = b; b = z; cur = z; }
+    const float *cur = x; for (int e = 0; e < 3; e++) { bands(F[e], want[e]); PROF(1, F[e + 1] = encode(n, e, cur, F[e], a, sk[e], len[e])) float *z = a; a = b; b = z; cur = z; }
     // the middle: over the bins and over time in turn, six times, and every second time on the time axis' own Fourier transform
     int Q = F[3], LF = (Q + 7) & ~7; float *y = b, *w = a;   // y: the picture
     for (int i = 0; i < 6; i++) { int d = i & 1 ? 256 : 128, L = i & 1 ? K : T; const Path *P = n->p[i];
-        norm(y + 1, w + 1, Q, d, L, TS, P[0].g, P[0].b); lstm(n, &P[0], w + 1, (size_t)d * TS, TS, Q, L, d, y + 1, 1);
-        norm(y + 1, w + 1, Q, d, L, TS, P[1].g, P[1].b); flip(w + 1, n->tr, Q, d, L, TS, LF, 0); lstm(n, &P[1], n->tr, (size_t)d * LF, LF, L, Q, d, n->tr, 0); flip(n->tr, y + 1, Q, d, L, TS, LF, 1);
+        norm(y + 1, w + 1, Q, d, L, TS, P[0].g, P[0].b); PROF(2, lstm(n, &P[0], w + 1, (size_t)d * TS, TS, Q, L, d, y + 1, 1))
+        norm(y + 1, w + 1, Q, d, L, TS, P[1].g, P[1].b); PROF(4, flip(w + 1, n->tr, Q, d, L, TS, LF, 0)) PROF(3, lstm(n, &P[1], n->tr, (size_t)d * LF, LF, L, Q, d, n->tr, 0)) PROF(4, flip(n->tr, y + 1, Q, d, L, TS, LF, 1))
         for (int f = 0; f < Q; f++) if (i & 1) { const float *p = y + (size_t)f * 256 * TS + 1; float *o = w + (size_t)f * 128 * TS + 1; gemm(128, K, T, p, TS, n->ics, T, 0.f, o, TS); gemm(128, K, T, p + 128 * TS, TS, n->isn, T, 1.f, o, TS); }
             else { const float *p = y + (size_t)f * 128 * TS + 1; float *o = w + (size_t)f * 256 * TS + 1; gemm(128, T, K, p, TS, n->cs, K, 0.f, o, TS); gemm(128, T, K, p, TS, n->sn, K, 0.f, o + 128 * TS, TS); }
         float *z = y; y = w; w = z; }
-    float *o = n->x0 + 256 * TS; for (int j = 0; j < 3; j++) { int e = 2 - j; decode(n, j, y, sk[e], F[e + 1], len[e], want[e], w, o); float *z = y; y = o; o = z; }
+    float *o = n->x0 + 256 * TS; for (int j = 0; j < 3; j++) { int e = 2 - j; PROF(5, decode(n, j, y, sk[e], F[e + 1], len[e], want[e], w, o)) float *z = y; y = o; o = z; }
     for (int f = 0; f < FR; f++) for (int c = 0; c < 4; c++) { const float *p = y + ((size_t)f * 4 + c) * TS + 1; float *q = res + ((size_t)c * FR + f) * T; for (int t = 0; t < T; t += 8) st(q + t, ld(p + t) * sdf + m); }
     return 0;
 }
