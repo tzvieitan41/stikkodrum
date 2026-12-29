@@ -130,7 +130,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     private var sep: ScnetSeparator?
     private var inL: UnsafeMutablePointer<Int16>?, inR: UnsafeMutablePointer<Int16>?
     private var outL: UnsafeMutablePointer<Int16>?, outR: UnsafeMutablePointer<Int16>?
-    private var n = 0, gen = 0, active = true
+    private var n = 0, gen = 0, active = true, left = 0   // left: times in the background
     private var done: [(from: Int, to: Int, url: String)] = []
     private let lock = NSLock(), work = DispatchQueue(label: "htd", qos: .userInitiated)
     private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/scnet/scnet-drums-q8.onnx") }
@@ -142,7 +142,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(false) }
         try? FileManager.default.removeItem(at: dir)   // what a closed app left
     }
-    private func setActive(_ a: Bool) { lock.lock(); active = a; lock.unlock(); if !a { sep?.interrupted = true } }
+    private func setActive(_ a: Bool) { lock.lock(); active = a; if !a { left += 1 }; lock.unlock() }
     private func isActive() -> Bool { lock.lock(); defer { lock.unlock() }; return active }
     private func live(_ my: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == my }
 
@@ -197,6 +197,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                     let known = kept.integer(forKey: mark), cores = ProcessInfo.processInfo.activeProcessorCount
                     let all = [4, 3, 6, 2].filter { $0 <= max(2, cores) }   // (the likeliest first: the song can be played after four pieces)
                     self.sep = try ScnetSeparator(model: u.path, threads: known > 0 ? [known] : all) { kept.set($0, forKey: mark) }
+                    self.sep?.away = { [weak self] in guard let me = self else { return 0 }; me.lock.lock(); defer { me.lock.unlock() }; return me.left }
                 }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
                 let load = -t0.timeIntervalSinceNow, m0 = sep.modelSecs, d0 = sep.dspSecs

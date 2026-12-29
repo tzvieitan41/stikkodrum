@@ -339,7 +339,7 @@ function loadFile(file, fromList){
   stopAll(); dropSong(); clearTimeline(); setMsg(''); setListen('mix', true); listenReady(-1); S.htdMono=null; S.htdProg=0;
   S.songId=(typeof fromList==='string'?fromList:songId(file)); S.loop=null; S.str=[]; if(S.strWorker){ try{S.strWorker.terminate();}catch(e){} S.strWorker=null; } paintLoop(); S.stem=null; S.rest=null; S.clean=null; S.remask=null; S.ownDrums=null; S.stemOnsets=null; S.mix44=null; S.sepOk=false; $('listen').hidden=true;
   ensureCtx();
-  $('fname').textContent = niceName(file.name);
+  $('fname').textContent = S.songName = niceName(file.name);
   overlay(true,t(file.rec?'recProcessing':'loading'),0.02);
   // a very large file (a long video) would not fit in the phone's memory once read whole: play it as it
   // streams, and find the hits live
@@ -421,8 +421,8 @@ function loadFile(file, fromList){
   }).catch(function(err){
     if(token!==S.fileToken) return;
     S.loading=false; overlay(false);
-    if(!S.htdEarly){ stopAll(); dropSong(); S.songId=null; clearTimeline(); enableControls(false); $('fname').textContent=t('noFile'); renderSongs(); }
-    setMsg(t('openBad')); if(window.reportProblem) reportProblem('open file', err, true, t('openFailed')+(err && err.message || err));
+    if(!S.htdEarly){ stopAll(); dropSong(); S.songId=null; clearTimeline(); enableControls(false); $('fname').textContent=t('noFile'); renderSongs(); setMsg(t('openBad')); }
+    else { S.htdEarly=false; S.htdPart=true; enableControls(true); $('editBtn').disabled=true; listenReady(S.stem?100:-1); setMsg(t('earlyStop')); }   // what was found so far goes on playing if(window.reportProblem) reportProblem('open file', err, true, t('openFailed')+(err && err.message || err));
   });
 }
 
@@ -459,7 +459,8 @@ function stemDB(){
 }
 function stemGet(db,key){ return new Promise(function(res){ if(!db) return res(null);
   try{ var q=db.transaction('stems','readonly').objectStore('stems').get(key); q.onsuccess=function(){ res(q.result||null); }; q.onerror=function(){ res(null); }; }catch(e){ res(null); } }); }
-function stemPut(db,key,val){ if(!db) return; try{ db.transaction('stems','readwrite').objectStore('stems').put(val,key); }catch(e){} }
+var GONE={};   // songs taken off the list since the app opened: a drum track that is still being made is not kept
+function stemPut(db,key,val){ if(!db || GONE[songTail(key)]) return; try{ db.transaction('stems','readwrite').objectStore('stems').put(val,key); }catch(e){} }
 // ---------------- my songs: the files you opened, kept on the phone so they reopen instantly ----------------
 // Two stores: 'files' (the song file itself, newest first, at most SONG_MAX) and 'analysis' (the hits found,
 // so the detector does not run again). Nothing leaves the phone. Removing a song also removes its drum track.
@@ -483,7 +484,7 @@ function idbReq(store, mode, fn){
     catch(e){ res(null); } }); });
 }
 function anaGet(key){ return idbReq('analysis','readonly',function(st){ return st.get(key); }).then(function(a){ return a && a.ver===ANA_VER ? a : null; }); }
-function anaPut(key, a){ a.ver=ANA_VER; return idbReq('analysis','readwrite',function(st){ return st.put(a,key); }); }
+function anaPut(key, a){ if(GONE[songTail(key)]) return Promise.resolve(); a.ver=ANA_VER; return idbReq('analysis','readwrite',function(st){ return st.put(a,key); }); }
 // a file name whose UTF-8 was read as other letters on its way to the phone: read it again as it was meant. "שיר" arrives as
 // "×©×™×¨" (Windows), "◊©◊ô◊®" (Mac), "╫⌐╫Ö╫¿" (a zip file), "%D7%A9..." (a link), or as "ùéø" when it was old Windows Hebrew.
 var CP1252='€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
@@ -503,7 +504,7 @@ function songId(f){ return (f.name||'song')+'|'+(f.size||0)+'|'+(f.lastModified|
 function songList(){ return idbReq('files','readonly',function(st){ return st.getAll ? st.getAll() : null; }).then(function(l){ return (l||[]).sort(function(a,b){ return b.last-a.last; }); }); }
 function songSave(file, key, dur, id){
   if(!file || !file.size || file.size>SONG_MAX_BYTES) return;
-  id=id||songId(file); var now=Date.now();
+  id=id||songId(file); var now=Date.now(); delete GONE[songTail(key)];
   idbReq('files','readonly',function(st){ return st.get(id); }).then(function(old){
     var rec=old || {id:id, name:file.name, size:file.size, added:now, file:file};
     rec.last=now; rec.key=key; rec.dur=dur; S.songId=id;
@@ -517,7 +518,11 @@ function songSave(file, key, dur, id){
 function songRemove(rec){
   var p=[idbReq('files','readwrite',function(st){ return st.delete(rec.id); })];
   if(rec.key){
-    var tail=songTail(rec.key); p.push(cacheTidy(function(k){ return songTail(k)!==tail; }));
+    var tail=songTail(rec.key);
+    p.push(songList().then(function(l){   // the same song under another name keeps them
+      if(l.some(function(r){ return r.id!==rec.id && songTail(r.key)===tail; })) return;
+      GONE[tail]=1; return cacheTidy(function(k){ return songTail(k)!==tail; });
+    }));
   }
   return Promise.all(p);
 }
@@ -634,7 +639,7 @@ function listenReady(pct){
 // the notation is exported once the hits of the whole song are in: until then the button is grey, and while the start of the
 // song is already playing it tells how far it is
 function paintExp(){
-  $('expBtn').disabled=!!(S.htdEarly || S.loading || S.mode!=='buffer');
+  $('expBtn').disabled=!!(S.htdEarly || S.htdPart || S.loading || S.mode!=='buffer');
   $('expBtn').querySelector('span').textContent=t('expBtn')+(S.htdEarly ? ' · '+Math.min(99, Math.floor(100*(S.htdProg||0)))+'%' : '');
 }
 // The drum track, as the phone separates it: begin, the song in pieces, run; each piece of the song that is done
@@ -1294,7 +1299,9 @@ function play(){
   } else if(S.mode==='live'){ var pl=S.media.play(); if(pl && pl.catch) pl.catch(function(e){ console.warn('play', e); S.playing=false; setPlayIcon(); }); S.playing=true; }
   setPlayIcon();
 }
+function hush(){ if(S.playing || S.strPlay) pause(); }   // also a song that is only waiting for its slowed copy
 function pause(){
+  S.strPlay=false;
   if(S.mode==='buffer'){ var pos=heardPos(performance.now()); killSrc(); S.offset=pos; }
   else if(S.mode==='live' && S.media) S.media.pause();
   S.playing=false; setPlayIcon();
@@ -1302,7 +1309,7 @@ function pause(){
 function killSrc(){ if(S.src){ var s=S.src; S.src=null; try{s.onended=null; s.stop();}catch(e){} } }
 // the open song is let go: another one is on its way. Its buttons stay where they are, grey, so that the page does not jump.
 function dropSong(){
-  S.mode=null; S.buffer=null; S.duration=0; S.htdEarly=false; S.seeking=false;
+  S.mode=null; S.buffer=null; S.duration=0; S.htdEarly=S.htdPart=false; S.seeking=false; S.songName='';
   ['playBtn','stopBtn','seek','backBtn','fwdBtn','speedBtn','loopBtn','editBtn'].forEach(function(id){ $(id).disabled=true; }); paintExp();
   seekEl.value=0; paintRange(seekEl); $('tCur').textContent=fmt(0);
   if(!$('editSheet').hidden) closeEdit(); if(window.closeExport && !$('expSheet').hidden) closeExport();
@@ -1474,7 +1481,7 @@ $('calBtn').addEventListener('click', function(){ closeSettings(); startCal(); }
 $('calCancel').addEventListener('click', function(e){ e.stopPropagation(); endCal(); });
 function startCal(){
   var c=ensureCtx(); if(c.state!=='running') c.resume();
-  if(S.playing) pause();
+  hush();
   var n=16, iv=0.5, t0=c.currentTime+1.0, clicks=[];
   for(var i=0;i<n;i++){
     var ct=t0+i*iv, o=c.createOscillator(), g=c.createGain();
@@ -1514,7 +1521,7 @@ function endCal(){ CAL=null; $('cal').hidden=true; }
 // ---------------- live fallback (video whose audio can't be decoded) ----------------
 function startLive(file, why){
   S.loading=false; S.buffer=null; S.duration=0;
-  var el=$('media'), c=ensureCtx();
+  var el=$('media'), c=ensureCtx(), token=S.fileToken;
   S.mode='live'; S.media=el; S.hits=[]; S.bpm=0; clearTimeline();
   el.src=URL.createObjectURL(file); el.load();
   try{
@@ -1522,10 +1529,10 @@ function startLive(file, why){
       S.analyser.fftSize=1024; S.analyser.smoothingTimeConstant=0; S.mediaNode.connect(S.analyser); S.analyser.connect(c.destination);
       S.fbuf=new Float32Array(S.analyser.frequencyBinCount); }
   }catch(e){}
-  el.onloadedmetadata=function(){ S.duration=el.duration||0; overlay(false); enableControls(true); updateInfo();
+  el.onloadedmetadata=function(){ if(token!==S.fileToken) return; S.duration=el.duration||0; overlay(false); enableControls(true); updateInfo();
     setMsg(t(why||'liveMode')); };
   el.onended=function(){ S.playing=false; setPlayIcon(); };
-  el.onerror=function(){ if(S.mode!=='live') return; stopAll(); S.mode=null; S.buffer=null; S.duration=0; S.songId=null; overlay(false); enableControls(false); updateInfo(); $('fname').textContent=t('noFile'); renderSongs(); setMsg(t('openBad')); console.warn('media element', el.error && el.error.code, el.error && el.error.message); };
+  el.onerror=function(){ if(S.mode!=='live' || token!==S.fileToken) return; stopAll(); dropSong(); S.songId=null; overlay(false); enableControls(false); updateInfo(); $('fname').textContent=t('noFile'); renderSongs(); setMsg(t('openBad')); console.warn('media element', el.error && el.error.code, el.error && el.error.message); };
   S.live={prev:[0,0,0], mean:[0.05,0.05,0.05], last:[-9,-9,-9]};
 }
 function clearLiveHits(){ S.hits=[]; buildTimeline(); }
@@ -2327,7 +2334,7 @@ function setHand(d){
   var tm=ED.sel?ED.sel.t:ED.center, m=handAt(tm), n;
   if(m && m.d===d) S.hand.splice(S.hand.indexOf(m),1);                     // a second tap takes it back
   else { S.hand=S.hand.filter(function(x){ return Math.abs(x.t-tm)>0.3; }); S.hand.push({t:Math.round(tm*1000)/1000, d:d}); S.hand.sort(function(a,b){ return a.t-b.t; }); }
-  try{ if(S.hand.length) localStorage.setItem(handKey(), JSON.stringify(S.hand)); else localStorage.removeItem(handKey()); }catch(e){}
+  try{ localStorage.setItem(handKey(), JSON.stringify(S.hand)); }catch(e){}   // (none is written too: an older key would come back)
   n=applyHand(); buildTimeline(); if(ED.sel){ var g=groupAt(ED.sel.t); if(g.length) hitPadQuiet(d, true); } renderEdit();
   $('edHint').textContent = m && m.d===d ? t('editHint') : t(n?'handDone':'handNone');
 }
@@ -2379,7 +2386,7 @@ function showAt(t){ S.offset=Math.max(0,t+0.06+S.syncMs/1000); resetPointers(); 
 function fmtT(t){ var m=Math.floor(t/60), s=(t%60); return m+':'+(s<10?'0':'')+s.toFixed(2); }
 function openEdit(){
   if(S.mode!=='buffer' || !S.hits.length) return;
-  if(S.playing) pause();
+  hush();
   ED.center=Math.max(0,S.offset-S.syncMs/1000); ED.sel=null;
   $('edHint').textContent=t('editHint'); $('editSheet').hidden=false; renderEdit();
 }
@@ -2426,6 +2433,7 @@ function toggleDrum(d){
     if(c.o) S.hits=S.hits.filter(function(h){ return Math.abs(h.t-t)>=0.025; }).concat(c.o).sort(function(a,b){ return a.t-b.t || a.d-b.d; });
   }
   if(fx) groupAt(t).forEach(function(h){ h.x=fx; });
+  if(S.hand.length) applyHand();
   buildTimeline(); saveCorrections(); ED.sel={t:t, ds:set, added:!set.length}; showAt(t);   // (added: a moment with no drum in it stays chosen, for the next one)
   hitPadQuiet(d, i<0);
   renderEdit();
@@ -2515,14 +2523,14 @@ function startFix(){
   var from=Math.max(0, ED.center-2); closeEdit();
   S.fix={group:null, recent:[], undo:[], holdName:0};
   document.body.classList.add('fixing'); paintFix(); setMsg(t('fixHint'));
-  clearTimeout(snipTimer); if(S.playing) pause();
+  clearTimeout(snipTimer); hush();
   S.offset=Math.max(0, from+S.syncMs/1000); resetPointers(); $('playBtn').click();   // as the play button: full playback audio
 }
 function endFix(quiet){
   if(!S.fix) return;
   var n=S.fix.undo.length; S.fix=null; document.body.classList.remove('fixing');
   if(quiet) return;
-  if(S.playing) pause();
+  hush();
   setMsg(n ? t('fixSaved').replace('{n}', n) : '');
 }
 $('edDrum').addEventListener('click', startFix);
@@ -2541,7 +2549,7 @@ var snipTimer=null;
 $('edListen').addEventListener('click', function(){
   if(!ED.sel) return; var t=ED.sel.t; clearTimeout(snipTimer);
   S.offset=Math.max(0,t-1.0+S.syncMs/1000); play();
-  snipTimer=setTimeout(function(){ if(S.playing) pause(); showAt(t); }, 1400);
+  snipTimer=setTimeout(function(){ hush(); showAt(t); }, 1400);
 });
 // sending corrections: a box says what is sent, then an e-mail to us (or a file, for a computer without mail)
 var CORR_MAX=60;   // per e-mail, so the message stays small; the rest go with the next one
@@ -2592,7 +2600,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.8.1';
+var APP_VERSION='1.8.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -2621,7 +2629,7 @@ try{ if(!localStorage.getItem('introSeen')) showIntro(); }catch(e){ showIntro();
 function rebuildAudio(){
   setSessionType();
   var old=S.ctx; if(!old) return;
-  if(S.playing) pause();
+  hush();
   S.ctx=null; S.padBus=null; PADS=null; S.unlocked=false; S.clkOff=null;
   try{ old.close(); }catch(e){}
   ensureCtx(); unlockAudio();
@@ -2641,7 +2649,7 @@ var AWAY=false;
 function canRetire(){ return !S.loading && !REC.on && S.mode!=='live'; }
 function retireCtx(){
   var old=S.ctx; if(!old || old.state==='closed' || !canRetire()) return;
-  if(S.playing) pause();
+  hush();
   S.fresh=true;   // S.ctx stays (closed) until the tap: it still makes and holds the song's buffers
   try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){}
   try{ var p=old.close(); if(p && p.catch) p.catch(function(){}); old.resume=function(){ return Promise.resolve(); }; }catch(e){}

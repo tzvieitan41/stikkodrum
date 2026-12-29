@@ -35,7 +35,7 @@ const {chromium}=require('playwright'), path=require('path');
   await at(10); ok(await p.getAttribute('#handHat','aria-pressed')==='true','the button shows where the time is kept');
   await p.click('#handHat'); await done(); await at(6,'#handRide'); await done(); const back=await count();
   ok(back.all===f.all, 'a second tap on each takes everything back');
-  ok(await p.evaluate(()=>!localStorage.getItem(handKey())), 'and nothing is left behind');
+  ok(await p.evaluate(()=>JSON.parse(localStorage.getItem(handKey())||'[]').length===0), 'and nothing is left behind');
   await p.setViewportSize({width:320,height:568});
   for(const l of ['he','en','es','pt']){
     await p.evaluate(l=>localStorage.setItem('lang',l),l); await p.reload(); await p.waitForTimeout(300);

@@ -202,7 +202,7 @@ var SHEET=(function(){
     if(D.colors){ v=SHEET.canvasPage(D,D.pages.length,w*dpr/D.W); v.style.width='100%'; box.appendChild(v); }
     box.setAttribute('aria-label', t('expPages').replace('{n}', D.pages.length)); }
   function open(){
-    if(S.playing) pause(); if(!NOTA.model()){ setMsg(t('expEmpty')); return; }
+    hush(); if(!NOTA.model()){ setMsg(t('expEmpty')); return; }
     if(titled!==S.songId){ titled=S.songId; $('expName').value=S.isDemo ? t('demoName') : (S.songName||'').replace(/\.[a-z0-9]{2,4}$/i,''); }
     var loop=!!(S.loop && S.loop.b); $('expLoopRow').hidden=!loop; $('expLoop').checked=loop;
     $('expSheet').hidden=false; paint();

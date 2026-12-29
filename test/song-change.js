@@ -15,7 +15,7 @@ const nativeInit=o=>{
 };
 const spy=()=>{ window.__src=[]; const cs=AudioContext.prototype.createBufferSource; AudioContext.prototype.createBufferSource=function(){ const s=cs.call(this), st=s.start, sp=s.stop, r={on:false}; __src.push(r);
     s.start=function(){ r.on=true; r.dur=s.buffer.duration; return st.apply(s,arguments); }; s.stop=function(){ r.on=false; return sp.apply(s,arguments); }; s.addEventListener('ended',()=>r.on=false); return s; };
-  window.sounds=()=>__src.filter(r=>r.on).map(r=>+r.dur.toFixed(1)); };
+  window.sounds=()=>__src.filter(r=>r.on&&r.dur>28).map(r=>+r.dur.toFixed(1)); };   // songs, not the pads (all the snare's sounds are one file of 27 s)
 (async()=>{
   const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
   const open=async(o={})=>{ const c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'}), p=await c.newPage(); p.errs=[]; p.on('pageerror',e=>p.errs.push(e.message));
@@ -57,15 +57,32 @@ const spy=()=>{ window.__src=[]; const cs=AudioContext.prototype.createBufferSou
   await tapD(2); s=await st(); ok(s.sel===s.g&&s.corr.length===1,'the only drum is taken out: the moment stays chosen',s);
   await tapD(7); s=await st(); ok(s.corr.length===1&&/2>7$/.test(s.corr[0]),'the next drum lands on the same moment',s);
   await tapD(7); await tapD(2); s=await st(); ok(!s.corr.length&&s.count==='0'&&await p.evaluate(()=>S.hits.length===__n&&JSON.stringify(groupAt(__g).map(h=>[h.d,h.v,h.u]))===__v),'back to what the app wrote: no correction is left, and the hit is as it was',s);
+  await p.evaluate(()=>{ const m=ED.sel; setHand(7); setHand(7); ED.sel=m; renderEdit(); }); ok(await p.evaluate(()=>localStorage.getItem(handKey())==='[]'),'a mark that was taken back is written as none, not left out');
+  await tapD(1); await p.evaluate(()=>{ const m=ED.sel; ED.sel=null; ED.center=m.t-0.4; setHand(7); ED.sel=m; renderEdit(); }); await tapD(1); s=await p.evaluate(()=>({c:S.corr.length,d:groupAt(__g).map(h=>h.d)})); ok(!s.c&&s.d.join()==='7','undone under a "from here on" mark: the mark counts',s);
+  await p.evaluate(()=>{ S.hand=[]; localStorage.setItem(handKey(),'[]'); applyHand(); buildTimeline(); renderEdit(); });
   const q=await p.evaluate(()=>{ const x=S.stemEvents.find(e=>e.t>3&&e.p&&heardAround(e.t-0.01,e.t+0.01,groupsAround(e.t-0.1,e.t+0.1)).length); if(!x) return null; ED.center=x.t; ED.sel=null; renderEdit(); [...$('hitList').children].filter(b=>b.classList.contains('heard')).slice(-1)[0].click(); return ED.sel.t; });
   if(q!==null){ await tapD(1); await tapD(1); s=await p.evaluate(t=>({c:S.corr.length,sel:ED.sel&&ED.sel.t,q:[...$('hitList').children].some(b=>b.classList.contains('heard')&&b.classList.contains('sel'))}),q); ok(!s.c&&s.sel===q&&s.q,'a "?" that was tried and undone is a "?" again',s); } else console.log('(no "?" in this song)');
+  // ---- Speed, then a window: the song does not start under it ----
+  await p.evaluate(()=>closeEdit()); await p.evaluate(()=>{ S.str=[]; S.offset=0; play(); setSpeed(0.6); openEdit(); }); await p.waitForFunction(()=>!S.strWorker,undefined,{timeout:60000}); await p.waitForTimeout(300); s=await p.evaluate(()=>({pl:S.playing,snd:sounds(),sp:S.strPlay,ed:$('editSheet').hidden})); ok(!s.pl&&!s.snd.length&&!s.ed,'the editor is open: the song waits',s); await p.evaluate(()=>{ closeEdit(); setSpeed(1); });
+  // ---- the same song under two names ----
+  const keys0=()=>p.evaluate(async()=>{ const db=await stemDB(), t=songTail(S.songKey); const k=await new Promise(r=>{ const q=db.transaction('stems').objectStore('stems').getAllKeys(); q.onsuccess=()=>r(q.result); }); const a=await idbReq('analysis','readonly',st=>st.getAllKeys()); return [k.filter(x=>songTail(x)===t).length,a.filter(x=>songTail(x)===t).length]; });
+  await p.setInputFiles('#file',{name:'twin.wav',mimeType:'audio/wav',buffer:require('fs').readFileSync(A)}); await p.waitForTimeout(200); await p.ready(); await p.waitForTimeout(300); await p.evaluate(async()=>{ const l=await songList(); await songRemove(l.find(r=>r.name==='twin.wav')); }); s=await keys0(); ok(s.join()==='1,1','one of two names is taken off: the drum track stays',s);
+  await p.evaluate(async()=>{ const l=await songList(); await songRemove(l.find(r=>/hard112/.test(r.name))); const db=await stemDB(); stemPut(db,S.songKey,{x:1}); await anaPut(S.anaKey,{hits:[]}); }); s=await keys0(); ok(s.join()==='0,0','the last one goes: nothing is left, nor what was still being made',s);
+  // ---- a video whose length arrives late, and the name after Cancel ----
+  await p.evaluate(()=>{ startLive(new File([new Uint8Array(9)],'x.mp4',{type:'video/mp4'})); window.__late=$('media').onloadedmetadata; }); await p.waitForTimeout(150); await p.setInputFiles('#file',B); await p.waitForTimeout(100); await p.evaluate(()=>__late()); ok(await p.evaluate(()=>!$('overlay').hidden&&$('playBtn').disabled&&S.loading),'a late video does not open the next song\'s buttons');
+  await p.tap('#ovCancel'); await p.evaluate(()=>setLang('he')); ok(await p.evaluate(()=>$('fname').textContent===t('noFile')),'after Cancel, another language: no song\'s name');
   ok(!p.errs.length,'no errors',p.errs); await p.context().close();
+
+  // ---- the apps: the whole song's analysis fails after it is already playing ----
+  p=await open({native:{step:400}}); await p.evaluate(()=>{ const m=mergeHits; mergeHits=function(){ if(!S.htdMono&&S.stem) throw new Error('made up'); return m.apply(this,arguments); }; });
+  await p.setInputFiles('#file',B); await p.waitForFunction(()=>S.htdEarly,undefined,{timeout:120000}); await p.tap('#playBtn'); await p.waitForFunction(()=>S.htdPart,undefined,{timeout:120000}); await p.waitForTimeout(200);
+  s=await p.evaluate(()=>({playing:S.playing,hits:S.hits.length>20,msg:$('msg').textContent,ex:$('expBtn').textContent.trim(),off:$('expBtn').disabled&&$('editBtn').disabled,drums:!document.querySelector('#listen [data-mode=drums]').disabled})); ok(s.playing&&s.hits&&/middle/.test(s.msg)&&!/%/.test(s.ex)&&s.off&&s.drums,'the start goes on playing, and the line says what to do',s); await p.context().close();
 
   // ---- the apps: the separation stops after the song is already playing ----
   p=await open({native:{step:500,failAt:7}}); await p.setInputFiles('#file',B); await p.waitForFunction(()=>S.htdEarly,undefined,{timeout:120000}); await p.tap('#playBtn');
   await p.evaluate(()=>{ window.__ov=0; window.__lab=[]; window.__i=setInterval(()=>{ if(!$('overlay').hidden) __ov++; const x=$('expBtn').textContent.trim(); if(__lab[__lab.length-1]!==x) __lab.push(x); },20); setLang('es'); }); await p.waitForTimeout(100);
   ok(await p.evaluate(()=>/%/.test($('expBtn').textContent)&&/%/.test($('msg').textContent)),'another language chosen meanwhile: the per cent stays');
-  await p.ready(); s=await p.evaluate(()=>{ clearInterval(__i); return {ov:__ov,lab:__lab,ok:S.sepOk,playing:S.playing,ex:$('expBtn').disabled}; });
+  await p.ready(); s=await p.evaluate(()=>{ clearInterval(__i); return {ov:__ov,lab:__lab.concat($('expBtn').textContent.trim()),ok:S.sepOk,playing:S.playing,ex:$('expBtn').disabled}; });
   ok(!s.ov&&s.ok&&!s.ex&&s.lab.length>5&&!/%/.test(s.lab[s.lab.length-1]),'the other separation goes on quietly, with its per cent',s); ok(!p.errs.length,'no errors',p.errs);
 
   // ---- an update brings another network: the corrections stay, its old drum tracks go ----
