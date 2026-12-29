@@ -193,9 +193,8 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func run(_ call: CAPPluginCall) {
         lock.lock(); let my = gen, k = n, a = inL, b = inR, c = outL, d = outR, folder = dir; lock.unlock()
         guard k > 0, let a = a, let b = b, let c = c, let d = d else { call.reject("no song", "NO_SONG"); return }
-        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = true }   // no auto-lock mid-song
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = true }   // no auto-lock mid-song, nor after it (AppDelegate sets it at the start too)
         work.async {
-            defer { DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false } }
             do {
                 let t0 = Date()
                 #if targetEnvironment(simulator)

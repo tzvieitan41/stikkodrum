@@ -18,7 +18,8 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
 ## HTDemucs (iPhone app only)
 
 - What: Meta's Hybrid Transformer Demucs, converted to Core ML (`models/htd/htd.mlpackage`), for a better drum separation on the iPhone.
-- Source: [facebookresearch/demucs](https://github.com/facebookresearch/demucs). Licence: **MIT**. Copyright (c) Meta Platforms, Inc. and affiliates. Commercial use is allowed.
+- Source: [facebookresearch/demucs](https://github.com/facebookresearch/demucs). Copyright (c) Meta Platforms, Inc. and affiliates.
+- Licence of the code: **MIT**. Licence of the trained weights: **not settled**. The author's page for these weights, [adefossez/HTDemucs](https://huggingface.co/adefossez/HTDemucs), marks them MIT, while the [README](https://github.com/adefossez/demucs) of his code says their licence is not clear, because of the data they were trained on (checked on 29 December 2026). To be settled, or the network replaced, before the app charges money.
 
 ## SCNet (Android app only)
 
@@ -31,6 +32,11 @@ Please cite Stöter, Uhlich, Liutkus, Mitsufuji, “Open-Unmix — A Reference I
 - Package: onnxruntime-web 1.19.2.
 - Licence: **MIT**. Copyright Microsoft. Commercial use is allowed.
 - Loaded only when a song is separated, not during service-worker install.
+
+## Capacitor (iPhone and Android apps)
+
+- What: the shell of the apps and its official plugins (`@capacitor/*`), with Ionic's ion-ios-filesystem.
+- Licence: **MIT**. Copyright 2020-present Ionic; Copyright (c) 2025 Ionic (ion-ios-filesystem). Commercial use is allowed.
 
 ## Drum sounds (tap to play)
 

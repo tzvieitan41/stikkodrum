@@ -46,3 +46,5 @@ cat shots/info.txt shots/autotest.txt
 grep -q "AUTOTEST done" shots/autotest.txt
 # every drum sound must be the recording, not the synthesized stand-in (0.22.2 found "http 0" for all of them)
 grep -q 'AUTOTEST pads {"why":{}' shots/autotest.txt || { echo "::error::drum sounds fell back to the synthesized ones"; exit 1; }
+# the song must have gone through the drum separation: without it the hits are guessed from the whole song
+grep -q 'AUTOTEST song .*"separation":true' shots/autotest.txt || { echo "::error::the drum separation did not run: $(grep -o '"why":"[^"]*"' shots/autotest.txt | head -1)"; exit 1; }

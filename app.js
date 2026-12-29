@@ -210,7 +210,8 @@ function soundHint(){
 ['touchend','click','keydown'].forEach(function(t){ document.addEventListener(t, function(e){ if(e.target && e.target.closest && e.target.closest('#mixRow')) return; unlockAudio(); }, {capture:true, passive:true}); });
 function setMsg(t){ $('msg').textContent = t||''; }
 function overlay(show, text, p){
-  $('overlay').hidden=!show; if(text) $('ovText').textContent=text;
+  var flip=$('overlay').hidden===show; $('overlay').hidden=!show; if(text) $('ovText').textContent=text;
+  if(flip) keepAwake();
   $('ovBar').firstChild.style.width = Math.round((p||0)*100)+'%';
   // time left: from how fast the bar has moved since this file started (shown once it is worth waiting for)
   var O=S.ov||(S.ov={}), now=performance.now(), eta='';
@@ -418,7 +419,7 @@ function loadFile(file, fromList){
     });
   }).catch(function(err){
     if(token!==S.fileToken) return;
-    S.loading=false; overlay(false); setMsg(t('openFailed')+(err && err.message || err)); if(window.reportProblem) reportProblem('open file', err, true, t('openFailed')+(err && err.message || err));
+    S.loading=false; overlay(false); setMsg(t('openBad')); if(window.reportProblem) reportProblem('open file', err, true, t('openFailed')+(err && err.message || err));
   });
 }
 
@@ -740,8 +741,10 @@ function separatePool(mix, token){
       S.sepWorkers=S.sepWorkers.filter(function(x){ return x!==w; });
       console.warn('separation worker stopped', why);
       if(!S.sepWorkers.length){
-        if(done || loadP>=0.18 || tries>=2) return end(null, why);
-        tries++; more=false;   // the engine or the model did not come down: a new worker asks for it again
+        if(tries>=2) return end(null, why);
+        // a new worker: it asks again for an engine or a model that did not come down, or, if they were already at work
+        // (out of memory, or WebKit's own fault), it goes on alone from the piece that failed
+        tries++; more=done>0 || loadP>=0.18;
         setTimeout(function(){ if(finished) return; if(token!==S.fileToken){ finished=true; return res(null); } spawn(); }, 1500*tries);
         return;
       }
@@ -1263,7 +1266,17 @@ function seekTo(t){
   else if(S.mode==='live'){ S.media.currentTime=t; clearLiveHits(); }
   resetPointers();
 }
-function setPlayIcon(){ $('icPlay').style.display=S.playing?'none':''; $('icPause').style.display=S.playing?'':'none'; $('fullPlay').classList.toggle('on', !!S.playing); }
+// the phone does not lock itself while a song plays or is being prepared (the apps ask for it natively as well)
+var WAKE=null, wakeAsk=false;
+function keepAwake(){
+  if(!navigator.wakeLock || wakeAsk) return;
+  var want=(S.playing || !$('overlay').hidden) && !document.hidden;
+  if(want && !WAKE){
+    wakeAsk=true;
+    navigator.wakeLock.request('screen').then(function(w){ WAKE=w; w.addEventListener('release', function(){ if(WAKE===w) WAKE=null; }); wakeAsk=false; keepAwake(); }, function(){ wakeAsk=false; });
+  } else if(!want && WAKE){ var w=WAKE; WAKE=null; w.release().catch(function(){}); }
+}
+function setPlayIcon(){ keepAwake(); $('icPlay').style.display=S.playing?'none':''; $('icPause').style.display=S.playing?'':'none'; $('fullPlay').classList.toggle('on', !!S.playing); }
 $('playBtn').addEventListener('click', function(){
   if(!S.playing && S.mixOthers){
     // a song inside the app needs full playback audio: in mixing mode iOS lets the silent switch mute it
