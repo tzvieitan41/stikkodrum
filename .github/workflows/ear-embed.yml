@@ -1,0 +1,30 @@
+# What the ear makes of every attack before it answers (ear.py embed), for the held songs and the test songs of the "Ear data" runs
+# -> branches train-emb-scn and train-emb-umx. tools/bench/models/ear-embed.json: {"runs": [ids], "ear": branch with ear.json, "k": versions of a song}
+name: Ear embeddings
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['tools/bench/models/ear-embed.json']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  embed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, matrix: { sep: [scn, umx] } }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          J=tools/bench/models/ear-embed.json; mkdir -p d all
+          for r in $(jq -r '.runs[]' $J); do gh run download $r -R ${{ github.repository }} -p 'ear-${{ matrix.sep }}-*' -D d; done
+          find d \( -name 'held-*.npz' -o -name 'test-*.npz' \) -exec mv {} all/ \; && ls all | wc -l && rm -rf d
+          git fetch -q --depth 1 origin $(jq -r .ear $J) && git show FETCH_HEAD:ear.json > ear.json
+          python tools/bench/ear.py embed ear.json "all/*.npz" out $(jq -r .k $J) && du -sh out
+          B=train-emb-${{ matrix.sep }}; cd out && git init -q && git checkout -q -b $B
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Ear embeddings (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B

@@ -164,7 +164,34 @@ def apply(model, files, out):
         Q = load([f]); z = np.load(f); np.savez_compressed(os.path.join(out, os.path.basename(f)), P=np.round(predict(m, Q), 3).astype(np.float16), T=z['T'], X=z['X'], Y=z['Y'], sid=z['sid'], names=z['names'], labels=z['labels']); print(f, len(z['T']), flush=True)
 
 
+def embed(model, files, out, K):
+    """what the ear makes of every attack before it answers: 64 + 32 numbers, 8 bits each. K versions of every song: as it is, and as another
+    phone in another hall would have heard it (one floor of noise and one colour for the whole song)"""
+    import torch
+    W = json.load(open(model)); m = make_net((len(W['c1.bias']), len(W['c2.bias']), len(W['c3.bias']), len(W['f.bias']))); m.load_state_dict({k: torch.tensor(v) for k, v in W.items()}); m.eval(); os.makedirs(out, exist_ok=True); rg = np.random.default_rng(7); r = torch.relu
+    def run(X, L):
+        with torch.no_grad(): x = m.p1(r(m.c1(X))); x = m.p2(r(m.c2(x))); x = r(m.c3(x)); e = torch.cat([r(m.f(x.flatten(1))), r(m.l(L))], 1); return e.numpy(), torch.sigmoid(m.o(e)).numpy()
+    def bend(D):                                               # the same for all attacks of a song
+        n = len(D['names']); k = np.linspace(0, 1, FB) * 4; i = np.minimum(k.astype(int), 3); w = (k - i).astype(np.float32)
+        c = lambda lo, hi: (lambda p: p[:, i] * (1 - w) + p[:, i + 1] * w)(rg.uniform(lo, hi, (n, 5)).astype(np.float32))
+        return [np.where(rg.random((n, 1)) < .75, c(-50, -10), -200) for _ in range(2)] + [c(-14, 14) * (rg.random((n, 1)) < .7)]
+    for f in sorted(glob.glob(files)):
+        D = load([f]); z = np.load(f); n = len(D['Y']); G = 95 / 255; E, P = [], []; test = os.path.basename(f).startswith('test')
+        for v in range(1 if test else K):
+            B = bend(D) if v else None; e_, p_ = [], []
+            for i in range(0, n, 4096):
+                j = np.arange(i, min(i + 4096, n)); s = D['sid'][j]; x = D['pic'][j].astype(np.float32) * G; q = D['ref'][s] * G; low = D['low'][j].astype(np.float32) * G; lr = D['lref'][s] * G; x0 = x[:, 0]
+                if v:
+                    for c in (0, 1): x[:, c] = 10 * np.log10(10 ** (x[:, c] / 10) + 10 ** ((q[:, c] + B[c][s])[:, :, None] / 10))
+                    x0 = x[:, 0] + B[2][s][:, :, None]
+                X = np.stack([(x0 - 60) / 25, (x[:, 0] - q[:, 0, :, None]) / 20 + 1, (x[:, 1] - q[:, 1, :, None]) / 20 + 1], 1); a, b = low[:, :NLOW], low[:, NLOW:]; L = np.concatenate([(a - 60) / 25, (a - b) / 20, (a - lr) / 20 + 1], 1)
+                e, p = run(torch.from_numpy(np.maximum(X, -3.5).astype(np.float32)), torch.from_numpy(np.maximum(L, -3.5).astype(np.float32))); e_.append(np.clip(np.round(e * 16), 0, 255).astype(np.uint8)); p_.append(np.round(p, 3).astype(np.float16))
+            E.append(np.concatenate(e_)); P.append(np.concatenate(p_))
+        np.savez_compressed(os.path.join(out, os.path.basename(f)), E=np.stack(E), P=np.stack(P), T=z['T'], Y=z['Y'], sid=z['sid'], names=z['names'], labels=z['labels']); print(f, n, 'attacks, over the top', '%.4f' % (np.stack(E) == 255).mean(), os.path.getsize(os.path.join(out, os.path.basename(f))) // 10 ** 6, 'MB', flush=True)
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'embed': embed(*sys.argv[2:5], int(sys.argv[5]))
     if sys.argv[1] == 'apply': apply(*sys.argv[2:5])
     if sys.argv[1] == 'patch': patch(*sys.argv[2:6])
     if sys.argv[1] == 'train': train(*sys.argv[2:6], int(sys.argv[6]), tuple(int(v) for v in sys.argv[7].split(',')) if len(sys.argv) > 7 else (16, 24, 24, 64))
