@@ -1470,7 +1470,7 @@ function startLive(file, why){
   el.onloadedmetadata=function(){ S.duration=el.duration||0; overlay(false); enableControls(true); updateInfo();
     setMsg(t(why||'liveMode')); };
   el.onended=function(){ S.playing=false; setPlayIcon(); };
-  el.onerror=function(){ overlay(false); setMsg(t('unsupported')); if(window.reportProblem) reportProblem('media element', (el.error&&el.error.code)||'', true, t('unsupported')); };
+  el.onerror=function(){ overlay(false); setMsg(t('openBad')); if(window.reportProblem) reportProblem('media element', (el.error&&el.error.code)||'', true, t('openBad')); };
   S.live={prev:[0,0,0], mean:[0.05,0.05,0.05], last:[-9,-9,-9]};
 }
 function clearLiveHits(){ S.hits=[]; buildTimeline(); }

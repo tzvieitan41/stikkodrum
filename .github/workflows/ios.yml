@@ -25,10 +25,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.g.outputs.build }}
+      upload: ${{ steps.g.outputs.upload }}
     steps:
       - id: g
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
+          # the upload to TestFlight: once for each commit (the tag "testflight-<commit>" is made when it is done)
+          if gh api "repos/${{ github.repository }}/git/ref/tags/testflight-$(echo "${{ github.sha }}" | cut -c1-7)" >/dev/null 2>&1; then echo upload=false >> "$GITHUB_OUTPUT"; else echo upload=true >> "$GITHUB_OUTPUT"; fi
           if [ "${{ github.event_name }}" != "schedule" ]; then echo build=true >> "$GITHUB_OUTPUT"; exit 0; fi
           SHA=$(echo "${{ github.sha }}" | cut -c1-7)
           BODY=$(gh api "repos/${{ github.repository }}/releases/tags/ios-project" --jq .body 2>/dev/null || true)
@@ -105,7 +108,9 @@ jobs:
     # Xcode 27 (the app needs iOS 27, and Apple takes only new SDKs) is on the runner "xcode-27" (Apple silicon). It does not
     # wait for the simulator check: an upload only appears in TestFlight, nobody gets it from the App Store by itself
     needs: gate
-    if: needs.gate.outputs.build == 'true' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
+    if: needs.gate.outputs.upload == 'true' && github.ref == 'refs/heads/main'
+    # often no such Mac is free ("not acquired"): the hourly run asks again, and the run itself does not count as failed
+    continue-on-error: true
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -113,6 +118,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: App Store Connect key present?
         id: key
@@ -167,4 +173,5 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" 2>&1 | tail -60
+          gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/tags/testflight-$(git rev-parse --short=7 HEAD)" -f sha="$(git rev-parse HEAD)" >/dev/null
           echo "Uploaded build ${{ github.run_number }}; it shows in App Store Connect > TestFlight after Apple processes it (about 15 minutes)"
