@@ -1,9 +1,5 @@
 #include "stikko_ort.h"
-#if __has_include(<onnxruntime/onnxruntime_c_api.h>)
-#include <onnxruntime/onnxruntime_c_api.h>
-#else
-#include "onnxruntime_c_api.h"   // the check on a Mac (tools/sep/scnet_cli)
-#endif
+#include "onnxruntime_c_api.h"
 #include <stdlib.h>
 #include <string.h>
 

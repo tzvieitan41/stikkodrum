@@ -13,8 +13,13 @@ unzip -q "$T/p.zip" 'runtimes/ios/*' 'runtimes/osx-arm64/*' 'build/native/includ
 mkdir -p "$OUT/mac" && cp "$T"/p/build/native/include/*.h "$T"/p/runtimes/osx-arm64/native/*.dylib "$OUT/mac/"
 ln -sf libonnxruntime.dylib "$OUT/mac/libonnxruntime.1.dylib"   # the name it asks for itself
 unzip -q "$T/p/runtimes/ios/native/onnxruntime.xcframework.zip" -d "$T/fw"
-# only the two parts the app needs (the third is for iPad apps on a Mac)
-F="$T/fw/onnxruntime.xcframework"; rm -rf "$OUT/onnxruntime.xcframework"
-xcodebuild -create-xcframework -framework "$F/ios-arm64/onnxruntime.framework" -framework "$F/ios-arm64_x86_64-simulator/onnxruntime.framework" -output "$OUT/onnxruntime.xcframework" | tail -1
-cp "$T/p/LICENSE" "$OUT/LICENSE-onnxruntime"; file "$F/ios-arm64/onnxruntime.framework/onnxruntime"; du -sh "$OUT"/*
+# Only the two parts the app needs (the third is for iPad apps on a Mac), and as plain libraries: it is code that goes into the
+# app itself, but as a "framework" Xcode 27 also put an empty copy into the app, and App Store Connect refused the upload.
+F="$T/fw/onnxruntime.xcframework"; rm -rf "$OUT/onnxruntime.xcframework"; H="$T/p/build/native/include"; X=()
+for s in ios-arm64 ios-arm64_x86_64-simulator; do
+  mkdir -p "$T/lib/$s"; cp "$F/$s/onnxruntime.framework/onnxruntime" "$T/lib/$s/libonnxruntime.a"; file "$T/lib/$s/libonnxruntime.a" | grep "ar archive"
+  X+=(-library "$T/lib/$s/libonnxruntime.a" -headers "$H")
+done
+xcodebuild -create-xcframework "${X[@]}" -output "$OUT/onnxruntime.xcframework" | tail -1
+cp "$T/p/LICENSE" "$OUT/LICENSE-onnxruntime"; du -sh "$OUT"/*
 rm -rf "$T"

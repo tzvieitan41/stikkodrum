@@ -71,6 +71,7 @@ jobs:
             || { grep -n "error:" "$RUNNER_TEMP/zb.log" | head -40; tail -20 "$RUNNER_TEMP/zb.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/zb.log"
           APPD=$(find "$RUNNER_TEMP/zipdd/Build/Products" -maxdepth 2 -name App.app | head -1)
+          ls "$APPD/Frameworks"; du -sh "$APPD"; [ ! -e "$APPD/Frameworks/onnxruntime.framework" ] || { echo "ONNX Runtime must be inside the app's own code: the App Store refuses it as a framework"; exit 1; }
           for l in he es pt-BR; do plutil -p "$APPD/$l.lproj/InfoPlist.strings" || { echo "no $l permission texts in the app"; ls "$APPD"; exit 1; }; done
           # ready for the App Store as it is: only the Team is left to choose. iOS 26 (Zvi's decision, 29 December) is set after the check
           # above, because the Macs here have an older Xcode
@@ -152,7 +153,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" archive CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" > "$RUNNER_TEMP/ar.log" 2>&1 \
             || { grep -n "error:" "$RUNNER_TEMP/ar.log" | head -40; tail -20 "$RUNNER_TEMP/ar.log"; exit 1; }
           A=$(ls -d "$RUNNER_TEMP"/App.xcarchive/Products/Applications/*.app)
-          du -sh "$A" "$A/App"; ls "$A" | head -60; [ -f "$A/PrivacyInfo.xcprivacy" ] || { echo "no privacy manifest in the app"; exit 1; }
+          du -sh "$A" "$A/App"; ls "$A" "$A/Frameworks" | head -80; [ ! -e "$A/Frameworks/onnxruntime.framework" ] || { echo "ONNX Runtime as a framework: the App Store refuses it"; exit 1; } [ -f "$A/PrivacyInfo.xcprivacy" ] || { echo "no privacy manifest in the app"; exit 1; }
           plutil -p "$A/Info.plist" | grep -E "ShortVersion|BundleVersion|MinimumOS|DTSDKName|DTXcode"
       - name: Sign and upload to App Store Connect (TestFlight)
         if: steps.key.outputs.ok == '1'
