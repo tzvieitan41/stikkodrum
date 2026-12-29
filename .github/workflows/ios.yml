@@ -72,12 +72,12 @@ jobs:
           tail -3 "$RUNNER_TEMP/zb.log"
           APPD=$(find "$RUNNER_TEMP/zipdd/Build/Products" -maxdepth 2 -name App.app | head -1)
           for l in he es pt-BR; do plutil -p "$APPD/$l.lproj/InfoPlist.strings" || { echo "no $l permission texts in the app"; ls "$APPD"; exit 1; }; done
-          # ready for the App Store as it is: only the Team is left to choose. iOS 27 (Zvi's decision) is set after the check
+          # ready for the App Store as it is: only the Team is left to choose. iOS 26 (Zvi's decision, 29 December) is set after the check
           # above, because the Macs here have an older Xcode
-          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = 27.0;/g' "$P/ios/App/App.xcodeproj/project.pbxproj"
+          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = 26.0;/g' "$P/ios/App/App.xcodeproj/project.pbxproj"
           grep -E "IPHONEOS_DEPLOYMENT_TARGET|PRODUCT_BUNDLE_IDENTIFIER|MARKETING_VERSION" "$P/ios/App/App.xcodeproj/project.pbxproj" | sort | uniq -c
           (cd "$RUNNER_TEMP" && rm -f StikkoDrum-iOS.zip && ditto -c -k --keepParent StikkoDrum-iOS StikkoDrum-iOS.zip && ls -la StikkoDrum-iOS.zip)
-          NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app, iOS 27: the same project also goes to the App Store (Any iOS Device, Product, Archive)."
+          NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app, iOS 26 or newer: the same project also goes to the App Store (Any iOS Device, Product, Archive)."
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "not main: the release stays as it is"
           elif gh release view ios-project >/dev/null 2>&1; then
             gh release upload ios-project "$RUNNER_TEMP/StikkoDrum-iOS.zip" --clobber; gh release edit ios-project --notes "$NOTE"
@@ -105,7 +105,7 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone simulator check, run ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
   testflight:
-    # Xcode 27 (the app needs iOS 27, and Apple takes only new SDKs) is on the runner "xcode-27" (Apple silicon). It does not
+    # Xcode 27 (Apple takes only new SDKs) is on the runner "xcode-27" (Apple silicon). It does not
     # wait for the simulator check: an upload only appears in TestFlight, nobody gets it from the App Store by itself
     needs: gate
     if: needs.gate.outputs.upload == 'true' && github.ref == 'refs/heads/main'

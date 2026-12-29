@@ -4,7 +4,7 @@
 #   BUILD_NUMBER  the build number (must grow with every upload to App Store Connect); default 1
 #   AUTOTEST=1    adds scripts/ios-autotest.js: the app opens a song by itself and prints the result to the
 #                 log (only for the simulator check, never in a build for the App Store)
-#   STORE=1       the App Store build: iOS 27 or newer (MIN_IOS). No chip restriction (Zvi's iPhone 16e must be able to install it)
+#   STORE=1       the App Store build: iOS 26 or newer (MIN_IOS; Zvi, 29 December 2026, it was 27). No chip restriction (Zvi's iPhone 16e must be able to install it)
 #                 Needs Xcode 27 (testflight.yml). Not set for the simulator check or the Mac copy, which keep running
 #                 on the Macs GitHub has more of (older Xcode)
 set -euo pipefail
@@ -73,10 +73,10 @@ grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegat
 printf '\n' >> $A/AppDelegate.swift; grep -v '^import ' native/ios/ScnetCore.swift >> $A/AppDelegate.swift
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
 npx cap sync ios
-# App Store build: only a minimum iOS version, no device restriction, so every iPhone and iPad on iOS 27 can install it.
+# App Store build: only a minimum iOS version, no device restriction, so every iPhone and iPad on iOS 26 can install it.
 # Set after the sync: before it, the sync writes ".v27" into CapApp-SPM/Package.swift, which its Swift tools version does not know
 if [ "${STORE:-}" = "1" ]; then
-  MIN_IOS="${MIN_IOS:-27.0}"
+  MIN_IOS="${MIN_IOS:-26.0}"
   sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = ${MIN_IOS};/g" $PBX
   echo "App Store build: iOS ${MIN_IOS}+"
 fi
