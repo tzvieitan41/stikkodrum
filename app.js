@@ -598,8 +598,8 @@ function separateDrums(buf, token){
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
 }
-// ---------------- the bigger drum separation, in the apps only: SCNet (starrytong, MIT), on ONNX Runtime ----------------
-// HtdSep in native/ios (ScnetCore.swift does the network's STFT and pieces; HTDemucs until 1.6.0, and the names here
+// ---------------- the bigger drum separation, in the apps only: SCNet (starrytong, MIT) ----------------
+// HtdSep in native/ios (ScnetCore.swift does the network's STFT and pieces, StikkoNet the network; HTDemucs until 1.6.0, and the names here
 // stayed). It separates better than Open-Unmix (hit F1 73.7 -> 77.7 on 540 songs, 77.8 with HTDemucs, December 2026) but
 // takes longer, so the song can be played once its start is done (earlyPlay below). On Android HtdSep is
 // native/android/StikkoSepPlugin.java, with the same calls, and only on phones that separate a song faster than it plays
@@ -697,6 +697,7 @@ function separateHtd(buf, token, onPart){
         .then(function(h){ S.htdH=h; return HTD.run(S.htdPatient ? {patient:true} : {}); })
         .then(function(r){
           S.htdStats=r && {secs:+(r.secs||0).toFixed(1), model:+(r.model||0).toFixed(1), dsp:+(r.dsp||0).toFixed(2), song:Math.round(n/SEP_SR)};
+          if(S.htdStats && S.htdStats.secs>=1) try{ localStorage.setItem('drumSepStat', JSON.stringify(S.htdStats)); }catch(e){}   // (shown in About)
           console.log('HtdSep: '+Math.round(n/SEP_SR)+' s of song in '+(r && r.secs ? r.secs.toFixed(1) : '?')+' s (network '+(r && r.model ? r.model.toFixed(1) : '?')+' s, the rest '+(r && r.dsp ? r.dsp.toFixed(2) : '?')+' s)');
           return (function fin(tries){ return pull().then(function(){ if(live() && got<n && tries<20) return new Promise(function(ok){ setTimeout(ok, 100); }).then(function(){ return fin(tries+1); }); }); })(0);
         })
@@ -2649,12 +2650,14 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.8.3';
+var APP_VERSION='1.9.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
   if(window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App && Capacitor.Plugins.App.getInfo)
     Capacitor.Plugins.App.getInfo().then(function(i){ $('aboutVer').textContent=t('version')+' '+i.version+' ('+i.build+')'; }).catch(function(){});
+  var q=null; try{ q=JSON.parse(localStorage.getItem('drumSepStat')||'null'); }catch(e){}   // how long the phone's last separation took
+  $('aboutSep').hidden=!(HTD && q && q.secs); if(HTD && q && q.secs) $('aboutSep').textContent=t('aboutSep').replace('{a}', fmt(Math.round(q.secs))).replace('{b}', fmt(q.song));
   $('about').hidden=false;
 }
 $('aboutBtn').addEventListener('click', openAbout);

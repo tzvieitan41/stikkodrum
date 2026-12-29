@@ -687,6 +687,7 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
 <div id="about" class="intro" hidden role="dialog" data-i18n-aria="aboutTitle" aria-label="אודות">
   <div class="introCard aboutCard">
     <h2><span data-i18n="appName">StikkoDrum</span> <span id="aboutVer" class="ver"></span></h2>
+    <p id="aboutSep" class="small" hidden></p>
     <p data-i18n="aboutWhat"></p>
     <h3 data-i18n="aboutPrivacyT"></h3>
     <ul><li data-i18n-html="aboutPriv1"></li><li data-i18n-html="aboutPriv2"></li><li data-i18n-html="aboutPriv3"></li></ul>
@@ -937,7 +938,7 @@ function medianOf(buf, n){ // insertion sort (n is small)
 }
 function percentile(arr, q){
   var n=arr.length; if(!n) return 0; var c;
-  if(n>60000){ c=new Float32Array(60000); for(var i=0;i<60000;i++) c[i]=arr[(Math.random()*n)|0]; }
+  if(n>60000){ c=new Float32Array(60000); for(var i=0,r=1;i<60000;i++){ r=r*16807%2147483647; c[i]=arr[Math.floor(r/2147483647*n)]; } }   // scattered, but always the same places: the same song always gives the same hits
   else c=Float32Array.from(arr);
   c.sort(); return c[Math.min(c.length-1, Math.floor(q*(c.length-1)))];
 }
@@ -1417,23 +1418,53 @@ function earPictures(T, stem, srS, mix, srM){
   for(b=0;b<NLOW;b++){ var w=new Float64Array(n); for(i=0;i<n;i++){ w[i]=A[i*NLOW+b]; low[i*48+b]=Math.round(q(A[i*NLOW+b],G0)); low[i*48+24+b]=Math.round(q(Z[i*NLOW+b],G0)); } lref.push(q(p90(w),G0)); }
   return {n:n, pic:pic, ref:ref, low:low, lref:lref};
 }
+// Matrix times matrix in WebAssembly with SIMD (made by tools/mm.js), about 15 times faster than the same in JavaScript, which
+// takes over where there is no SIMD. MM.f32(n): room for n numbers; mul(a, b, c, m, k, n): c[m][n] = a[m][k] x b[k][n], m a multiple of 4, n of 8.
+var MM=(function(){
+  var ex=null, top=0, js=null, u, a, i;
+  try{ u=atob('AGFzbQEAAAABCgFgBn9/f39/fwADAgEABQMBAAEHDAIDbWVtAgACbW0AAAqiBAGfBAIIfwt7IAVBAnQhDCAEQQJ0IQ0DQEEAIQYDQP0MAAAAAAAAAAAAAAAAAAAAACER/QwAAAAAAAAAAAAAAAAAAAAAIRL9DAAAAAAAAAAAAAAAAAAAAAAhE/0MAAAAAAAAAAAAAAAAAAAAACEU/QwAAAAAAAAAAAAAAAAAAAAAIRX9DAAAAAAAAAAAAAAAAAAAAAAhFv0MAAAAAAAAAAAAAAAAAAAAACEX/QwAAAAAAAAAAAAAAAAAAAAAIRggACAGIA1saiEJIAEgB0ECdGohCiAEIQgDQCAK/QAEACEOIAr9AAQQIQ8gCf0JAgAhECARIBAgDv3mAf3kASERIBIgECAP/eYB/eQBIRIgCSANav0JAgAhECATIBAgDv3mAf3kASETIBQgECAP/eYB/eQBIRQgCSANaiANav0JAgAhECAVIBAgDv3mAf3kASEVIBYgECAP/eYB/eQBIRYgCSANaiANaiANav0JAgAhECAXIBAgDv3mAf3kASEXIBggECAP/eYB/eQBIRggCUEEaiEJIAogDGohCiAIQQFrIggNAAsgAiAGIAxsIAdBAnRqaiELIAsgEf0LBAAgCyAS/QsEECALIAxqIQsgCyAT/QsEACALIBT9CwQQIAsgDGohCyALIBX9CwQAIAsgFv0LBBAgCyAMaiELIAsgF/0LBAAgCyAY/QsEECAGQQRqIgYgA0kNAAsgB0EIaiIHIAVJDQALCw=='); a=new Uint8Array(u.length); for(i=0;i<u.length;i++) a[i]=u.charCodeAt(i); ex=new WebAssembly.Instance(new WebAssembly.Module(a)).exports; }catch(e){ ex=null; }
+  return {
+    free:function(){ top=0; },                       // (all rooms are given back at once)
+    f32:function(n){ if(!ex) return new Float32Array(n);
+      var at=top, end=at+((n*4+15)&~15), have=ex.mem.buffer.byteLength; if(end>have){ ex.mem.grow(Math.ceil((end-have)/65536)); } top=end; return {at:at, n:n}; },
+    view:function(r){ return ex ? new Float32Array(ex.mem.buffer, r.at, r.n) : r; },   // (asked for again after more room was taken: the memory moves)
+    mul:function(A, B, C, m, k, n){
+      if(ex){ ex.mm(A.at, B.at, C.at, m, k, n); return; }
+      C.fill(0); for(var i=0;i<m;i++){ var c=i*n; for(var p=0;p<k;p++){ var v=A[i*k+p], b=p*n; if(v) for(var j=0;j<n;j++) C[c+j]+=v*B[b+j]; } } }
+  };
+})();
 function earNet(D, W){
-  var K=95/255, FB=36, FT=16, out=[], M={}, i, b, f, c;
-  for(var k in W){ var u=atob(W[k][2]), a=new Uint8Array(u.length); for(i=0;i<u.length;i++) a[i]=u.charCodeAt(i); var s=new Int16Array(a.buffer), w=new Float32Array(s.length); for(i=0;i<s.length;i++) w[i]=s[i]*W[k][1]; M[k]=w; }
-  function conv(x, ci, H, w, co, V, B, y){   // 3 by 3, with zeros around the picture, then what is below zero goes
-    var W2=w+2, Z=new Float32Array(ci*(H+2)*W2), o, q, h, t, p, v; for(q=0;q<ci;q++) for(h=0;h<H;h++) Z.set(x.subarray((q*H+h)*w,(q*H+h+1)*w), (q*(H+2)+h+1)*W2+1);
-    y.fill(0); for(o=0;o<co;o++){ var yo=o*H*w; for(q=0;q<ci;q++){ var k=(o*ci+q)*9, a=V[k], b=V[k+1], c=V[k+2], d=V[k+3], e=V[k+4], f=V[k+5], g=V[k+6], l=V[k+7], m=V[k+8];
-      for(h=0;h<H;h++){ p=yo+h*w; var z=(q*(H+2)+h)*W2, z1=z+W2, z2=z1+W2; for(t=0;t<w;t++) y[p+t]+=a*Z[z+t]+b*Z[z+t+1]+c*Z[z+t+2]+d*Z[z1+t]+e*Z[z1+t+1]+f*Z[z1+t+2]+g*Z[z2+t]+l*Z[z2+t+1]+m*Z[z2+t+2]; } }
-      for(p=yo;p<yo+H*w;p++){ v=y[p]+B[o]; y[p]=v>0?v:0; } } }
-  function pool(x, ch, H, w, ph, pw, y){ var H2=H/ph, w2=w/pw; for(var q=0;q<ch;q++) for(var h=0;h<H2;h++) for(var t=0;t<w2;t++){ var m=0; for(var r=0;r<ph;r++) for(var s=0;s<pw;s++){ var v=x[(q*H+h*ph+r)*w+t*pw+s]; if(v>m) m=v; } y[(q*H2+h)*w2+t]=m; } }
-  function dense(x, V, B, relu){ var m=B.length, n=x.length, y=new Float32Array(m); for(var o=0;o<m;o++){ var s=B[o], z=o*n; for(var i=0;i<n;i++) s+=V[z+i]*x[i]; y[o]=relu&&s<0?0:s; } return y; }
-  var a1=M['c1.bias'].length, a2=M['c2.bias'].length, a3=M['c3.bias'].length, X=new Float32Array(3*FB*FT), Y1=new Float32Array(a1*FB*FT), P1=new Float32Array(a1*18*FT), Y2=new Float32Array(a2*18*FT), P2=new Float32Array(a2*9*8), Y3=new Float32Array(a3*9*8), L=new Float32Array(72), at=FB*FT;
-  for(i=0;i<D.n;i++){
-    for(b=0;b<FB;b++) for(f=0;f<FT;f++){ c=b*FT+f; var s0=D.pic[0][i*at+c]*K, m0=D.pic[1][i*at+c]*K; X[c]=Math.max(-3.5,(s0-60)/25); X[at+c]=Math.max(-3.5,(s0-D.ref[0][b]*K)/20+1); X[2*at+c]=Math.max(-3.5,(m0-D.ref[1][b]*K)/20+1); }
-    for(b=0;b<24;b++){ var p=D.low[i*48+b]*K, q=D.low[i*48+24+b]*K; L[b]=Math.max(-3.5,(p-60)/25); L[24+b]=Math.max(-3.5,(p-q)/20); L[48+b]=Math.max(-3.5,(p-D.lref[b]*K)/20+1); }
-    conv(X,3,FB,FT,a1,M['c1.weight'],M['c1.bias'],Y1); pool(Y1,a1,FB,FT,2,1,P1); conv(P1,a1,18,FT,a2,M['c2.weight'],M['c2.bias'],Y2); pool(Y2,a2,18,FT,2,2,P2); conv(P2,a2,9,8,a3,M['c3.weight'],M['c3.bias'],Y3);
-    var h=dense(Y3,M['f.weight'],M['f.bias'],true), l=dense(L,M['l.weight'],M['l.bias'],true), j=new Float32Array(h.length+l.length); j.set(h); j.set(l,h.length);
-    out.push(Array.prototype.map.call(dense(j,M['o.weight'],M['o.bias'],false),function(v){ return 1/(1+Math.exp(-v)); })); }
+  var K=95/255, FB=36, FT=16, G=8, at=FB*FT, n=D.n, M={}, R={}, out=[], i, b, f, c, k, o, q, g;
+  MM.free();
+  for(k in W){ var u=atob(W[k][2]), a=new Uint8Array(u.length); for(i=0;i<u.length;i++) a[i]=u.charCodeAt(i); var s=new Int16Array(a.buffer), w=new Float32Array(s.length); for(i=0;i<s.length;i++) w[i]=s[i]*W[k][1]; M[k]=w; R[k]=MM.f32(w.length); }
+  var a1=M['c1.bias'].length, a2=M['c2.bias'].length, a3=M['c3.bias'].length, nf=M['f.bias'].length, nl=M['l.bias'].length, no=12;   // (nine answers, in twelve rows)
+  M['o.weight']=(function(v){ var x=new Float32Array(no*(nf+nl)); x.set(v); return x; })(M['o.weight']); R['o.weight']=MM.f32(M['o.weight'].length);
+  // every layer: what goes in (B), what comes out (C). A picture lies with a frame of zeros around it, so a 3 by 3 convolution is one
+  // multiplication: the nine neighbours of every point are the same picture, moved (what falls on the frame is not used)
+  function layer(ci, H, w, co){ var W2=w+2, N=(H*W2+7)&~7, S=(H+2)*W2; return {ci:ci, H:H, w:w, W2:W2, N:N, S:S, co:co, x:new Float32Array(ci*S+N+W2), B:MM.f32(ci*9*N), C:MM.f32(co*N)}; }
+  var L=[layer(3,FB,FT,a1), layer(a1,18,FT,a2), layer(a2,9,8,a3)], F={B:MM.f32(a3*72*G), C:MM.f32(nf*G)}, P={B:MM.f32(72*G), C:MM.f32(nl*G)}, O={B:MM.f32((nf+nl)*G), C:MM.f32(no*G)};
+  for(k in M) MM.view(R[k]).set(M[k]);
+  L.concat([F,P,O]).forEach(function(l){ l.b=MM.view(l.B); l.c=MM.view(l.C); });
+  // the convolution, what is below zero goes, and of every ph by pw points the largest goes on: into the next picture y (or, at the end, column g of y)
+  function conv(l, name, ph, pw, y, g){
+    var b=l.b, x=l.x, z=l.c, V=M[name+'.bias'], N=l.N, r=0, q, dy, dx, h, t, i, j;
+    for(q=0;q<l.ci;q++) for(dy=0;dy<3;dy++) for(dx=0;dx<3;dx++,r+=N){ var from=q*l.S+dy*l.W2+dx; b.set(x.subarray(from,from+N),r); }   // (x begins one place late)
+    MM.mul(R[name+'.weight'], l.B, l.C, l.co, l.ci*9, N);
+    var H2=l.H/ph, w2=l.w/pw, S=(H2+2)*(w2+2);
+    for(q=0;q<l.co;q++) for(h=0;h<H2;h++) for(t=0;t<w2;t++){ var m=-V[q], at0=q*N+h*ph*l.W2+1+t*pw; for(i=0;i<ph;i++) for(j=0;j<pw;j++){ var v=z[at0+i*l.W2+j]; if(v>m) m=v; } m+=V[q];
+      if(g===undefined) y[1+q*S+(h+1)*(w2+2)+t+1]=m; else y[((q*H2+h)*w2+t)*G+g]=m; } }
+  var X=L[0].x;
+  for(i=0;i<n;i+=G){                                 // eight attacks at a time
+    F.b.fill(0); P.b.fill(0);
+    for(g=0;g<G && i+g<n;g++){ var j=i+g;
+      for(b=0;b<FB;b++) for(f=0;f<FT;f++){ c=b*FT+f; q=1+(b+1)*18+f+1; var s0=D.pic[0][j*at+c]*K, m0=D.pic[1][j*at+c]*K; X[q]=Math.max(-3.5,(s0-60)/25); X[684+q]=Math.max(-3.5,(s0-D.ref[0][b]*K)/20+1); X[1368+q]=Math.max(-3.5,(m0-D.ref[1][b]*K)/20+1); }   // (684: 38 by 18, one picture)
+      for(b=0;b<24;b++){ var p=D.low[j*48+b]*K, z=D.low[j*48+24+b]*K; P.b[b*G+g]=Math.max(-3.5,(p-60)/25); P.b[(24+b)*G+g]=Math.max(-3.5,(p-z)/20); P.b[(48+b)*G+g]=Math.max(-3.5,(p-D.lref[b]*K)/20+1); }
+      conv(L[0],'c1',2,1,L[1].x); conv(L[1],'c2',2,2,L[2].x); conv(L[2],'c3',1,1,F.b,g); }
+    MM.mul(R['f.weight'],F.B,F.C,nf,a3*72,G); MM.mul(R['l.weight'],P.B,P.C,nl,72,G);
+    for(q=0;q<nf;q++) for(g=0;g<G;g++) O.b[q*G+g]=Math.max(0,F.c[q*G+g]+M['f.bias'][q]);
+    for(q=0;q<nl;q++) for(g=0;g<G;g++) O.b[(nf+q)*G+g]=Math.max(0,P.c[q*G+g]+M['l.bias'][q]);
+    MM.mul(R['o.weight'],O.B,O.C,no,nf+nl,G);
+    for(g=0;g<G && i+g<n;g++){ o=[]; for(q=0;q<9;q++) o.push(1/(1+Math.exp(-(O.c[q*G+g]+M['o.bias'][q])))); out.push(o); } }
   return out;
 }
 
