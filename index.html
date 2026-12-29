@@ -160,7 +160,7 @@ body.recording header,body.recording .side>*,body.recording .wrap>:not(#stage):n
 .practice[hidden]{display:none}
 .pbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);font:inherit;font-size:14px;font-weight:600;padding:0 10px}
 .pbtn svg{width:19px;height:19px;flex:0 0 auto;color:var(--accent2)}
-.pbtn b{color:var(--accent2)}
+.pbtn b{color:var(--accent2)} .pbtn:disabled{color:var(--muted)} .pbtn:disabled svg,.pbtn:disabled b{opacity:.45}
 .pbtn.on{border-color:var(--accent);background:rgba(245,165,36,.1)}
 .pbtn[aria-pressed="true"]{border-color:var(--accent);background:rgba(245,165,36,.14);color:var(--accent2)}
 .progress{display:flex;align-items:center;gap:10px;direction:ltr}
