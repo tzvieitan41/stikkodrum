@@ -12,10 +12,9 @@ cd "$(dirname "$0")/.."
 BUILD="${BUILD_NUMBER:-1}"
 VERSION="$(node -p "require('./package.json').version")"
 bash scripts/build-www.sh
-# the bigger drum separation (models/scnet/README.md), compiled for Core ML here so the app loads it at once, and the hit
-# model for its drum tracks
+# the bigger drum separation (models/scnet/README.md), and the hit model for its drum tracks
 mkdir -p www/models/htd www/models/scnet && cp models/htd/hits.json www/models/htd/
-xcrun coremlcompiler compile models/scnet/scnet.mlpackage www/models/scnet/ && cp models/scnet/LICENSE www/models/scnet/ && du -sh www/models/scnet
+cp models/scnet/scnet-drums-q8.onnx models/scnet/LICENSE www/models/scnet/ && du -sh www/models/scnet
 if [ "${AUTOTEST:-}" = "1" ]; then
   cp scripts/ios-autotest.js www/autotest.js
   perl -0pi -e 's#</body>#<script src="autotest.js"></script>\n</body>#' www/index.html
@@ -50,7 +49,8 @@ cp native/ios/InfoPlist.xcstrings $A/InfoPlist.xcstrings
 perl -i -ne 'print; if(/capacitor\.config\.json/){ s/50379B222058CBB4000EE86E/57A1CC0000000000000000A1/g; s/50379B232058CBB4000EE86E/57A1CC0000000000000000B1/g; s/capacitor\.config\.json/InfoPlist.xcstrings/g; s/text\.json;/text.json.xcstrings;/; print }' $PBX
 perl -0pi -e 's/(knownRegions = \(\s*en,\s*Base,\n)/$1\t\t\t\the,\n\t\t\t\tes,\n\t\t\t\t"pt-BR",\n/' $PBX
 [ "$(grep -c 'InfoPlist.xcstrings' $PBX)" = 4 ] && grep -q '"pt-BR",' $PBX || { echo "the string catalog did not get into the project"; exit 1; }
-# Apple's privacy manifest: no tracking, nothing collected, and why the Filesystem plugin reads a file's dates
+# Apple's privacy manifest: no tracking, nothing collected, and why the Filesystem plugin reads a file's dates and ONNX Runtime
+# the time since the phone started (it measures how long things take)
 cp native/ios/PrivacyInfo.xcprivacy $A/PrivacyInfo.xcprivacy
 perl -i -ne 'print; if(/capacitor\.config\.json/){ s/50379B222058CBB4000EE86E/57A1CC0000000000000000A2/g; s/50379B232058CBB4000EE86E/57A1CC0000000000000000B2/g; s/capacitor\.config\.json/PrivacyInfo.xcprivacy/g; s/text\.json;/text.xml;/; print }' $PBX
 [ "$(grep -c 'PrivacyInfo.xcprivacy' $PBX)" = 4 ] || { echo "the privacy manifest did not get into the project"; exit 1; }
@@ -66,13 +66,22 @@ if [ -n "${BUNDLE_ID:-}" ]; then sed -i '' -E "s/PRODUCT_BUNDLE_IDENTIFIER = com
 for f in $A/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/ios/AppIcon-1024.png "$f"; done
 for f in $A/Assets.xcassets/Splash.imageset/*.png; do cp native/ios/splash-2732.png "$f"; done
 # sound plays with the silent switch on (it is a music app), and the screen stays on while the app is open
-perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport CoreML\nimport Accelerate\nimport StoreKit\n/' $A/AppDelegate.swift
+perl -0pi -e 's/import UIKit\n/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport StikkoOrt\nimport Accelerate\nimport StoreKit\n/' $A/AppDelegate.swift
 perl -0pi -e 's/(didFinishLaunchingWithOptions launchOptions: \[UIApplication\.LaunchOptionsKey: Any\]\?\) -> Bool \{\n)/$1        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n        application.isIdleTimerDisabled = true\n/' $A/AppDelegate.swift
 grep -n "AVAudioSession\|isIdleTimerDisabled\|import AVFoundation" $A/AppDelegate.swift
 # our own native code (the Music library picker, the drum separation)
 printf '\n' >> $A/AppDelegate.swift; grep -v '^import ' native/ios/ScnetCore.swift >> $A/AppDelegate.swift
 printf '\n' >> $A/AppDelegate.swift; cat native/ios/StikkoNative.swift >> $A/AppDelegate.swift
 npx cap sync ios
+# Microsoft's ONNX Runtime (MIT; Zvi agreed on 29 December 2026), which runs the drum separation: a Swift package of our own
+# beside the one the sync writes for the plugins, and added to it
+cp -R native/ios/StikkoOrt ios/App/StikkoOrt; bash scripts/ort-ios.sh ios/App/StikkoOrt; rm -rf ios/App/StikkoOrt/mac
+node -e "
+const f='ios/App/CapApp-SPM/Package.swift', fs=require('fs'); let s=fs.readFileSync(f,'utf8');
+const put=(re, line)=>{ if(!re.test(s)) throw new Error('Package.swift changed: '+re); s=s.replace(re, (m,i)=>i+line+',\n'+m); };
+put(/^( *)\.package\(url: [^\n]*capacitor-swift-pm/m, '.package(name: \"StikkoOrt\", path: \"../StikkoOrt\")');
+put(/^( *)\.product\(name: .Capacitor., package: .capacitor-swift-pm.\)/m, '.product(name: \"StikkoOrt\", package: \"StikkoOrt\")');
+fs.writeFileSync(f, s); console.log(s);"
 # App Store build: only a minimum iOS version, no device restriction, so every iPhone and iPad on iOS 26 can install it.
 # Set after the sync: before it, the sync writes ".v27" into CapApp-SPM/Package.swift, which its Swift tools version does not know
 if [ "${STORE:-}" = "1" ]; then

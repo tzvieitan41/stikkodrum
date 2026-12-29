@@ -569,8 +569,7 @@ function separateDrums(buf, token){
     });
   }).catch(function(e){ console.warn('separation unavailable',e); S.sepWhy='unavailable: '+(e&&e.message||e); return null; });
 }
-// ---------------- the bigger drum separation, in the apps only: SCNet (starrytong, MIT), on Core ML on the iPhone and
-// on ONNX Runtime on Android ----------------
+// ---------------- the bigger drum separation, in the apps only: SCNet (starrytong, MIT), on ONNX Runtime ----------------
 // HtdSep in native/ios (ScnetCore.swift does the network's STFT and pieces; HTDemucs until 1.6.0, and the names here
 // stayed). It separates better than Open-Unmix (hit F1 73.7 -> 77.7 on 540 songs, 77.8 with HTDemucs, December 2026) but
 // takes longer, so the song can be played once its start is done (earlyPlay below). On Android HtdSep is
@@ -2535,7 +2534,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.7.2';
+var APP_VERSION='1.8.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

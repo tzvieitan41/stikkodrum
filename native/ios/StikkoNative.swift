@@ -89,19 +89,19 @@ public class MusicPickerPlugin: CAPPlugin, CAPBridgedPlugin, MPMediaPickerContro
     }
 }
 
-// HtdSep: the drum track by SCNet (starrytong, MIT) on Core ML (native/ios/ScnetCore.swift), the bigger separation of
-// the iPhone app. The model is compiled into the app (public/models/scnet/scnet.mlmodelc, scripts/build-ios.sh). Until
+// HtdSep: the drum track by SCNet (starrytong, MIT) on ONNX Runtime (native/ios/ScnetCore.swift), the bigger separation of
+// the iPhone app. The network is in the app (public/models/scnet/scnet-drums-q8.onnx, scripts/build-ios.sh). Until
 // 1.6.0 it was HTDemucs, and the name stayed; the Android app has the same network and the same calls (StikkoSepPlugin).
 // The song comes in 16-bit pieces as base64. The drums go back as files (16-bit, left then right), one per piece of
 // the song as it is done, read by the page with fetch: no big text through the bridge (Xcode's log printed all of
 // it, which made the app crawl when run from Xcode, 0.24.x).
-//   available()            -> {ok, why, tag}   (iOS 17, the model in the app, 4 GB of memory or more)
+//   available()            -> {ok, why, tag}   (the model in the app, 4 GB of memory or more)
 //   begin({n})              a song of n samples at 44.1 kHz (stereo)
 //   put({at, l, r})         samples from at, each channel base64 of 16-bit little-endian
-//   run()                  -> {secs, load, model, dsp} when the whole song is done; event "ready" {n} after each piece
+//   run()                  -> {secs, load, model, dsp, threads} when the whole song is done; event "ready" {n} after each piece
 //   parts({from})          -> {parts: [{from, to, url}]}: the drums files from sample `from` on
 //   end()                   stops and frees the song and its files (the model stays loaded)
-// While the app is not in front (another app, the screen locked) the separation waits: the GPU is not ours then.
+// In the background (another app, the screen locked) the separation waits: iOS stops the app there anyway.
 // StikkoReview: Apple's own window for rating the app. When to ask is decided in app.js (rateTick); whether it is shown
 // is decided by iOS (at most three times a year for each person, never in TestFlight), and it doesn't tell.
 @objc(StikkoReviewPlugin)
@@ -133,13 +133,13 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
     private var n = 0, gen = 0, active = true
     private var done: [(from: Int, to: Int, url: String)] = []
     private let lock = NSLock(), work = DispatchQueue(label: "htd", qos: .userInitiated)
-    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/scnet/scnet.mlmodelc") }
+    private var url: URL? { Bundle.main.resourceURL?.appendingPathComponent("public/models/scnet/scnet-drums-q8.onnx") }
     private var dir: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("htd-parts") }
 
     override public func load() {
         let nc = NotificationCenter.default
-        nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(true) }
-        nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(false) }
+        nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(true) }
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in self?.setActive(false) }
         try? FileManager.default.removeItem(at: dir)   // what a closed app left
     }
     private func setActive(_ a: Bool) { lock.lock(); active = a; lock.unlock() }
@@ -148,16 +148,9 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func available(_ call: CAPPluginCall) {
         var why = ""
-        #if targetEnvironment(simulator) && arch(x86_64)
-        // GitHub's Intel Macs: the simulator check goes the Open-Unmix way there, as phones with little memory do; the
-        // Swift code is checked by itself (scnet-swift.yml)
-        why = "Intel simulator"
-        #endif
-        if !why.isEmpty {}
-        else if #unavailable(iOS 17.0) { why = "iOS" }
-        else if url == nil || !FileManager.default.fileExists(atPath: url!.path) { why = "no model" }
+        if url == nil || !FileManager.default.fileExists(atPath: url!.path) { why = "no model" }
         else if ProcessInfo.processInfo.physicalMemory < 3_500_000_000 { why = "memory" }
-        call.resolve(["ok": why.isEmpty, "why": why, "tag": "scnc1-"])   // (tag: stored drum tracks and hits, apart for each network)
+        call.resolve(["ok": why.isEmpty, "why": why, "tag": "scno1-"])   // (tag: stored drum tracks and hits, apart for each network)
     }
     private func free() {   // with the lock held
         for p in [inL, inR, outL, outR] { p?.deallocate() }
@@ -198,21 +191,18 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
         work.async {
             do {
                 let t0 = Date()
-                #if targetEnvironment(simulator)
-                let units = MLComputeUnits.cpuOnly   // GitHub's Macs have no GPU for the simulator
-                #else
-                let units = MLComputeUnits.cpuAndGPU  // the fastest on the iPhone 16e; the Neural Engine closed the app
-                #endif
                 if self.sep == nil, let u = self.url {
-                    // the GPU's numbers are compared with the processor's once for each version of iOS
-                    let mark = "scnet1 " + ProcessInfo.processInfo.operatingSystemVersionString, kept = UserDefaults.standard
-                    self.sep = try ScnetSeparator(compiled: u, units: units, trusted: kept.string(forKey: "scnetGPU") == mark) { kept.set(mark, forKey: "scnetGPU") }
+                    // how many threads are fastest is found on the first song, once for each version of iOS (ScnetCore.swift)
+                    let mark = "scnetThreads " + ProcessInfo.processInfo.operatingSystemVersionString, kept = UserDefaults.standard
+                    let known = kept.integer(forKey: mark), cores = ProcessInfo.processInfo.activeProcessorCount
+                    let all = [4, 3, 6, 2].filter { $0 <= max(2, cores) }   // (the likeliest first: the song can be played after four pieces)
+                    self.sep = try ScnetSeparator(model: u.path, threads: known > 0 ? [known] : all) { kept.set($0, forKey: mark) }
                 }
                 guard let sep = self.sep else { throw NSError(domain: "Htd", code: 3, userInfo: [NSLocalizedDescriptionKey: "no model"]) }
                 let load = -t0.timeIntervalSinceNow, m0 = sep.modelSecs, d0 = sep.dspSecs
                 print("HtdSep: model ready in", load, "s; separating", k, "samples")
                 var prev = 0, tries = 0
-                // wait while the app is not in front (true: go on; false: this song was stopped)
+                // wait while the app is in the background (true: go on; false: this song was stopped)
                 let waitActive: () -> Bool = {
                     while self.live(my) && !self.isActive() { Thread.sleep(forTimeInterval: 0.3) }
                     return self.live(my)
@@ -221,7 +211,6 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                     tries += 1
                     print("HtdSep: piece failed (try \(tries)):", err)
                     if !self.isActive() { return waitActive() }    // sent to the background mid-piece: again once back
-                    if tries == 2 { do { try sep.useProcessor(); print("HtdSep: on the processor from here on") } catch { return false } }
                     return tries <= 3 && self.live(my)
                 }) { r in
                     tries = 0
@@ -238,7 +227,7 @@ public class HtdSepPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let model = sep.modelSecs - m0, dsp = sep.dspSecs - d0, secs = -t0.timeIntervalSinceNow
                 print("HtdSep: done in", secs, "s (network", model, "s, our part", dsp, "s)")
-                self.live(my) ? call.resolve(["secs": secs, "load": load, "model": model, "dsp": dsp]) : call.reject("stopped", "STOPPED")
+                self.live(my) ? call.resolve(["secs": secs, "load": load, "model": model, "dsp": dsp, "threads": sep.threads]) : call.reject("stopped", "STOPPED")
             } catch { call.reject(String(describing: error), "FAILED") }
         }
     }

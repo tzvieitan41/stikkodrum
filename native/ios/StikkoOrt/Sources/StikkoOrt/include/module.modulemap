@@ -1,0 +1,4 @@
+module StikkoOrt {
+    header "stikko_ort.h"
+    export *
+}

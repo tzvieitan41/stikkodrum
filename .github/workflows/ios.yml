@@ -152,7 +152,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" archive CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" > "$RUNNER_TEMP/ar.log" 2>&1 \
             || { grep -n "error:" "$RUNNER_TEMP/ar.log" | head -40; tail -20 "$RUNNER_TEMP/ar.log"; exit 1; }
           A=$(ls -d "$RUNNER_TEMP"/App.xcarchive/Products/Applications/*.app)
-          ls "$A" | head -60; [ -f "$A/PrivacyInfo.xcprivacy" ] || { echo "no privacy manifest in the app"; exit 1; }
+          du -sh "$A" "$A/App"; ls "$A" | head -60; [ -f "$A/PrivacyInfo.xcprivacy" ] || { echo "no privacy manifest in the app"; exit 1; }
           plutil -p "$A/Info.plist" | grep -E "ShortVersion|BundleVersion|MinimumOS|DTSDKName|DTXcode"
       - name: Sign and upload to App Store Connect (TestFlight)
         if: steps.key.outputs.ok == '1'
