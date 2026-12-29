@@ -102,8 +102,11 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone simulator check, run ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
   testflight:
-    needs: simulator
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    # Xcode 27 (the app needs iOS 27, and Apple takes only new SDKs) is on the runner "xcode-27" (Apple silicon). It does not
+    # wait for the simulator check: an upload only appears in TestFlight, nobody gets it from the App Store by itself
+    needs: gate
+    if: needs.gate.outputs.build == 'true' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
@@ -123,15 +126,34 @@ jobs:
         with: { node-version: 22 }
       - name: Make the iPhone project
         if: steps.key.outputs.ok == '1'
-        run: npm install --no-audit --no-fund && STORE=1 BUILD_NUMBER=${{ github.run_number }} bash scripts/build-ios.sh
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          # the newest finished Xcode 27 on this Mac (betas and release candidates are not taken by the App Store)
+          X=$(ls -d /Applications/Xcode_27*.app | grep -viE "beta|candidate" | while read -r x; do [ -L "$x" ] || echo "$x"; done | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version && xcodebuild -showsdks | grep -i iphoneos
+          npm install --no-audit --no-fund
+          STORE=1 BUILD_NUMBER=${{ github.run_number }} bash scripts/build-ios.sh
+          cat ios/App/CapApp-SPM/Package.swift | head -20
+      - name: Build (unsigned)
+        if: steps.key.outputs.ok == '1'
+        run: |
+          set -o pipefail
+          # signed only in the next step, with the distribution certificate that Apple keeps: signing here too would make a
+          # new development certificate in the account on every run
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" archive CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" > "$RUNNER_TEMP/ar.log" 2>&1 \
+            || { grep -n "error:" "$RUNNER_TEMP/ar.log" | head -40; tail -20 "$RUNNER_TEMP/ar.log"; exit 1; }
+          A=$(ls -d "$RUNNER_TEMP"/App.xcarchive/Products/Applications/*.app)
+          ls "$A" | head -60; [ -f "$A/PrivacyInfo.xcprivacy" ] || { echo "no privacy manifest in the app"; exit 1; }
+          plutil -p "$A/Info.plist" | grep -E "ShortVersion|BundleVersion|MinimumOS|DTSDKName|DTXcode"
       - name: Sign and upload to App Store Connect (TestFlight)
         if: steps.key.outputs.ok == '1'
         run: |
           set -o pipefail
-          K="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"; printf '%s\n' "$ASC_KEY_P8" > "$K"
+          K="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"; printf '%s\n' "$ASC_KEY_P8" > "$K"; trap 'rm -f "$K"' EXIT
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/App.xcarchive" archive "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic | tail -40
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -144,6 +166,5 @@ jobs:
           </dict></plist>
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
-            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" | tail -40
-          rm -f "$K"
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" 2>&1 | tail -60
           echo "Uploaded build ${{ github.run_number }}; it shows in App Store Connect > TestFlight after Apple processes it (about 15 minutes)"
