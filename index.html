@@ -217,6 +217,13 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .srcBtn{display:flex;align-items:center;gap:12px;width:100%;text-align:start;background:var(--panel2);border:1px solid var(--line);border-radius:14px;color:var(--text);font:inherit;padding:12px 14px;margin-top:10px}
 .srcBtn svg{width:26px;height:26px;flex:0 0 auto;color:var(--accent2)}
 .srcBtn b{display:block;font-size:16px}
+.learnList{display:flex;flex-direction:column;gap:8px}
+.learnCard{display:block;width:100%;border:0;border-radius:14px;background:#fff;color:#1a1a1f;font:inherit;padding:9px 12px 4px;text-align:start}
+.learnCard:active{background:#fff3df}
+.learnCard span{display:flex;justify-content:space-between;align-items:baseline}
+.learnCard small{color:#8a6a2a;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.learnCard canvas{display:block;width:100%;direction:ltr}
+.learnSelf{border:0;background:none;color:var(--accent2);font:inherit;padding:10px;min-height:44px}
 .srcBtn small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
 .sheetHead .nav{display:flex;align-items:center;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;color:var(--muted)}
 .sheetHead .nav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:20px}
@@ -618,6 +625,11 @@ body.drumMode #tempoTag{top:calc(env(safe-area-inset-top) + 56px);inset-inline-s
   <button type="button" id="setAbout" class="aboutLink" data-i18n="aboutLink">אודות, פרטיות ורישיונות</button>
 </div>
 
+<div id="learnSheet" class="sheet learnSheet" hidden role="dialog" data-i18n-aria="learnTitle" aria-label="מה מתרגלים?">
+  <div class="sheetHead"><strong data-i18n="learnTitle">מה מתרגלים?</strong><button type="button" id="learnDone" class="done" data-i18n="cancel">ביטול</button></div>
+  <div id="learnList" class="learnList"></div>
+  <button type="button" id="learnSelf" class="learnSelf" data-i18n="learnSelf">לסמן קטע לבד, מכאן</button>
+</div>
 <div id="expSheet" class="sheet expSheet" hidden role="dialog" data-i18n-aria="expTitle" aria-label="ייצוא תווים">
   <div class="sheetHead"><strong data-i18n="expTitle">ייצוא תווים</strong><button type="button" id="expDone" class="done" data-i18n="done">סיום</button></div>
   <div id="expPages" class="expPages" role="img" tabindex="0"></div>
@@ -1625,6 +1637,7 @@ function trackBars(hits, dur){
 <script src="app.js"></script>
 <script src="notation.js"></script>
 <script src="sheet.js"></script>
+<script src="learn.js"></script>
 <script src="kit3d.js"></script>
 </body>
 </html>

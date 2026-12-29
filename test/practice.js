@@ -13,7 +13,7 @@ const {chromium}=require('playwright');
  await p.click('#playBtn'); await p.waitForTimeout(600);
  const a1=await p.evaluate(()=>heardPos(performance.now())); await p.waitForTimeout(2000); const a2=await p.evaluate(()=>heardPos(performance.now()));
  // loop: mark start now, end ~2.5 s of song later
- await p.click('#loopBtn'); const A=await p.evaluate(()=>__drum.loop.a);
+ await p.click('#loopBtn'); if(await p.evaluate(()=>!document.getElementById('learnSheet').hidden)) await p.click('#learnSelf'); const A=await p.evaluate(()=>__drum.loop.a);
  await p.waitForTimeout(3400); await p.click('#loopBtn');
  const L=await p.evaluate(()=>({a:__drum.loop.a, b:__drum.loop.b, label:document.getElementById('loopLbl').textContent, band:!document.getElementById('loopBand').hidden}));
  const seen=[]; for(let i=0;i<30;i++){ await p.waitForTimeout(200); seen.push(+(await p.evaluate(()=>heardPos(performance.now()))).toFixed(2)); }
