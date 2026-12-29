@@ -747,11 +747,11 @@ function separatePool(mix, token){
       S.sepWorkers=S.sepWorkers.filter(function(x){ return x!==w; });
       console.warn('separation worker stopped', why);
       if(!S.sepWorkers.length){
-        if(tries>=2) return end(null, why);
+        if(tries>=2 || ++falls>30) return end(null, why);   // (tries: since the last piece that came out)
         // a new worker: it asks again for an engine or a model that did not come down, or, if they were already at work
         // (out of memory, or WebKit's own fault), it goes on alone from the piece that failed
         tries++; more=done>0 || loadP>=0.18;
-        setTimeout(function(){ if(finished) return; if(token!==S.fileToken){ finished=true; return res(null); } spawn(); }, 1500*tries);
+        setTimeout(function(){ if(finished) return; if(token!==S.fileToken){ finished=true; return res(null); } spawn(); }, done ? 200 : 1500*tries);
         return;
       }
       S.sepWorkers.forEach(function(x){ if(x.cur<0) give(x); });
@@ -760,13 +760,13 @@ function separatePool(mix, token){
       var a=starts[m.idx], yL=m.yL, yR=m.yR, n=yL.length, b=a+n, i, f;
       for(i=0;i<n;i++){ f=1; if(a!==0 && i<SEP_OVL) f=(i+0.5)/SEP_OVL; if(b<length && i>=n-SEP_OVL) f=Math.min(f,(n-i-0.5)/SEP_OVL);
         outL[a+i]+=yL[i]*f; outR[a+i]+=yR[i]*f; }
-      done++; overlay(true, t('separating'), 0.05+0.75*(0.18+0.8*done/total));
+      done++; tries=0; overlay(true, t('separating'), 0.05+0.75*(0.18+0.8*done/total));
       if(done===total) return end(stem);
       give(w);
     }
     // the first copy starts alone: the first time, it downloads the model and keeps it on the phone, and the
     // others then load it from there (and their start-up memory does not all land at once)
-    var more=false, tries=0;
+    var more=false, tries=0, falls=0;
     function spawn(){
       var w; try{ w=new Worker('separator-worker.js'); }catch(e){ if(!S.sepWorkers.length) end(null, 'worker: '+e.message); return; }
       w.cur=-1; S.sepWorkers.push(w);
