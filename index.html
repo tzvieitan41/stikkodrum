@@ -1079,14 +1079,14 @@ function classify(frames, spec, Sp, env){
   if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.context) ev.forEach(function(e,i){ e.xc=ctxVec(ev, i, MODEL.gapCap||1); });
   // a song-relative model (MODEL.rel) also hears how each attack differs from this song's own snare and kick
   var EP = null, EI = self.__ear; self.__ear=null;
-  if(EI && ev.length){ EP=earNet(earPictures(ev.map(function(e){ return e.t*HOP/SR; }), EI.stem, EI.sr, EI.mix, EI.msr), MODEL.ear); EI=null; }
+  if(EI && ev.length){ var KE=MODEL.song?{E:[],R:[]}:null; EP=earNet(earPictures(ev.map(function(e){ return e.t*HOP/SR; }), EI.stem, EI.sr, EI.mix, EI.msr), MODEL.ear, KE); EI=null; }
   if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.rel) relVecs(ev, EP);
   var PRS = EP || ((STEM && USE_MODEL && typeof MODEL!=='undefined') ? ev.map(function(e){ return mlp(e.xc||e.xr||e.x); }) : null);
   // some drums can come from a second, plain network (MODEL.base, its own thresholds): each drum from the one that
   // reads it best on held-out drummers. MODEL.th then holds, per drum, the threshold of the network it comes from.
   if(PRS && !EP && MODEL.base) ev.forEach(function(e,i){ var pb=mlp(e.x, MODEL.base); MODEL.base.use.forEach(function(c){ PRS[i][c]=pb[c]; }); });
   if(PRS) ev.forEach(function(e,i){ e.p=PRS[i]; });
-  self.__raw = PRS && MODEL.second ? {ev:ev, P:PRS.map(function(p){ return p.map(function(v){ return Math.round(v*100)/100; }); })} : null;
+  self.__raw = PRS && MODEL.second ? {ev:ev, song:KE, P:PRS.map(function(p){ return p.map(function(v){ return Math.round(v*100)/100; }); })} : null;
   if(PRS && MODEL.th && MODEL.tomRun) tomRun(ev, PRS, MODEL.th, MODEL.tomRun);
   if(PRS && MODEL.th && MODEL.pulse) steadyCymbals(ev, PRS, MODEL.th, MODEL.pulse);
 
@@ -1448,10 +1448,11 @@ var MM=(function(){
       C.fill(0); for(var i=0;i<m;i++){ var c=i*n; for(var p=0;p<k;p++){ var v=A[i*k+p], b=p*n; if(v) for(var j=0;j<n;j++) C[c+j]+=v*B[b+j]; } } }
   };
 })();
-function earNet(D, W){
+function unpack(v){ var u=atob(v[2]), a=new Uint8Array(u.length), i; for(i=0;i<u.length;i++) a[i]=u.charCodeAt(i); var s=new Int16Array(a.buffer), w=new Float32Array(s.length); for(i=0;i<s.length;i++) w[i]=s[i]*v[1]; return w; }
+function earNet(D, W, keep){                        // keep: what it makes of every attack before it answers, and the answers in log odds (songNet)
   var K=95/255, FB=36, FT=16, G=8, at=FB*FT, n=D.n, M={}, R={}, out=[], i, b, f, c, k, o, q, g;
   MM.free();
-  for(k in W){ var u=atob(W[k][2]), a=new Uint8Array(u.length); for(i=0;i<u.length;i++) a[i]=u.charCodeAt(i); var s=new Int16Array(a.buffer), w=new Float32Array(s.length); for(i=0;i<s.length;i++) w[i]=s[i]*W[k][1]; M[k]=w; R[k]=MM.f32(w.length); }
+  for(k in W){ M[k]=unpack(W[k]); R[k]=MM.f32(M[k].length); }
   var a1=M['c1.bias'].length, a2=M['c2.bias'].length, a3=M['c3.bias'].length, nf=M['f.bias'].length, nl=M['l.bias'].length, no=12;   // (nine answers, in twelve rows)
   M['o.weight']=(function(v){ var x=new Float32Array(no*(nf+nl)); x.set(v); return x; })(M['o.weight']); R['o.weight']=MM.f32(M['o.weight'].length);
   // every layer: what goes in (B), what comes out (C). A picture lies with a frame of zeros around it, so a 3 by 3 convolution is one
@@ -1479,8 +1480,59 @@ function earNet(D, W){
     for(q=0;q<nf;q++) for(g=0;g<G;g++) O.b[q*G+g]=Math.max(0,F.c[q*G+g]+M['f.bias'][q]);
     for(q=0;q<nl;q++) for(g=0;g<G;g++) O.b[(nf+q)*G+g]=Math.max(0,P.c[q*G+g]+M['l.bias'][q]);
     MM.mul(R['o.weight'],O.B,O.C,no,nf+nl,G);
-    for(g=0;g<G && i+g<n;g++){ o=[]; for(q=0;q<9;q++) o.push(1/(1+Math.exp(-(O.c[q*G+g]+M['o.bias'][q])))); out.push(o); } }
+    for(g=0;g<G && i+g<n;g++){ o=[]; for(q=0;q<9;q++) o.push(1/(1+Math.exp(-(O.c[q*G+g]+M['o.bias'][q])))); out.push(o);
+      if(keep){ var ev=new Float32Array(nf+nl), lo=new Float32Array(9); for(q=0;q<nf+nl;q++) ev[q]=O.b[q*G+g]; for(q=0;q<9;q++) lo[q]=O.c[q*G+g]+M['o.bias'][q]; keep.E.push(ev); keep.R.push(lo); } } }
   return out;
+}
+
+// ---------- the song ----------
+// One attack alone is often not enough: a hi-hat under a loud guitar, a ride that sounds like a half-open hi-hat. A small transformer
+// (MODEL.song, tools/bench/seq.py) lets every attack hear up to 80 before it and after it: how they sounded (what the ear made of them, E),
+// what the ear answered (R, log odds), and how far away they are, in sixteenth notes. It decides all nine drums again.
+function songNet(E, R, T, B, W){
+  var WIN=80, G=64, n=T.length, M={}, i, j, k, c, h, l, q, ne=E[0].length, b=B&&B.beats||[], nb=b.length, okB=nb>=4, down=B&&B.down||0;
+  MM.free(); for(k in W) if(W[k][2]) M[k]=unpack(W[k]);
+  var d=M['n.bias'].length, H=M['bl.0.b.weight'].length/145, dh=d/H, ff=M['bl.0.f1.bias'].length, NL=0; while(M['bl.'+NL+'.n1.bias']) NL++;
+  // where every attack is, in beats, and 24 numbers about it
+  var U=new Float64Array(n), S=new Int32Array(n), N=(n+7)&~7, nin=ne+33, ni=(nin+3)&~3, X=new Float32Array(ni*N);
+  for(i=0,j=0;i<n;i++){ if(okB){ while(j<nb-2 && b[j+1]<=T[i]) j++; U[i]=j+(T[i]-b[j])/(b[j+1]-b[j]); } else U[i]=(T[i]-T[0])*2; }
+  for(i=0;i<n;i++){
+    var p=(((U[i]-(okB?down:0))%4)+4)%4, r4=even(p*4), g1=i?T[i]-T[i-1]:1, g2=i<n-1?T[i+1]-T[i]:1, u1=i?U[i]-U[i-1]:1, u2=i<n-1?U[i+1]-U[i]:1, o=okB?1:0;
+    for(c=0;c<ne;c++) X[c*N+i]=E[i][c]/4; for(c=0;c<9;c++) X[(ne+c)*N+i]=R[i][c]/3;
+    if(o) X[(ne+9+r4%16)*N+i]=1;
+    [Math.abs(p*4-r4)*2*o, o, Math.min(g1,1), Math.min(g2,1), Math.min(u1,1)*o, Math.min(u2,1)*o, Math.exp(-g1/.08), Math.exp(-g2/.08)].forEach(function(v,z){ X[(ne+25+z)*N+i]=v; }); }
+  function even(v){ var f=Math.floor(v), e=v-f; return e<.5?f:e>.5?f+1:(f%2?f+1:f); }
+  // rooms: everything lies as numbers x attacks
+  var rows=function(m){ return (m+3)&~3; }, wide=function(w, m, k){ var K=(k+0), y=new Float32Array(rows(m)*K); y.set(w); return y; };
+  var A={}, put=function(name, w, m, k){ A[name]=MM.f32(rows(m)*k); A[name].w=wide(w,m,k); };
+  var iw=new Float32Array(d*ni); for(i=0;i<d;i++) for(c=0;c<nin;c++) iw[i*ni+c]=M['i.weight'][i*nin+c];
+  put('i',iw,d,ni); put('o',M['o.weight'],9,d); for(l=0;l<NL;l++){ k='bl.'+l+'.'; put(k+'q',M[k+'q.weight'],3*d,d); put(k+'o',M[k+'o.weight'],d,d); put(k+'f1',M[k+'f1.weight'],ff,d); put(k+'f2',M[k+'f2.weight'],d,ff); }
+  var rX=MM.f32(ni*N), rY=MM.f32(rows(d)*N), rQ=MM.f32(rows(3*d)*N), rF=MM.f32(rows(ff)*N), rO=MM.f32(12*N), span=G+2*WIN+8, rq=MM.f32(G*dh), rk=MM.f32(dh*span), ra=MM.f32(G*span), rv=MM.f32(span*dh), rz=MM.f32(G*dh), rZ=MM.f32(d*N);
+  for(k in A){ MM.view(A[k]).set(A[k].w); A[k].w=null; }
+  MM.view(rX).set(X); MM.mul(A.i, rX, rY, rows(d), ni, N); var x=new Float32Array(MM.view(rY).subarray(0,d*N)); bias(x,M['i.bias'],d);
+  function bias(y, v, m){ for(var a=0;a<m;a++) for(var i=0,z=a*N,w=v[a];i<n;i++) y[z+i]+=w; }
+  function norm(x, w, v, out){ for(var i=0;i<n;i++){ var s=0, t=0, a, u; for(a=0;a<d;a++) s+=x[a*N+i]; s/=d; for(a=0;a<d;a++){ u=x[a*N+i]-s; t+=u*u; } t=1/Math.sqrt(t/d+1e-5); for(a=0;a<d;a++) out[a*N+i]=(x[a*N+i]-s)*t*w[a]+v[a]; } }
+  var Y=MM.view(rY), Q=MM.view(rQ), F=MM.view(rF), O=MM.view(rO), Z=MM.view(rZ), vq=MM.view(rq), vk=MM.view(rk), va=MM.view(ra), vv=MM.view(rv), vz=MM.view(rz), BK=new Uint8Array(span*G), sc=1/Math.sqrt(dh);
+  for(l=0;l<NL;l++){ k='bl.'+l+'.'; var tab=M[k+'b.weight'];
+    norm(x, M[k+'n1.weight'], M[k+'n1.bias'], Y); MM.mul(A[k+'q'], rY, rQ, rows(3*d), d, N); bias(Q, M[k+'q.bias'], 3*d); Z.fill(0);
+    for(var s0=0;s0<n;s0+=G){ var s1=Math.min(n,s0+G), a0=Math.max(0,s0-WIN), a1=Math.min(n,s1+WIN), w=a1-a0, w8=(w+7)&~7;
+      for(i=s0;i<s1;i++) for(j=a0;j<a1;j++){ var u=even((U[j]-U[i])*4); BK[(i-s0)*w8+j-a0]=Math.abs(u)<=64?u+64:129+((u%16)+16)%16; }
+      for(h=0;h<H;h++){
+        for(i=s0;i<s0+G;i++) for(c=0;c<dh;c++) vq[(i-s0)*dh+c]=i<s1?Q[(h*dh+c)*N+i]*sc:0;
+        for(c=0;c<dh;c++) for(j=0;j<w8;j++) vk[c*w8+j]=j<w?Q[(d+h*dh+c)*N+a0+j]:0;
+        for(j=0;j<w8;j++) for(c=0;c<dh;c++) vv[j*dh+c]=j<w?Q[(2*d+h*dh+c)*N+a0+j]:0;
+        MM.mul(rq, rk, ra, G, dh, w8);
+        for(i=s0;i<s1;i++){ var z=(i-s0)*w8, lo=Math.max(a0,i-WIN)-a0, hi=Math.min(a1,i+WIN+1)-a0, m=-1e9, sum=0, v;
+          for(j=0;j<lo;j++) va[z+j]=0; for(j=hi;j<w8;j++) va[z+j]=0;
+          for(j=lo;j<hi;j++){ v=va[z+j]+=tab[BK[z+j]*H+h]; if(v>m) m=v; }
+          for(j=lo;j<hi;j++){ v=va[z+j]=Math.exp(va[z+j]-m); sum+=v; } sum=1/sum; for(j=lo;j<hi;j++) va[z+j]*=sum; }
+        MM.mul(ra, rv, rz, G, w8, dh);
+        for(i=s0;i<s1;i++) for(c=0;c<dh;c++) Z[(h*dh+c)*N+i]=vz[(i-s0)*dh+c]; } }
+    MM.mul(A[k+'o'], rZ, rY, rows(d), d, N); bias(Y, M[k+'o.bias'], d); for(i=0;i<x.length;i++) x[i]+=Y[i];
+    norm(x, M[k+'n2.weight'], M[k+'n2.bias'], Y); MM.mul(A[k+'f1'], rY, rF, rows(ff), d, N); bias(F, M[k+'f1.bias'], ff); for(i=0;i<F.length;i++) if(F[i]<0) F[i]=0;
+    MM.mul(A[k+'f2'], rF, rY, rows(d), ff, N); bias(Y, M[k+'f2.bias'], d); for(i=0;i<x.length;i++) x[i]+=Y[i]; }
+  norm(x, M['n.weight'], M['n.bias'], Y); MM.mul(A.o, rY, rO, 12, d, N); bias(O, M['o.bias'], 9);
+  var out=[]; for(i=0;i<n;i++){ var y=[]; for(c=0;c<9;c++) y.push(1/(1+Math.exp(-(R[i][c]*M.k[c]+O[c*N+i])))); out.push(y); } return out;
 }
 
 // ---------- the second look ----------
@@ -1488,14 +1540,14 @@ function earNet(D, W){
 // or four bars away says a lot about an attack that is hard to hear. A small network (MODEL.second, tools/bench/second.py)
 // reads the first model's answers around every attack and the place in the bar, and decides every drum again.
 var LAGS=[-.25,.25,-.5,.5,-.75,.75,-1,1,-1.5,1.5,-2,2,-3,3,-4,4,-8,8,-12,12,-16,16];
-function secondLook(R, B, N){
+function secondLook(R, B, N){                        // N.a: its own network; without it: what the song model answers (MODEL.song), and here only what is written
   var ev=R.ev, P=R.P, n=ev.length, b=B.beats, nb=b.length, down=B.down||0, i, j, k, d, l; if(n<12 || nb<8) return null;
   var lg=function(p){ return Math.log((p+0.01)/(1.01-p)); }, T=ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }), U=new Float64Array(n);
   for(i=0,j=0;i<n;i++){ while(j<nb-2 && b[j+1]<=T[i]) j++; U[i]=j+(T[i]-b[j])/(b[j+1]-b[j]); }
   var mean=new Float64Array(9), tot=new Float64Array(16*9), slot=new Int32Array(n), res=new Float64Array(n), lo=Infinity, hi=-Infinity;
   for(i=0;i<n;i++){ var q=((U[i]-down)%4+4)%4, r4=even(q*4), bar=Math.floor((U[i]-down)/4+1e-6); slot[i]=((r4%16)+16)%16; res[i]=Math.abs(q*4-r4); if(bar<lo) lo=bar; if(bar>hi) hi=bar; for(d=0;d<9;d++){ mean[d]+=P[i][d]/n; tot[slot[i]*9+d]+=P[i][d]; } }
-  var bars=Math.max(1,hi-lo+1), out=[];
-  for(i=0;i<n;i++){
+  var bars=Math.max(1,hi-lo+1), out=R.song && MODEL.song ? songNet(R.song.E, R.song.R, T, B, MODEL.song) : [];
+  if(!out.length) for(i=0;i<n;i++){
     var x=[]; for(d=0;d<9;d++) x.push(lg(P[i][d]));
     for(l=0;l<LAGS.length;l++){ var a=low(U[i]+LAGS[l]-.09), z=low(U[i]+LAGS[l]+.09), m=[0,0,0,0,0,0,0,0,0]; for(k=a;k<z;k++) for(d=0;d<9;d++) if(P[k][d]>m[d]) m[d]=P[k][d]; for(d=0;d<9;d++) x.push(m[d]); x.push(z>a?1:0); }
     for(k=0;k<16;k++) x.push(slot[i]===k?1:0); x.push(res[i]);
