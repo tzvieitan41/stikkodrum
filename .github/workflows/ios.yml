@@ -77,7 +77,7 @@ jobs:
           sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/IPHONEOS_DEPLOYMENT_TARGET = 27.0;/g' "$P/ios/App/App.xcodeproj/project.pbxproj"
           grep -E "IPHONEOS_DEPLOYMENT_TARGET|PRODUCT_BUNDLE_IDENTIFIER|MARKETING_VERSION" "$P/ios/App/App.xcodeproj/project.pbxproj" | sort | uniq -c
           (cd "$RUNNER_TEMP" && rm -f StikkoDrum-iOS.zip && ditto -c -k --keepParent StikkoDrum-iOS StikkoDrum-iOS.zip && ls -la StikkoDrum-iOS.zip)
-          NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app.dev (a test copy, next to the App Store app)."
+          NOTE="Xcode project of StikkoDrum $(node -p "require('./package.json').version"), build ${{ github.run_number }} from $(git rev-parse --short HEAD). On a Mac: download StikkoDrum-iOS.zip, open ios/App/App.xcodeproj in Xcode, choose your Team in Signing & Capabilities, connect the iPhone and press Run. App id com.stikkodrum.app, iOS 27: the same project also goes to the App Store (Any iOS Device, Product, Archive)."
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "not main: the release stays as it is"
           elif gh release view ios-project >/dev/null 2>&1; then
             gh release upload ios-project "$RUNNER_TEMP/StikkoDrum-iOS.zip" --clobber; gh release edit ios-project --notes "$NOTE"
