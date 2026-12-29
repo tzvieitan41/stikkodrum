@@ -1,0 +1,37 @@
+# Only on branch ios-scnet: how fast SCNet is on Apple silicon, Core ML in 32- and 16-bit LSTMs against ONNX Runtime
+name: SCNet speed
+on:
+  push:
+    branches: [ios-scnet]
+    paths: ['.github/workflows/scnet-bench.yml', 'tools/sep/scnet_cli/bench.py']
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet torch==2.7.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet coremltools==9.0 "numpy<2" einops
+          curl -sSfL -o /tmp/scnet.ckpt https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6/scnet_checkpoint_musdb18.ckpt
+          git clone -q --depth 1 https://github.com/starrytong/SCNet /tmp/SCNet
+          TARGET=iOS17 python tools/sep/scnet_coreml.py /tmp/SCNet /tmp/scnet.ckpt out 2>&1 | tail -3; mv out/scnet.mlpackage out/scnet17.mlpackage
+          TARGET=iOS16 python tools/sep/scnet_coreml.py /tmp/SCNet /tmp/scnet.ckpt out 2>&1 | tail -1; rm out/scnet.pt
+      - uses: actions/upload-artifact@v4
+        with: { name: nets, path: out, retention-days: 3 }
+  bench:
+    needs: make
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: nets, path: out }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2" coremltools==9.0 onnxruntime
+          sysctl -n machdep.cpu.brand_string hw.ncpu; python tools/sep/scnet_cli/bench.py models/scnet/scnet-drums-q8.onnx out/scnet.mlpackage out/scnet17.mlpackage

@@ -2,7 +2,8 @@
 
 Input x: the spectrum of both channels (left re, left im, right re, right im; 4096/1024, no window, divided by 64),
 [1, 4, 2049, 240]; output y: the drums' spectrum in the same form. The FFTs inside the network become matrix products.
-Weights and most of the sums in 16 bits; what goes into means, roots and divisions stays in 32 (as htd_coreml.py found).
+Weights and most of the sums in 16 bits (the LSTMs too, from iOS 17 on); what goes into means, roots and divisions stays in 32
+(as htd_coreml.py found).
 Needs torch, coremltools, a clone of github.com/starrytong/SCNet (MIT) and its checkpoint
 (github.com/ZFTurbo/Music-Source-Separation-Training, release v.1.0.6, scnet_checkpoint_musdb18.ckpt).
 usage: python3 tools/sep/scnet_coreml.py SCNET_CLONE CHECKPOINT OUT_DIR     -> OUT_DIR/scnet.mlpackage, and scnet.pt: the
@@ -55,7 +56,7 @@ def feeds_reduce(op, depth=2):
 def fp16_ok(op):
     return not (op.op_type.startswith('reduce') or op.op_type in {'sqrt', 'rsqrt', 'real_div', 'inverse'} or (op.op_type in ELEM and feeds_reduce(op)))
 mlm = ct.convert(tr, inputs=[ct.TensorType(name='x', shape=(1, 4, 2049, T), dtype=np.float32)], outputs=[ct.TensorType(name='y', dtype=np.float32)],
-                 convert_to='mlprogram', compute_precision=ct.transform.FP16ComputePrecision(op_selector=fp16_ok), minimum_deployment_target=ct.target.iOS16)
+                 convert_to='mlprogram', compute_precision=ct.transform.FP16ComputePrecision(op_selector=fp16_ok), minimum_deployment_target=getattr(ct.target, os.environ.get('TARGET', 'iOS17')))
 from collections import Counter
 kinds = Counter()
 def walk(b):
