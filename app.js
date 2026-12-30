@@ -1254,7 +1254,7 @@ function assignHands(hits){
     if(g.length===1){
       var h=g[0], hand=PREF[h.d];
       if(isDrum(h.d)){
-        var g1=t-runT, step=after(j)-t, r1=g1/Math.min(step, runGap);
+        var g1=t-runT, step=after(j)-t, r1=g1/Math.min(runAhead(j, t) ? step : 1e9, runGap);
         if(h.d===1 && betweenCyms(t)) hand='L';
         else if(g1<0.3 && runHand && lastCym<runT-0.03) hand = r1>1.6 && r1<2.5 ? runHand : runHand==='L'?'R':'L';   // fills and rolls (no hi-hat or ride in between): alternate right-left; an eighth among sixteenths: the same hand again, so that the right one stays on the beat
         else if(runAhead(j, t)) hand = step<0.2 && t-last.R<1.5*step ? 'L' : 'R';   // a fill leads with the right hand, unless that one was on the hi-hat a sixteenth ago
@@ -2753,7 +2753,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.14.2';
+var APP_VERSION='1.14.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
