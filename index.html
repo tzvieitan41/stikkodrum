@@ -820,7 +820,7 @@ self.onmessage = function(e){
     STEM = !!e.data.stem; USE_MODEL = !e.data.noModel; LIVE = !!e.data.live;
     if(e.data.model) MODEL = e.data.model;   // another hit model (the apps', for the drum tracks of their own separation)
     if(STEM && !LIVE) liftFade(e.data);
-    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null; self.__stem = self.__ear && self.__ear.stem;
+    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null; self.__stem = self.__ear && self.__ear.stem; self.__mix = self.__ear && self.__ear.mix;
     var r = analyze(e.data.samples, e.data.sr);
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
@@ -851,25 +851,27 @@ function liftFade(m){
 // A crash rings. Trumpets and synthesizers that hit together with the drums are as bright, and on a small picture of the sound
 // they look like one; but their brightness is lines, with nothing between them, and little of it is in the drum track. So every
 // crash is asked for its ring: the floor between the lines at 6-14 kHz, 0.1 to 0.24 s after the stroke (or until the next cymbal), in the drum
-// track, against how loud this song's cymbals are struck. Real ones: -9 dB and up. Those without it come back (the attacks'
-// numbers), and are written again as whatever else was heard there.
-function dryCrashes(ev, hits, snd){
+// track, against how loud this song's cymbals are struck. Real ones: -9 dB and up. A crash can also be played softly, or cut
+// short, so a weak ring is not enough: something else has to be there in the song itself, much brighter than in the drum track, or
+// made of lines. Those that fail come back (the attacks' numbers), and are written again as whatever else was heard there.
+function dryCrashes(ev, hits, snd, song){
   var C=[], cym=[], i, k; if(!snd) return C;
   hits.forEach(function(h){ if(h.d===2 || h.d===3 || h.d>=7) cym.push(h.t); }); cym.sort(function(a,b){ return a-b; });
   var cr=hits.filter(function(h){ return h.d>=8; }); if(!cr.length || cym.length<8) return C;
-  var x=snd.x, sr=snd.sr, SZ=2048, fft=makeFFT(SZ), win=new Float64Array(SZ), g=x instanceof Int16Array?1/32768:1, lo=Math.ceil(6000*SZ/sr), groups=Math.floor((14000*SZ/sr-lo)/16), re=new Float64Array(SZ), im=new Float64Array(SZ);
-  for(i=0;i<SZ;i++) win[i]=(0.5-0.5*Math.cos(2*Math.PI*i/SZ))*g;
-  function floor(at){   // the sound around these moments, taken together: dB
-    var P=new Float64Array(groups*16), s=0, a, b;
+  var SZ=2048, fft=makeFFT(SZ), win=new Float64Array(SZ), re=new Float64Array(SZ), im=new Float64Array(SZ);
+  for(i=0;i<SZ;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/SZ);
+  function floor(at, o, all){   // the sound around these moments, taken together: dB (all: with the lines)
+    var x=o.x, sr=o.sr, g=x instanceof Int16Array?1/32768:1, lo=Math.ceil(6000*SZ/sr), groups=Math.floor((14000*SZ/sr-lo)/16), P=new Float64Array(groups*16), s=0, a, b;
     for(var f=0;f<at.length;f+=2){ var s0=Math.round(at[f]*sr)-SZ/2, s1=f+1<at.length?Math.round(at[f+1]*sr)-SZ/2:-1e9;
-      for(a=0;a<SZ;a++){ re[a]=(x[s0+a]||0)*win[a]; im[a]=(x[s1+a]||0)*win[a]; }
+      for(a=0;a<SZ;a++){ re[a]=(x[s0+a]||0)*win[a]*g; im[a]=(x[s1+a]||0)*win[a]*g; }
       fft(re,im); for(a=0;a<P.length;a++){ var u=lo+a, v=SZ-u; P[a]+=(re[u]*re[u]+im[u]*im[u]+re[v]*re[v]+im[v]*im[v])/2; } }
-    for(b=0;b<groups;b++) s+=P.slice(b*16,b*16+16).sort()[4]; return 10*Math.log10(s/groups/at.length+1e-9); }
-  var A=[], step=Math.max(1, Math.floor(cym.length/300)); for(i=0;i<cym.length;i+=step) A.push(Math.max(floor([cym[i],cym[i]+.01]), floor([cym[i]+.02,cym[i]+.03])));
+    if(all) for(a=0;a<P.length;a++) s+=P[a]/16; else for(b=0;b<groups;b++) s+=P.slice(b*16,b*16+16).sort()[4]; return 10*Math.log10(s/groups/at.length+1e-9); }
+  var A=[], step=Math.max(1, Math.floor(cym.length/300)); for(i=0;i<cym.length;i+=step) A.push(Math.max(floor([cym[i],cym[i]+.01],snd), floor([cym[i]+.02,cym[i]+.03],snd)));
   A.sort(function(a,b){ return a-b; }); var ref=A[Math.floor(0.9*(A.length-1))];
   cr.forEach(function(h){ var nx=9, at=[]; for(k=0;k<cym.length;k++) if(cym[k]>h.t+.05){ nx=cym[k]-h.t; break; }
     for(var d=.1, e=Math.max(.14, Math.min(.24, nx-.03)); d<=e; d+=.012) at.push(h.t+d);
-    if(floor(at)<ref-10) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
+    var ring=floor(at,snd)-ref; if(ring>=-10) return; var there=floor(at,song)-ref, lines=floor(at,song,true)-ref-there;
+    if(ring<-20 || there-ring>=10 || lines>=6) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
   return C;
 }
 // Congas, bongos and a darbuka play in between the drums of many songs, and were written as soft snare notes. A snare is damped
@@ -906,9 +908,9 @@ function analyze(input, inSr){
   // every attack again, now with the whole song around it: the beats come from what the ear alone answered
   var second=null, P, R=self.__raw; self.__raw=null;
   if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); P=songNet(R.E, R.R, T, B, MODEL.song); hits=second=writeHits(R.ev, P, B, MODEL.second);
-    var dry=dryCrashes(R.ev, hits, self.__stem), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
+    var dry=dryCrashes(R.ev, hits, self.__stem, self.__mix), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
-  self.__stem=null;
+  self.__stem=self.__mix=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);

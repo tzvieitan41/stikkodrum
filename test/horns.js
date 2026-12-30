@@ -13,9 +13,9 @@ const same=(name,x)=>{ const c=x.slice(); W.liftFade({samples:x,sr,mix:null}); o
 same('no fade: nothing changes',strokes(60)); same('a quiet last part: nothing changes',strokes(60,t=>t>40?-9:0)); same('a quiet middle: nothing changes',strokes(60,t=>t>20&&t<35?-20:0));
 { const x=strokes(60,t=>t>48?-120:0); for(let k=48*sr;k<x.length;k++) x[k]+=.2*rnd()*Math.exp(-(k/sr-48)/1.6); same('the last chord rings for 10 s: nothing changes',x); }
 // hi-hats, a crash that rings, a trumpet stab with a kick, an "s"
-{ const x=new Float32Array(20*sr), hits=[], put=(t,a,tau,f)=>{ for(let k=0;k<1.2*sr&&t*sr+k<x.length;k++) x[Math.floor(t*sr)+k]+=a*f(k/sr)*Math.exp(-k/(tau*sr)); };
-  for(let t=1;t<18;t+=.5){ const z=[4,8,12].indexOf(t); if(z<0){ put(t,.2,.03,rnd); hits.push({t,d:2}); } else { if(z===0) put(t,.25,.6,rnd); else { put(t,.2,.01,rnd); put(t,.08,.3,s=>{ let v=0; for(let h=1;h<40;h++) v+=Math.sin(2*Math.PI*350*h*s)/Math.sqrt(h); return v; }); } hits.push({t,d:8}); } }
-  const ev=hits.map(h=>({t:Math.round(h.t*W.SR/W.HOP)})); hits.forEach((h,k)=>h.t=ev[k].t*W.HOP/W.SR); const C=W.dryCrashes(ev,hits,{x,sr}).map(k=>Math.round(hits[k].t)); ok(C+''==='8,12','the crash that rings stays, the two trumpet stabs go',C); }
+{ const x=new Float32Array(24*sr), mix=new Float32Array(24*sr), hits=[], put=(t,a,tau,f,only)=>{ for(let k=0;k<1.2*sr&&t*sr+k<x.length;k++){ const v=a*f(k/sr)*Math.exp(-k/(tau*sr)); mix[Math.floor(t*sr)+k]+=v; x[Math.floor(t*sr)+k]+=v*(only||1); } };
+  for(let t=1;t<22;t+=.5){ const z=[4,8,12,16].indexOf(t); if(z<0){ put(t,.2,.03,rnd); hits.push({t,d:2}); } else { if(z===0) put(t,.25,.6,rnd); else if(z===3) put(t,.25,.09,rnd); else { put(t,.2,.01,rnd); put(t,.08,.3,s=>{ let v=0; for(let h=1;h<40;h++) v+=Math.sin(2*Math.PI*350*h*s)/Math.sqrt(h); return v; },.1); } hits.push({t,d:8}); } }
+  const ev=hits.map(h=>({t:Math.round(h.t*W.SR/W.HOP)})); hits.forEach((h,k)=>h.t=ev[k].t*W.HOP/W.SR); const C=W.dryCrashes(ev,hits,{x,sr},{x:mix,sr}).map(k=>Math.round(hits[k].t)); ok(C+''==='8,12','the crash that rings stays, and so does the short one; the two trumpet stabs go',C); }
 // a snare on 2 and 4 with soft notes between, and a conga in two of its bars
 { const go=(conga)=>{ const x=new Float32Array(34*sr), hits=[], put=(t,a,tau,f)=>{ for(let k=0;k<.6*sr;k++) x[Math.floor(t*sr)+k]+=a*f(k/sr)*Math.exp(-k/(tau*sr)); }, sine=f=>s=>Math.sin(2*Math.PI*f*s);
     const snare=(t,v)=>{ put(t,.4*v,.03,sine(188)); put(t,.12*v,.05,rnd); hits.push({t,d:1,w:'snare'}); };
