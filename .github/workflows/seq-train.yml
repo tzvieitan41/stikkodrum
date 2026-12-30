@@ -1,5 +1,5 @@
 # The ear and the whole song learned together (tools/bench/seq.py train) -> branch train-seq-<name> for every job of
-# tools/bench/models/seq-train.json: {"runs": [Ear data runs], "jobs": [{"name": "a", "seps": "scn,umx", "args": "ep=12 d=96"}]}
+# tools/bench/models/seq-train.json: {"runs": [Ear data runs], "jobs": [{"name": "a", "seps": "scn,umx", "args": "ep=12 d=96", "init": branch to go on from}]}
 name: Song model
 on:
   push:
@@ -31,7 +31,8 @@ jobs:
           mkdir -p d all b; for s in $(echo ${{ matrix.job.seps }} | tr , ' '); do for r in $(jq -r '.runs[]' tools/bench/models/seq-train.json); do gh run download $r -R ${{ github.repository }} -p "ear-$s-*" -D d; done; if git fetch -q --depth 1 origin train-bars-$s; then git show FETCH_HEAD:bars-$s.json > b/bars-$s.json; else git fetch -q --depth 1 origin train-bars-umx && git show FETCH_HEAD:bars-umx.json | sed "s/-umx-/-$s-/g" > b/bars-$s.json; fi; done   # (the same songs, whichever separation)
           find d -name '*.npz' -exec mv {} all/ \; ; ls all | wc -l; du -sh all; free -g | head -2; nproc
           git fetch -q --depth 1 origin train-ear-a && git show FETCH_HEAD:ear.json > ear.json; mkdir -p out
-          python tools/bench/seq.py train out all b ear=ear.json seps=${{ matrix.job.seps }} ${{ matrix.job.args }} 2>&1 | tee out/log.txt; exit ${PIPESTATUS[0]}
+          if [ -n "${{ matrix.job.init }}" ]; then git fetch -q --depth 1 origin ${{ matrix.job.init }} && git show FETCH_HEAD:seq.json > init.json; I=init=init.json; fi
+          python tools/bench/seq.py train out all b ear=ear.json seps=${{ matrix.job.seps }} $I ${{ matrix.job.args }} 2>&1 | tee out/log.txt; exit ${PIPESTATUS[0]}
       - if: always()
         run: |
           B=train-seq-${{ matrix.job.name }}; mkdir -p out && cd out && git init -q && git checkout -q -b $B

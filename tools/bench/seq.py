@@ -150,6 +150,7 @@ def train(out, data, barsdir, **c):
     print(c, len(D.S), 'songs,', sum(len(o['T']) for o in D.S), 'attacks;', {s: (len(V[s].S), len(U[s].S)) for s in seps}, '%.0fs' % (time.time() - t00), flush=True)
     size = tuple(int(v) for v in c.get('size', '16.24.24.64').split('.')); m = nets(size, int(c.get('d', 96)), int(c.get('L', 3)), int(c.get('h', 6)), int(c.get('ff', 192)), float(c.get('dp', .15)))
     if c.get('ear') and size == (16, 24, 24, 64): m.ear.load_state_dict({k: torch.tensor(v) for k, v in json.load(open(c['ear'])).items()})
+    if c.get('init'): z = json.load(open(c['init'])); m.load_state_dict({k: torch.tensor(v) for k, v in z['w'].items()}); print('goes on from', c['init'], flush=True)
     print(sum(p.numel() for p in m.parameters()), 'numbers', flush=True); avg = {k: v.clone() for k, v in m.state_dict().items()}; EP = int(c.get('ep', 12)); BS = int(c.get('bs', 12)); st = len(D.S) // BS; e_ = [p for n, p in m.named_parameters() if n.startswith('ear.')]; o_ = [p for n, p in m.named_parameters() if not n.startswith('ear.')]
     lr = float(c.get('lr', 1.5e-3)); el = float(c.get('elr', .4)); opt = torch.optim.AdamW([dict(params=o_, lr=lr), dict(params=e_, lr=lr * el)], weight_decay=.03); W = torch.tensor([1, 1, 1, 1.3, 1.5, 1.5, 1.5, 1, 1.5]); bce = lambda z, y: (nn.functional.binary_cross_entropy_with_logits(z, y, reduction='none') * W).mean(); ln = np.array([len(o['T']) for o in D.S]); G = 0; TOT = EP * st
     def save(ev):
@@ -172,20 +173,43 @@ def train(out, data, barsdir, **c):
         m.load_state_dict(own)
 
 
-def pack(src, base, out, th, first=''):
-    """the trained model as the app reads it: base (hits.json) with the new ear, the song model and the thresholds. th: nine numbers; first: the ear's own, for the beats"""
+def pack(src, base, out, th, any_='.65,.8', first=''):
+    """the trained model as the app reads it: base (hits.json, or MODEL of index.html) with the new ear, the song model and the thresholds.
+    th: nine numbers; any_: how sure of a tom, whichever, away from a kick or a snare and on one; first: the ear's own thresholds, for the beats.
+    A number takes 16 bits; in the big matrices 8, with a scale for every row"""
     import base64
-    m = json.load(open(src)); M = json.load(open(base)); M['ear'] = {}; M['song'] = {}
+    m = json.load(open(src)); M = json.load(open(base)); M['ear'] = {}; M['song'] = {}; f = lambda x: float('%.6g' % x)
     for k, v in m['w'].items():
-        v = np.array(v, float); g = max(np.abs(v).max() / 32767, 1e-12); o = [list(v.shape), float('%.8g' % g), base64.b64encode(np.round(v / g).astype('<i2').tobytes()).decode()]
+        v = np.array(v, float)
+        if v.ndim == 2 and v.size > 2000: g = np.maximum(np.abs(v).max(1) / 127, 1e-12); o = [list(v.shape), [f(x) for x in g], base64.b64encode(np.round(v / g[:, None]).astype(np.int8).tobytes()).decode(), 8]
+        else: g = max(np.abs(v).max() / 32767, 1e-12); o = [list(v.shape), float('%.8g' % g), base64.b64encode(np.round(v / g).astype('<i2').tobytes()).decode()]
         if k.startswith('ear.'): M['ear'][k[4:]] = o
         else: M['song'][k] = o
-    M['second'] = {'th': [float(x) for x in th.split(',')], 'any': M['second']['any'], 'one': M['second']['one'], 'loose': .7}
+    M['second'] = {'th': [float(x) for x in th.split(',')], 'any': [float(x) for x in any_.split(',')], 'one': M['second']['one'], 'loose': .7}
     if first: M['th'] = [float(x) for x in first.split(',')]
     json.dump(M, open(out, 'w'), separators=(',', ':')); print(out, os.path.getsize(out) // 1024, 'KB')
 
 
+def reference(model, out, n=48, seed=3):
+    """made-up attacks and what the packed song model (hits.json) answers, for test/song.js: the app has to answer the same"""
+    import torch, base64
+    M = json.load(open(model)); W = {}
+    for pre, D in (('ear.', M['ear']), ('', M['song'])):
+        for k, o in D.items(): b = base64.b64decode(o[2]); W[pre + k] = torch.tensor((np.frombuffer(b, np.int8).reshape(o[0]) * np.array(o[1])[:, None] if len(o) > 3 else np.frombuffer(b, '<i2').reshape(o[0]) * o[1]).astype(np.float32))
+    L = 1 + max(int(k.split('.')[1]) for k in W if k.startswith('bl.')); d = len(W['n.bias']); h = W['bl.0.b.weight'].shape[1]; size = tuple(len(W['ear.%s.bias' % k]) for k in ('c1', 'c2', 'c3', 'f'))
+    m = nets(size, d, L, h, len(W['bl.0.f1.bias']), 0.); m.load_state_dict(W); m.eval(); rg = np.random.default_rng(seed); ne = size[3] + 32
+    T = np.round(np.cumsum(rg.choice([.125, .25, .5], n) + rg.normal(0, .006, n)), 3); beats = np.round(np.arange(.2, T[-1] + 1, .5), 3).tolist(); E = np.round(np.maximum(0, rg.normal(0, 3, (n, ne))), 1).astype(np.float32); R = np.round(rg.normal(-2, 2.5, (n, 9)), 2).astype(np.float32); Z = []
+    for bar in ([beats, 2], None):
+        u, F = place(T, bar); t = torch.from_numpy; x = torch.cat([t(E) / 4, t(R) / 3, t(F)], 1)[None]; B = t(buckets(u).astype(np.int64))[None]; j = np.arange(n); K_ = t(np.abs(j[:, None] - j[None]) > WIN)[None]
+        with torch.no_grad():
+            y = m.i(x)
+            for b in m.bl: y = b(y, B, K_)
+            Z.append(np.round(torch.sigmoid(t(R)[None] * m.k + m.o(m.n(y)))[0].numpy(), 4).tolist())
+    json.dump(dict(T=T.tolist(), beats=beats, down=2, E=np.round(E, 1).astype(float).round(1).tolist(), R=R.astype(float).round(2).tolist(), P=Z[0], nobeats=Z[1]), open(out, 'w'), separators=(',', ':')); print(out, os.path.getsize(out) // 1024, 'KB')
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'reference': reference(*sys.argv[2:4])
     if sys.argv[1] == 'pack': pack(*sys.argv[2:])
     if sys.argv[1] == 'bars': bars(*sys.argv[2:5])
     if sys.argv[1] == 'train': train(*sys.argv[2:5], **dict(a.split('=', 1) for a in sys.argv[5:]))
