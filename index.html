@@ -811,7 +811,7 @@ self.onmessage = function(e){
     if(e.data.bars){ self.postMessage({type:'done', bars:trackBars(e.data.bars, e.data.dur)}); return; }   // only the beats and bars of these hits
     STEM = !!e.data.stem; USE_MODEL = !e.data.noModel; LIVE = !!e.data.live;
     if(e.data.model) MODEL = e.data.model;   // another hit model (the apps', for the drum tracks of their own separation)
-    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:e.data.samples, sr:e.data.sr, mix:e.data.mix||e.data.samples, msr:e.data.mix?e.data.msr:e.data.sr} : null;
+    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null;
     var r = analyze(e.data.samples, e.data.sr);
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
@@ -1087,7 +1087,7 @@ function classify(frames, spec, Sp, env){
   if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.context) ev.forEach(function(e,i){ e.xc=ctxVec(ev, i, MODEL.gapCap||1); });
   // a song-relative model (MODEL.rel) also hears how each attack differs from this song's own snare and kick
   var EP = null, EI = self.__ear; self.__ear=null;
-  if(EI && ev.length){ var KE=MODEL.song?{E:[],R:[]}:null; EP=earNet(earPictures(ev.map(function(e){ return e.t*HOP/SR; }), EI.stem, EI.sr, EI.mix, EI.msr), MODEL.ear, KE); EI=null; }
+  if(EI && ev.length){ var KE=MODEL.song?{E:[],R:[]}:null; EP=earNet(earPictures(ev.map(function(e){ return e.t*HOP/SR; }), EI.stem.x, EI.stem.sr, EI.mix.x, EI.mix.sr), MODEL.ear, KE); EI=null; }
   if(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.rel) relVecs(ev, EP);
   var PRS = EP || ((STEM && USE_MODEL && typeof MODEL!=='undefined') ? ev.map(function(e){ return mlp(e.xc||e.xr||e.x); }) : null);
   // some drums can come from a second, plain network (MODEL.base, its own thresholds): each drum from the one that
@@ -1418,6 +1418,13 @@ function snapToGrid(hits, beats){
 // swallows the highs then changes little), and the pitch of the lows. A small convolutional network (MODEL.ear, made by
 // tools/bench/ear.py, which computes the very same pictures) says which drums it was.
 var EAR_DT=[-40,-25,-15,-7,0,7,14,21,30,40,55,75,100,130,170,220];
+// The ear looks at 1,024 samples at a time and learned them at 44,100 a second. 48,000 is near enough; a phone on a headset for calls
+// (16,000) or on a studio interface (96,000) is brought to it first.
+function near44(x, sr){
+  if(sr>=40000 && sr<=52000) return {x:x, sr:sr}; var k=sr/44100, n=Math.floor(x.length/k), y=new Float32Array(n), g=x instanceof Int16Array?1/32768:1, i, j, a, b, s;
+  for(i=0;i<n;i++){ a=i*k; if(k<=1){ j=Math.floor(a); s=x[j]+(x[Math.min(j+1,x.length-1)]-x[j])*(a-j); } else { b=Math.min(x.length, Math.round(a+k)); j=Math.round(a); s=0; for(;j<b;j++) s+=x[j]; s/=Math.max(1, b-Math.round(a)); } y[i]=s*g; }
+  return {x:y, sr:44100};
+}
 function earPictures(T, stem, srS, mix, srM){
   var FB=36, FT=16, NLOW=24, n=T.length, c, i, b, f, k;
   function plan(size){ var rev=new Uint32Array(size), cs=new Float64Array(size/2), sn=new Float64Array(size/2), win=new Float64Array(size), bits=Math.round(Math.log(size)/Math.LN2);
