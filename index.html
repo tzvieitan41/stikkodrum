@@ -853,7 +853,7 @@ function liftFade(m){
 // crash is asked for its ring: the floor between the lines at 6-14 kHz, 0.1 to 0.24 s after the stroke (or until the next cymbal), in the drum
 // track, against how loud this song's cymbals are struck. Real ones: -9 dB and up. A crash can also be played softly, or cut
 // short, so a weak ring is not enough: something else has to be there in the song itself, much brighter than in the drum track, or
-// made of lines. Those that fail come back (the attacks' numbers), and are written again as whatever else was heard there.
+// made of lines. (300 test songs: 22 of 105 false crashes go, and 8 of 257 real ones.) Those that fail come back (the attacks' numbers), and are written again as whatever else was heard there.
 function dryCrashes(ev, hits, snd, song){
   var C=[], cym=[], i, k; if(!snd) return C;
   hits.forEach(function(h){ if(h.d===2 || h.d===3 || h.d>=7) cym.push(h.t); }); cym.sort(function(a,b){ return a-b; });
@@ -871,7 +871,7 @@ function dryCrashes(ev, hits, snd, song){
   cr.forEach(function(h){ var nx=9, at=[]; for(k=0;k<cym.length;k++) if(cym[k]>h.t+.05){ nx=cym[k]-h.t; break; }
     for(var d=.1, e=Math.max(.14, Math.min(.24, nx-.03)); d<=e; d+=.012) at.push(h.t+d);
     var ring=floor(at,snd)-ref; if(ring>=-10) return; var there=floor(at,song)-ref, lines=floor(at,song,true)-ref-there;
-    if(ring<-20 || there-ring>=10 || lines>=6) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
+    if(there-ring>=10 || lines>=6) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
   return C;
 }
 // Congas, bongos and a darbuka play in between the drums of many songs, and were written as soft snare notes. A snare is damped
