@@ -1,4 +1,4 @@
-# One hand, one cymbal (N.one in index.html's secondLook): how often the time goes over from the hi-hat to the ride and back, and
+# One hand, one cymbal (N.one in index.html's writeHits): how often the time goes over from the hi-hat to the ride and back, and
 # whether the strokes are on the right one.
 #   python3 onecym.py SONGS.pkl [SONGS.pkl...]     lists of {T: attack times, Q: the second look's answers [n,9], beats, down, L: [[t,d]..] played}
 # December 2026, C=3 g=1 bar=0.5, changes a minute (played 0.9 / 0.8) and strokes on the right cymbal:
