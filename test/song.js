@@ -15,5 +15,6 @@ let H=put(64,i=>z({2:.9,0:i%8===0?.95:.02,1:i%8===4?.95:.02})); ok(count(H,2)===
 H=put(64,i=>z(i%5===3?{2:.3,7:.7}:{2:.85,7:.2})); ok(count(H,7)===0&&count(H,2)===64,'one hand, one cymbal: a stroke here and there that sounds like the ride stays on the hi-hat');
 H=put(64,i=>z(i<32?{2:.9,7:.05}:{2:.05,7:.9})); ok(count(H,2)===32&&count(H,7)===32,'a real change to the ride is written');
 H=put(64,()=>z({2:.2,3:.9})); ok(count(H,3)===0&&count(H,2)===64,'a hi-hat that rings at every stroke is this song\'s usual one'); H=put(64,i=>z(i%4===3?{3:.9}:{2:.9})); ok(count(H,3)===16&&count(H,2)===48,'open ones among closed ones stay open');
+H=put(128,i=>z((i*7919+(i>>2)*31)%5<3?{3:.9}:{2:.9})); ok(count(H,3)<8&&count(H,2)>120,'a loose hi-hat, heard now open and now closed, is written as one: '+count(H,3)+' open');
 H=put(16,i=>z(i>11?{4:.4,5:.35,6:.35}:{2:.9})); ok(count(H,4,5,6)===4,'surely a tom, but not surely which: one of them is written'); H=put(16,()=>z({0:.95,4:.3,5:.3,6:.3})); ok(count(H,4,5,6)===0,'on a kick more is asked for');
 console.log(bad?bad+' failed':'all passed'); process.exit(bad?1:0);

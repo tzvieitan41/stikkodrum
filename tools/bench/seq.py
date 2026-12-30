@@ -185,7 +185,7 @@ def pack(src, base, out, th, any_='.65,.8', first=''):
         else: g = max(np.abs(v).max() / 32767, 1e-12); o = [list(v.shape), float('%.8g' % g), base64.b64encode(np.round(v / g).astype('<i2').tobytes()).decode()]
         if k.startswith('ear.'): M['ear'][k[4:]] = o
         else: M['song'][k] = o
-    M['second'] = {'th': [float(x) for x in th.split(',')], 'any': [float(x) for x in any_.split(',')], 'one': M['second']['one'], 'loose': .7}
+    M['second'] = {'th': [float(x) for x in th.split(',')], 'any': [float(x) for x in any_.split(',')], 'one': M['second']['one'], 'usual': [.3, .5]}
     if first: M['th'] = [float(x) for x in first.split(',')]
     json.dump(M, open(out, 'w'), separators=(',', ':')); print(out, os.path.getsize(out) // 1024, 'KB')
 

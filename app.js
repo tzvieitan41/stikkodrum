@@ -334,6 +334,7 @@ function usage(path, isEvent){
 }
 function loadFile(file, fromList){
   usage(file.demo ? (file.demo.groove ? 'groove' : 'demo') : 'song', true);
+  if(!(file.demo && file.demo.groove) && /^#g=/.test(location.hash)) try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}   // a groove's link (learn.js) is over
   var token = ++S.fileToken;
   S.loading=true; S.ov={};
   stopAll(); dropSong(); clearTimeline(); setMsg(''); setListen('mix', true); listenReady(-1); S.htdMono=null; S.htdProg=0;
@@ -2654,7 +2655,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.11.0';
+var APP_VERSION='1.11.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

@@ -49,38 +49,43 @@ var LEARN=(function(){
     NOTA.printBar(c, {g:g, x:x0+g, y:yB-9.4*g, w:(w-x0-2*g)/4, k0:M.down+4*n, hands:true, handSize:1.6, colors:true}); c.restore();
   }
   function name(p){ return t(p.kind==='groove'?'learnGroove':(p.kind==='more'?'learnMore':'fillMark')); }
-  function songTitle(){ return (S.isDemo ? t('demoName') : (S.songName||'').replace(/\.[a-z0-9]{2,4}$/i,'')).trim(); }
+  function songTitle(){                                  // a recording's own name says only when it was made: nobody else's business
+    var x=(S.isDemo ? t('demoName') : (S.songName||'').replace(/\.(mp3|m4a|wav|aac|flac|ogg|opus|aif|aiff|mp4|mov|m4v|webm|caf)$/i,'')).trim(); return / \d{1,2}\.\d{1,2} \d{1,2}:\d{2}$/.test(x) ? '' : x; }
+  function tempo(p, M){                                  // of these bars: a song may slow down or speed up
+    var B=S.beats, a=Math.max(0, M.down+4*p.n), b=Math.min(B.length-1, a+4*p.bars), own=b>a && B[b]>B[a] ? 60*(b-a)/(B[b]-B[a]) : S.bpm||120, at=bpmAt(B[a]||0); return Math.round(at && Math.abs(own/at-1)<0.02 ? at : own); }
   // A groove as a link: only its notes, the tempo and the song's name are in it, all after the #, which no server gets to see. Whoever
-  // opens it sees the drummer play it, with the app's own sounds. Every stroke is three letters: its place (in twelfths of a beat),
-  // the drum, how loud, and whether it is a ghost note.
-  var AZ='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', MOST=240;
+  // opens it sees the drummer play it, with the app's own sounds. The strokes are where the notation puts them. Every stroke is three
+  // letters: how it is struck (HOW), its place (in twelfths of a beat), the drum, how loud, and whether it is a ghost note.
+  var AZ='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', HOW=['','side','rim','bell','edge'], MOST=160;
   function link(p, M){
-    var k0=M.down+4*p.n, out='', len=48*p.bars, seen={};
-    S.hits.forEach(function(h){ var x=Math.round((M.fb(h.t)-k0)*12), d=h.d===9?8:h.d; if(x<0 || x>=len || seen[x+':'+d]) return; seen[x+':'+d]=1;
-      var v=(x<<7)|(d<<3)|(Math.min(3, Math.floor((h.v||0.8)*4))<<1)|(h.a==='ghost'?1:0); if(out.length<3*MOST) out+=AZ[v>>12]+AZ[(v>>6)&63]+AZ[v&63]; });
-    return SITE+'#g='+[1, p.bars, Math.round(S.bpm||120), out, encodeURIComponent(songTitle().slice(0,60)).replace(/\./g,'%2E')].join('.');
+    var k0=M.down+4*p.n, out=[], k, seen={};
+    for(k=0;k<4*p.bars;k++){ var b=M.beats[k0+k]; if(b) [b.up,b.dn].forEach(function(side){ side.forEach(function(notes, z){ (notes||[]).forEach(function(h){
+      var x=12*k+Math.round(z*12/b.g), d=h.d===9?8:h.d; if(seen[x+':'+d]) return; seen[x+':'+d]=1;
+      out.push((Math.max(0,HOW.indexOf(h.a||''))<<14)|(x<<7)|(d<<3)|(Math.max(0,Math.min(3, Math.floor((h.v||0.8)*4)))<<1)|(h.a==='ghost'?1:0)); }); }); }); }
+    out.sort(function(a,b){ return (a&16383)-(b&16383); });
+    return SITE+'#g='+[1, p.bars, tempo(p,M), out.slice(0,MOST).map(function(v){ return AZ[v>>12]+AZ[(v>>6)&63]+AZ[v&63]; }).join(''), encodeURIComponent(Array.from(songTitle()).slice(0,60).join('')).replace(/\./g,'%2E')].join('.');
   }
-  function read(hash){                                   // -> {bars, bpm, name, hits:[[twelfths, drum, loudness, ghost]]}, or null for anything that is not a groove
+  function read(hash){                                   // -> {bars, bpm, name, hits:[[twelfths, drum, loudness, how]]}, or null for anything that is not a groove
     var m=/^#g=1\.([12])\.(\d{2,3})\.([\w-]+)(?:\.([^.]*))?$/.exec(hash||''); if(!m || m[3].length%3 || m[3].length>3*MOST) return null;
-    var g={bars:+m[1], bpm:+m[2], name:'', hits:[]}, i, v; if(g.bpm<30 || g.bpm>300) return null; try{ g.name=decodeURIComponent(m[4]||'').replace(/[\u0000-\u001f\u202a-\u202e]/g,'').slice(0,60); }catch(e){}
-    for(i=0;i<m[3].length;i+=3){ v=AZ.indexOf(m[3][i])*4096+AZ.indexOf(m[3][i+1])*64+AZ.indexOf(m[3][i+2]); var x=v>>7, d=(v>>3)&15; if(x>=48*g.bars || d>8) return null; g.hits.push([x, d, ((v>>1)&3)/4+0.2, v&1]); }
+    var g={bars:+m[1], bpm:+m[2], name:'', hits:[]}, seen={}, i, v; if(g.bpm<30 || g.bpm>300) return null; try{ g.name=decodeURIComponent(m[4]||'').replace(/[\u0000-\u001f\u202a-\u202e]/g,'').slice(0,60); }catch(e){}
+    for(i=0;i<m[3].length;i+=3){ v=AZ.indexOf(m[3][i])*4096+AZ.indexOf(m[3][i+1])*64+AZ.indexOf(m[3][i+2]); var x=(v>>7)&127, d=(v>>3)&15, how=v&1?'ghost':HOW[v>>14]; if(x>=48*g.bars || d>8 || how===undefined) return null; if(!seen[x+':'+d]) g.hits.push([x, d, ((v>>1)&3)/4+0.2, how]); seen[x+':'+d]=1; }
     return g.hits.length>1 ? g : null;
   }
   function send(url){
     var SH=window.NATIVE && Capacitor.Plugins && Capacitor.Plugins.Share;
-    if(SH) return SH.share({url:url, dialogTitle:t('learnLink')}).catch(function(){});
-    var copy=function(){ return navigator.clipboard.writeText(url).then(function(){ close(); setMsg(t('linkCopied')); }).catch(function(){ window.prompt(t('learnLink'), url); }); };
+    if(SH) return SH.share({url:url, dialogTitle:t('learnLink')}).catch(function(e){ if(!/cancel/i.test(e && e.message || '')) say(t('expFail')); });
+    var copy=function(){ return navigator.clipboard.writeText(url).then(function(){ say(t('linkCopied')); }).catch(function(){ window.prompt(t('learnLink'), url); }); };
     if(navigator.share && matchMedia('(pointer:coarse)').matches) return navigator.share({url:url}).catch(function(e){ if(!(e && e.name==='AbortError')) return copy(); });
     return copy();
   }
   // plays the notes with the pads' sounds into a sound file, sixteen bars of it, and opens it like the demo song
   function receive(g){
     var KEY=['kick','snare','hh','hho','t1','t2','ft','ride','c1'], beat=60/g.bpm, times=16/g.bars, H=[], B=[], sr=44100, lead=0.05, len=64*beat+lead, i, n;
-    for(n=0;n<times;n++) g.hits.forEach(function(h){ H.push({t:lead+(n*4*g.bars+h[0]/12)*beat, d:h[1], v:h[2], a:h[3]?'ghost':undefined}); });
+    for(n=0;n<times;n++) g.hits.forEach(function(h){ H.push({t:lead+(n*4*g.bars+h[0]/12)*beat, d:h[1], v:h[2], a:h[3]||undefined}); });
     H.sort(function(a,b){ return a.t-b.t || a.d-b.d; }); for(i=0;i<=64;i++) B.push(lead+i*beat);
     return loadPads().then(function(P){
       var c=new OfflineAudioContext(2, Math.ceil((len+1.2)*sr), sr), bus=c.createDynamicsCompressor(), hat=null; bus.threshold.value=-10; bus.ratio.value=3; bus.connect(c.destination);
-      H.forEach(function(h){ var k=KEY[h.d], b=P[k], x=PAD_MIX[k]; if(!b) return; var s=c.createBufferSource(), a=c.createGain(), o=a; s.buffer=b; s.playbackRate.value=x.r||1; a.gain.setValueAtTime(x.g*(h.a==='ghost'?0.16:0.35+0.65*h.v)*0.8, 0); s.connect(a);
+      H.forEach(function(h){ var k=h.a==='edge' && P['ride-edge'] ? 'ride-edge' : KEY[h.d], b=h.a==='side' && h.d===1 ? shotClick(c) : P[k], x=PAD_MIX[k]; if(!b) return; var s=c.createBufferSource(), a=c.createGain(), o=a; s.buffer=b; s.playbackRate.value=x.r||1; a.gain.setValueAtTime(x.g*(h.a==='ghost'?0.16:0.35+0.65*h.v)*0.8, 0); s.connect(a);
         if(c.createStereoPanner){ o=c.createStereoPanner(); o.pan.value=x.p; a.connect(o); } o.connect(bus); s.start(h.t);
         if(h.d===2 || h.d===3){ if(hat){ hat.gain.setValueAtTime(hat.gain.value, h.t); hat.gain.linearRampToValueAtTime(0, h.t+0.04); } hat=h.d===3?a:null; } });
       return c.startRendering();
@@ -92,11 +97,15 @@ var LEARN=(function(){
       f.demo={groove:true, hits:H.map(function(h){ var o={t:h.t, d:h.d, v:h.v}; if(h.a) o.a=h.a; return o; }), bpm:g.bpm, beats:B, bars:{beats:B, bpm:g.bpm, down:0, tempi:[[0,g.bpm]]}, first:0, drums:Promise.resolve(null)};
       loadFile(f); });
   }
-  (function(){ var g=read(location.hash); if(!g) return; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
-    $('intro').hidden=true; ensureCtx(); receive(g).then(function(){ var n=0, w=setInterval(function(){ if(S.groove && !S.loading && S.hits.length){ clearInterval(w); setMsg(t('grooveIn')); } else if(++n>80) clearInterval(w); }, 250); }).catch(function(e){ console.warn('groove link: '+(e && e.message || e)); setMsg(t('demoFail')); }); })();
+  // The link stays in the address until another song is opened (loadFile), so opening the page again plays it again
+  function fromLink(){
+    if(!/^#g=/.test(location.hash)) return; var g=read(location.hash); $('intro').hidden=true;
+    if(!g){ setMsg(t('grooveBad')); return; } close();
+    ensureCtx(); receive(g).then(function(){ var n=0, w=setInterval(function(){ if(S.groove && !S.loading && S.hits.length){ clearInterval(w); setMsg(t(g.name?'grooveInName':'grooveIn').replace('{name}', function(){ return '\u2068'+g.name+'\u2069'; })); } else if(++n>80) clearInterval(w); }, 250); }).catch(function(e){ console.warn('groove link: '+(e && e.message || e)); setMsg(t('grooveBad')); }); }
+  window.addEventListener('hashchange', fromLink); fromLink();
   // a picture of one groove to send on: the kit, the song's name, and the bar in notation. Made on the phone, like the notation itself
   function picture(p){
-    var W=1080, H=1350, cv=document.createElement('canvas'), c=cv.getContext('2d'), rtl=document.documentElement.dir==='rtl', g=17, x0=60, w=W-2*x0, img=new Image(), icon=new Image(), was=NOTA.model();
+    var W=1080, H=1350, cv=document.createElement('canvas'), c=cv.getContext('2d'), rtl=document.documentElement.dir==='rtl', g=17, x0=60, w=W-2*x0, img=new Image(), icon=new Image(), was=NOTA.model(), bars=was;
     var ready=function(i, src){ return new Promise(function(ok){ i.onload=i.onerror=ok; i.src=src; }); };
     cv.width=W; cv.height=H;
     return Promise.all([ready(img, 'kit.jpg'), ready(icon, 'icon-192.png')]).then(function(){
@@ -108,7 +117,7 @@ var LEARN=(function(){
       var fits=function(x, z){ c.font='800 '+z+'px'+font; return c.measureText(x).width<=w; }, lines=[title]; while(fs>46 && !fits(title,fs)) fs-=2;
       if(!fits(title,fs)){ var cut=title.lastIndexOf(' ', Math.ceil(title.length/2)+4), a1, a2; if(cut<3) cut=Math.ceil(title.length/2); a1=title.slice(0,cut).trim(); a2=title.slice(cut).trim();
         while(fs>38 && !(fits(a1,fs) && fits(a2,fs))) fs-=2; lines=[a1,a2].map(function(x){ if(fits(x,fs)) return x; x=Array.from(x); while(x.length>3 && !fits(x.join('')+'\u2026',fs)) x.pop(); return x.join('').trim()+'\u2026'; }); }
-      c.font='800 '+fs+'px'+font; if(lines.length>1){ c.fillText(lines[0], W/2, 664); c.fillText(lines[1], W/2, 664+fs*1.15); } else c.fillText(title, W/2, 720); c.direction=rtl?'rtl':'ltr'; c.fillStyle='#ffc35c'; c.font='600 38px'+font; c.fillText(name(p)+(S.bpm?'  \u00b7  \u2066'+Math.round(S.bpm)+' BPM\u2069':''), W/2, 786);
+      c.font='800 '+fs+'px'+font; if(lines.length>1){ c.fillText(lines[0], W/2, 664); c.fillText(lines[1], W/2, 664+fs*1.15); } else c.fillText(title, W/2, 720); c.direction=rtl?'rtl':'ltr'; c.fillStyle='#ffc35c'; c.font='600 38px'+font; c.fillText(name(p)+'  \u00b7  \u2066'+tempo(p, bars)+' BPM\u2069', W/2, 786);
       var top=840, h=16.4*g+30; c.fillStyle='#fff'; c.beginPath(); if(c.roundRect) c.roundRect(x0-20,top,w+40,h,34); else c.rect(x0-20,top,w+40,h); c.fill();
       NOTA.prep(S.beats, S.hits, was.down, was.period, []); bar(c, g, x0, top+14, w, p.show, NOTA.model()); if(window.K3) K3.prep();
       if(icon.naturalWidth) c.drawImage(icon, W/2-168, H-124, 64, 64); c.textAlign='left'; c.direction='ltr'; c.fillStyle='#fff'; c.font='700 44px'+font; c.fillText('StikkoDrum', W/2-88, H-77);
