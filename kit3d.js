@@ -130,6 +130,8 @@ var PHOTO={w:2576, h:1191, f:1087.17, cx:1312.83, cy:861.57, pos:[4.14,-58.9,157
   hinge:1090, axle:[1304.5,853], board:[1275,874,1281,874,1282,880,1294,880,1296,874,1302,874,1304,890,1310,905,1319,922,1323,945,1322,975,1317,1010,1311,1040,1311,1062,1317,1084,1318,1096,
     1304,1096,1304,1085,1272,1085,1272,1096,1257,1096,1257,1084,1264,1065,1267,1040,1261,1005,1254,975,1252,945,1255,920,1265,900,1271,888],
   beater:[1284,838,1287,828,1296,825,1313,825,1322,830,1325,840,1325,862,1322,869,1310,872,1296,872,1287,868,1284,860],
+  // the hi-hat's pedal: the outline of its board, the middle of its hinge and of its other end, and where the foot is
+  hhinge:[763,1158], htoe:[669,971], hfoot:[708,1050], hboard:[655,976,682,963,688,974,694,985,706,992,720,1003,732,1018,741,1036,748,1056,753,1080,759,1100,768,1118,780,1134,787,1140,795,1154,783,1160,746,1172,731,1164,727,1150,721,1130,711,1113,697,1100,684,1085,673,1063,665,1040,661,1015,661,998,657,985],
   cut:{ board:[1248,870,78,230,990,0], beater:[1280,820,50,56,990,240], hh:[218,412,462,346,0,0], c1:[456,48,502,346,480,0], ride:[1862,398,558,436,0,362], c2:[1640,52,500,350,576,362] }};   // x, y, w, h in the photo; x, y in -cym.jpg
 var DRAWN={pos:CAM.pos, at:CAM.at, kick:{heel:KICK_PEDAL.heel, toe:KICK_PEDAL.toe, pivot:KICK_PEDAL.pivot, beat:KICK_PEDAL.beat}, hat:{heel:HH_PEDAL.heel, toe:HH_PEDAL.toe}, kit:{}};
 IDS.forEach(function(id){ var o=KIT[id]; DRAWN.kit[id]={c:o.c, r:o.r, depth:o.depth, n:o.n}; });
@@ -454,6 +456,27 @@ function photoPedal(c, press){
   photoPart(c, 'beater', [1,0,0,1,0,-up]);
   c.restore();
 }
+// The hi-hat's pedal in the photo (as HBOARD in app.js): the board is cut out of the picture and turns on its hinge, and the foot goes with it.
+// heel: how far the heel is up, keeping time (null: the foot is on the second kick)
+function photoHat(c, press, glow, heel){
+  var k=VW.s/PHOTO.f, Q=PHOTO.hboard, m=hatBoardM(press, PHOTO.hhinge, PHOTO.htoe, 0.82, 1.13), i, X=Infinity, Y=Infinity, X1=0, Y1=0;
+  function path(){ c.beginPath(); for(i=0;i<Q.length;i+=2) c.lineTo(Q[i],Q[i+1]); c.closePath(); }
+  for(i=0;i<Q.length;i+=2){ X=Math.min(X,Q[i]); X1=Math.max(X1,Q[i]); Y=Math.min(Y,Q[i+1]); Y1=Math.max(Y1,Q[i+1]); }
+  c.save(); c.translate(VW.ox-k*PHOTO.cx, VW.oy-k*PHOTO.cy); c.scale(k,k); c.imageSmoothingQuality='high'; c.lineJoin='round';
+  path(); c.fillStyle=c.strokeStyle='#050506'; c.lineWidth=7; c.fill(); c.stroke();                     // the dark under it
+  c.transform(m[0],m[1],m[2],m[3],m[4],m[5]);
+  c.save(); path(); c.clip(); c.drawImage(PHO.back, X,Y,X1-X,Y1-Y, X,Y,X1-X,Y1-Y);
+  c.globalCompositeOperation='lighter'; c.globalAlpha*=0.85-0.45*press; c.drawImage(PHO.back, X,Y,X1-X,Y1-Y, X,Y,X1-X,Y1-Y); c.restore();   // the photo is dark there: more light on it, most when it comes up
+  if(glow>0.02){ c.save(); path(); c.shadowColor=ACC.hh; c.shadowBlur=16*glow; c.strokeStyle=hexA(ACC.hh,0.95*glow); c.lineWidth=9; c.stroke(); c.fillStyle=hexA(ACC.hh,0.22*glow); c.fill(); c.restore(); }
+  var at=null;
+  if(heel!==null){ // the shoe: its toes stay on the board, and the heel comes up
+    var a=Math.atan2(PHOTO.htoe[1]-PHOTO.hhinge[1], PHOTO.htoe[0]-PHOTO.hhinge[0]), L=58*(1-0.16*heel), cx=PHOTO.hfoot[0]+Math.cos(a)*(58-L), cy=PHOTO.hfoot[1]+Math.sin(a)*(58-L);
+    c.save(); c.translate(cx,cy); c.rotate(a); c.beginPath(); c.ellipse(-5*heel,3,L+3,28,0,0,2*Math.PI); c.fillStyle='rgba(0,0,0,.5)'; c.fill();
+    c.beginPath(); c.ellipse(0,0,L,25,0,0,2*Math.PI); var sg=c.createRadialGradient(L*0.2,-9,3,0,0,L); sg.addColorStop(0,'#474d59'); sg.addColorStop(1,'#101216'); c.fillStyle=sg; c.fill(); c.lineWidth=2.4; c.strokeStyle='rgba(175,185,200,.5)'; c.stroke(); c.restore();
+    at=[m[0]*cx+m[2]*cy+m[4], m[1]*cx+m[3]*cy+m[5]]; }
+  c.restore();
+  if(at) badge(c, [VW.ox+k*(at[0]-PHOTO.cx), VW.oy+k*(at[1]-PHOTO.cy)], 'LF', 6.3, true);
+}
 function cymbal(c, cen, n, r, glow, accent){
   var ab=cymBasis(n), a=ab[0], b=ab[1];
   var ppc=pxPerCm(cen);
@@ -563,6 +586,8 @@ function stick(c, k, pose){
     var hd=new Path2D(stickPoly(pb, pt, n, wb*1.05, wb*0.9, 0, 0.54)); c.fillStyle='#22252c'; c.strokeStyle='#07080a'; c.lineWidth=0.8; c.fill(hd); c.stroke(hd);
     var sd2=(n[0]*-0.6+n[1]*-0.8)>0?1:-1; c.fillStyle='rgba(190,200,215,.6)'; c.fill(new Path2D(stickPoly(pb, pt, n, wb, wb*0.86, 0.03, 0.5, sd2>0?0.35:-0.8, sd2>0?0.8:-0.35)));
     c.fillStyle='#d7a948'; c.fill(new Path2D(stickPoly(pb, pt, n, wb*1.1, wb*0.95, 0.5, 0.55)));
+  } else if(STICK_PIC.ok){ // a real stick, from a photo (STICK_PIC in app.js); a little thicker than life, so that a phone shows the wood
+    var wm=woodAt(pt, pb, n, Math.max(4,1.75*kb)); c.save(); c.transform(wm[0],wm[1],wm[2],wm[3],wm[4],wm[5]); c.imageSmoothingQuality='high'; c.drawImage(STICK_PIC.img,0,0,1200,48); c.restore();
   } else {
   // the hickory stick (same outline as in the top view)
   c.fillStyle=TH.stick||'#dcb27a'; c.strokeStyle=TH.stick?'#3a3d46':'#5a3a1c'; c.lineWidth=0.8; c.lineJoin='round';   // light hickory, so it stands out against the wood shells
@@ -687,10 +712,10 @@ function render(v){
   });
   // feet on the pedals: right on the kick, left on the hi-hat (down = closed)
   shoe(c, KICK_PEDAL, kp, 'RF');
-  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF'); else shoe(c, HH_PEDAL, 1-hatOpen, 'LF', footAge<0.35 ? 1-footAge/0.35 : 0);
-  var pl=handPose('L',v,POSE3), pr2=handPose('R',v,POSE3);
-  var gL=stick(c,'L',pl), gR=stick(c,'R',pr2);
-  badge(c,gL.grip,'L',7.5,false,HAND_COL.L); badge(c,gR.grip,'R',7.5,false,HAND_COL.R);
+  if(PHO) photoHat(c, 1-hatOpen, footAge<0.35 ? 1-footAge/0.35 : 0, onKick ? null : heelUp(v)*(1-hatOpen));
+  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF'); else if(!PHO) shoe(c, HH_PEDAL, 1-hatOpen, 'LF', footAge<0.35 ? 1-footAge/0.35 : 0);
+  var up=['L','R'].map(function(k){ var p=handNow(k,v,POSE3); if(!p) return null; c.globalAlpha=p.alpha; var g=stick(c,k,p); c.globalAlpha=1; return p.free ? null : [g.grip,k,p.alpha]; });
+  up.forEach(function(b){ if(b){ c.globalAlpha=b[2]; badge(c,b[0],b[1],7.5,false,HAND_COL[b[1]]); c.globalAlpha=1; } });
   drawHatSign(c, hatSign(v,hatOpen));
   renderLane(v);
 }
@@ -952,6 +977,7 @@ function init(){
   window.addEventListener('resize', function(){ ready=false; LW=0; });
   cv.addEventListener('pointerdown', function(e){
     var hit=pick(e.clientX,e.clientY); if(!hit) return; e.preventDefault();
+    FREE.at = hit.u!==undefined && hit.r<=1 ? {k3:onHead(hit.id, hit.u*KIT[hit.id].r, hit.w*KIT[hit.id].r, 0.6)} : null;
     var editing=!$('editSheet').hidden && ED.sel;
     if(S.fix && S.playing){ if(hit.id!=='hhp') fixPad(e, hit.id, hit.id==='hh' ? (hatZone(hit.u!==undefined ? Math.hypot(hit.u, 0.5*hit.w) : hit.r, 0.82)==='open'?3:2) : norm(PAD_D[hit.id])); return; }
     if(!editing) playAlong(e, hit.id);

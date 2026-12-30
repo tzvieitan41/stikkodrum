@@ -48,6 +48,19 @@ var PEDAL_CELL=['kit.jpg','kits/rock.jpg','kits/eighties.jpg','kits/e808.jpg','k
 var PEDAL={ok:false, cell:0, hinge:241, axle:[250.8,190.4],
   board:'244.75,191.75 244.75,194.5 244.12,196.9 242.68,199.75 240.5,202.88 239.9,205.12 239.82,210 240.5,215.62 241.75,222 242.45,226.75 242.25,230.75 241.25,234.38 240.75,237.15 240.62,241 243.8,241 243.88,238 251.7,238 251.85,241 254.88,241 254.8,237.15 254.15,234.38 253.2,230.75 253.05,226.75 253.68,222 254.95,215.62 255.82,210 256,205.12 255.6,203 253.68,199.85 252.5,197.7 251.5,195.88 250.75,194.5 250.75,191.75',
   beater:'247.3,186.95 248.1,186.25 250.1,185.93 253.25,186.07 254.55,186.95 254.95,188.95 254.95,191.32 254.32,193.5 252.88,194.93 251.3,195.4 248.9,195.07 247.3,193.88 246.6,192.12 246.6,189.75 247,188.7'};
+// The hi-hat's pedal moves too: its board is cut out of the kit's own photo, along this outline (the photo's coordinates), and turns on
+// its hinge. up: the foot is off it, and it stands higher, nearer to the eye; down: it looks shorter, and the dark under its end is seen.
+var HBOARD={hinge:[152.75,259.5], toe:[127.5,217], pts:'124.25,218.25 130,215.5 132.5,218.75 135.75,220.75 139.5,222.5 142,225.75 145,231.25 147,236.25 149,241.25 151,245.5 153.25,249.25 155.75,252.5 159.25,255.75 156.25,257.5 147.5,262 146.25,263.5 144.25,260 142.75,255.5 140.75,250.75 138,248 134.5,244.5 130.75,240 128,235 126.75,230.5 126.75,226.25 127.25,222.5 125,220'};
+function hatBoardM(press, H, T, lo, hi){ // a matrix: longer or shorter along the pedal, a little wider or narrower across it, around the hinge
+  var x=T[0]-H[0], y=T[1]-H[1], l=Math.hypot(x,y), u=x/l, w=y/l, s=hi-(hi-lo)*press, r=1.03-0.07*press, a=s*u*u+r*w*w, b=(s-r)*u*w, d=s*w*w+r*u*u;
+  return [a, b, b, d, H[0]-a*H[0]-b*H[1], H[1]-b*H[0]-d*H[1]]; }
+// The left foot keeps time while the hi-hat stays closed, as most drummers' does: the heel comes up before every beat and is down on it
+// (0-1). The pedal stays down, so this is never a stroke.
+function heelUp(v){
+  if(!S.playing) return 0; var M=NOTA.model(); if(!M) return 0;
+  var A=S.hits, i=adv('all',A,v), p=i>0?A[i-1].t:-9, n=i<A.length?A[i].t:1e9; if(v-p>2 || n-v>2) return 0;   // (a rest in the song: the foot rests too)
+  var f=M.fb(v), k=M.period<0.34?2:1; f=((f-M.down)/k)%1; if(f<0) f+=1; return f<0.5 ? 0 : Math.sin(Math.PI*(f-0.5)/0.5);
+}
 function pedalImg(x, y){ return '<image class="pd" data-x="'+x+'" href="kits/pedals.jpg" x="'+x+'" y="'+y+'" width="'+48*PEDAL_CELL.length+'" height="64" preserveAspectRatio="none"/>'; }
 function showPedal(){ var on=PEDAL.ok && PEDAL.cell>=0;   // an attribute and not a class: a <use> copies it too
   Array.prototype.forEach.call($('kit').querySelectorAll('.ped'), function(g){ g.setAttribute('display', on?'inline':'none'); }); }
@@ -90,7 +103,7 @@ function buildKit(){
     '<linearGradient id="gShoe" x1="0" x2="1"><stop offset="0" stop-color="#0b0c0f"/><stop offset=".5" stop-color="#2a2e37"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>');
   ORDER.forEach(function(id){ var g=GEOM[id];
     h.push('<clipPath id="clip-'+id+'" clipPathUnits="userSpaceOnUse">'+clipOval(g)+'</clipPath>'); });
-  h.push('<clipPath id="clip-pb"><rect x="235" y="181" width="25" height="63"/></clipPath><clipPath id="clip-board"><polygon points="'+PEDAL.board+'"/></clipPath><clipPath id="clip-beater"><polygon points="'+PEDAL.beater+'"/></clipPath>'+
+  h.push('<clipPath id="clip-pb"><rect x="235" y="181" width="25" height="63"/></clipPath><clipPath id="clip-board"><polygon points="'+PEDAL.board+'"/></clipPath><clipPath id="clip-beater"><polygon points="'+PEDAL.beater+'"/></clipPath><clipPath id="clip-hb"><polygon points="'+HBOARD.pts+'"/></clipPath>'+
     '<g id="photoK"><use href="#photo"/><g class="ped" clip-path="url(#clip-pb)">'+pedalImg(233.5,180.5)+'</g></g>');   // the photo without the moving parts of the pedal
   h.push('</defs>');
   h.push('<use href="#photoK"/><path id="k2fl" fill="#ffb48a" opacity="0" style="mix-blend-mode:screen"/>');
@@ -105,6 +118,7 @@ function buildKit(){
     '</g>'+(id==='kick' ? '<g class="ped"><g id="kBoard"><g clip-path="url(#clip-board)">'+pedalImg(211,191)+'</g></g>'+
       '<g id="kRod" fill="none" opacity="0"><path id="kRod0" stroke="#22252b" stroke-width="2.4"/><path id="kRod1" stroke="#dfe4ea" stroke-width="1.3"/></g>'+
       '<g id="kBeater"><g clip-path="url(#clip-beater)">'+pedalImg(217.5,133)+'</g></g></g>' : '')); });
+  h.push('<polygon points="'+HBOARD.pts+'" fill="#050506" stroke="#050506" stroke-width="1.6" stroke-linejoin="round"/><g id="hBoard"><g clip-path="url(#clip-hb)"><use href="#photo"/></g><polygon class="hl" points="'+HBOARD.pts+'" fill="#fff" opacity="0"/><polygon class="hg" points="'+HBOARD.pts+'" fill="rgba(244,197,66,.2)" stroke="#f4c542" stroke-width="2.2" stroke-linejoin="round" opacity="0"/></g>');
   h.push(shoeSVG('footR')+shoeSVG('footL')+'<g id="hatSign" opacity="0"><circle r="9.5" fill="#0b0d11" fill-opacity=".72"/><circle class="o" r="7" fill="none" stroke="#ffd257" stroke-width="2.8"/><g class="x"><circle r="9" fill="#ffd257"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="#14161b" stroke-width="2.6" stroke-linecap="round"/></g></g>');
   h.push(handSVG('L')+handSVG('R'));
   svg.innerHTML=h.join('');
@@ -154,6 +168,12 @@ function shoeSVG(id){
     '<path d="M-3.5 -9 h7 M-3.5 -5 h7 M-3.5 -1 h7" stroke="#6b7180" stroke-width=".8" stroke-linecap="round"/>'+
     '<path d="M-6 8 C-6 15 6 15 6 8" fill="none" stroke="#4a505c" stroke-width=".8"/></g></g>';
 }
+// The stick is a real one, cut out of a photo (tools/stick_photo.py): 1200 x 48, its tip on the left. Until it is in, or if it cannot
+// be loaded, the stick is drawn. at: where in the picture the tip meets the drum; w: how thick it is there, without the air around it.
+var STICK_PIC={img:new Image(), ok:false, at:22, w:42}; STICK_PIC.img.onload=function(){ STICK_PIC.ok=true; }; STICK_PIC.img.src='kits/stick.webp';
+// the picture's place: from the tip (p) to the butt (b), wb thick at the butt, its lit edge to the light (above, on the left)
+function woodAt(p, b, n, wb){ var sx=1/(1200-STICK_PIC.at), s=wb/STICK_PIC.w*((n[0]*-0.6+n[1]*-0.8)>0?-1:1), ax=(b[0]-p[0])*sx, ay=(b[1]-p[1])*sx, cx=n[0]*s, cy=n[1]*s;
+  return [ax, ay, cx, cy, p[0]-ax*STICK_PIC.at-cx*24, p[1]-ay*STICK_PIC.at-cy*24]; }
 function handSVG(k){
   // a hickory drumstick seen from above: blurred shadow on the kit, tapered wooden shaft with a lit edge
   // and a dark edge, a lacquered grip end, and a round bead tip; a small burst at the tip on each hit
@@ -163,6 +183,7 @@ function handSVG(k){
     '<path class="grip" fill="#8a5a2e" opacity=".55"/>'+
     '<path class="lit" fill="#f7e0b4" opacity=".85"/>'+
     '<ellipse class="bead" fill="url(#gBead)" stroke="#7a5228" stroke-width=".5"/>'+
+    '<image class="wood" href="kits/stick.webp" width="1200" height="48" preserveAspectRatio="none" style="display:none"/>'+
     '<g class="brush" fill="none" stroke-linecap="round"><path class="w0" stroke="#0c0e14" stroke-opacity=".5" stroke-width="1.7"/><path class="w1" stroke="#f1f5fa" stroke-width=".75"/>'+
     '<path class="b0" fill="#22252c" stroke="#07080a" stroke-width=".7"/><path class="b1" fill="#bec8d7" fill-opacity=".6"/><path class="b2" fill="#d7a948"/></g>'+   // jazz: brushes instead of sticks
     '<circle class="spark" r="1" fill="url(#gSpark)" opacity="0" style="mix-blend-mode:screen"/>'+
@@ -1677,6 +1698,31 @@ function handPose(k, v, P){
   if(next && (next.d===2 || next.d===3 || next.d===7)) h*=0.6; else if(k==='L' && overLeft(v)) h*=0.6;
   return {pos:pos, h:Math.max(0,Math.min(1.1,h)), age:prev?v-prev.t:99, vel:prev?prev.v:0, d:prev?prev.d:-1, nd:next?next.d:-1};
 }
+// ---- whose hands these are ----
+// While the song plays, the sticks play the song. When it does not, they belong to the person: nothing lies on the kit, and a tapped
+// drum is struck by a stick, just where the finger landed; it bounces, and is gone in less than a second. Two fingers, two sticks.
+// A song that was stopped or moved (to look at a moment, or to correct it) shows its own sticks, if it has a stroke there, until the first tap.
+var FREE={on:true, v:-1, at:null, tap:{L:null,R:null}, a:{L:0,R:0}, ts:0};
+function freeTap(d, a, vel){
+  if(S.playing || d===0) return; var now=performance.now()/1000, L=FREE.tap.L, R=FREE.tap.R;
+  if(!FREE.on){ FREE.on=true; FREE.a.L=FREE.a.R=0; }
+  // the right hand, unless it has just played: then the left one, so fast taps go in turns
+  var k = R && now-R.t<0.24 && !(L && L.t>R.t) ? 'L' : 'R';
+  FREE.tap[k]={t:now, d:d, a:a||null, v:vel===undefined?0.85:vel, p:FREE.at};
+}
+function freePose(k, P){
+  var q=FREE.tap[k], age=q ? performance.now()/1000-q.t : 9; if(age>0.75) return null;
+  var p=q.p && (P?q.p.k3:q.p.top) || (P?P.hit(k,q.d,q.a):hitPt(k,q.d,q.a));
+  return {pos:p, h:(P?0.22:0.4)*(0.5+0.6*q.v)*Math.sin(Math.PI/2*Math.min(1,age/0.17)), age:age, vel:q.v, d:q.d, nd:-1, free:true, alpha:age<0.4?1:1-(age-0.4)/0.35};
+}
+// the pose of a hand now, and how clearly it is seen (alpha); null: not at all. P: the angled view's places
+function handNow(k, v, P){
+  var now=performance.now(); if(now!==FREE.ts){ FREE.dt=Math.min(100, now-FREE.ts); FREE.ts=now; if(S.playing || Math.abs(v-FREE.v)>1e-3) FREE.on=false; FREE.v=v; }
+  if(FREE.on) return freePose(k, P);
+  var A=S.hands[k], i=adv('h'+k, A, v), near=(i>0 && v-A[i-1].t<0.6) || (i<A.length && A[i].t-v<0.6), a=FREE.a, goal=S.playing || near ? 1 : 0;
+  a[k]+=(goal-a[k])*Math.min(1, (FREE.dt||16)/90); if(a[k]<0.02) return null;
+  var p=handPose(k, v, P); p.alpha=Math.min(1,a[k]); return p;
+}
 function stickPoly(b, tp, n, wb, wn, from, to, lo, hi){
   // outline of the tapered shaft between fractions from..to of its length, and between lo..hi across its
   // width (-1 = one edge, 1 = the other); full width when lo/hi are left out
@@ -1697,19 +1743,22 @@ function brushWires(b, tp, n, w0, w1, f0){
 }
 function drawHand(k, pose){
   var g=$('hand'+k), sh=HANDS[k].sh, tip=pose.pos, h=pose.h, dx=tip[0]-sh[0], dy=tip[1]-sh[1], dist=Math.hypot(dx,dy)||1, ux=dx/dist, uy=dy/dist;
-  if(!g.parts) g.parts={sh:g.querySelector('.shadow'), shaft:g.querySelector('.shaft'), grip:g.querySelector('.grip'), lit:g.querySelector('.lit'), bead:g.querySelector('.bead'), spark:g.querySelector('.spark'), tag:g.querySelector('.tag'), brush:g.querySelector('.brush'), w0:g.querySelector('.w0'), w1:g.querySelector('.w1'), b0:g.querySelector('.b0'), b1:g.querySelector('.b1'), b2:g.querySelector('.b2')};
+  if(!g.parts) g.parts={sh:g.querySelector('.shadow'), shaft:g.querySelector('.shaft'), grip:g.querySelector('.grip'), lit:g.querySelector('.lit'), bead:g.querySelector('.bead'), wood:g.querySelector('.wood'), spark:g.querySelector('.spark'), tag:g.querySelector('.tag'), brush:g.querySelector('.brush'), w0:g.querySelector('.w0'), w1:g.querySelector('.w1'), b0:g.querySelector('.b0'), b1:g.querySelector('.b1'), b2:g.querySelector('.b2')};
   var q=g.parts;
   // seen from above, a raised stick looks shorter, comes toward the camera (thicker) and its tip moves up the
   // screen away from its shadow; on the drum the tip sits exactly on the hit point
   var len=STICK*(1-0.3*h), zoom=1+0.45*h, lift=[-1.5*h, -9*h];
   var ptip=[tip[0]+lift[0], tip[1]+lift[1]], butt=[ptip[0]-ux*len, ptip[1]-uy*len], n=[-uy, ux];
   var wb=5.6*zoom, wn=2.6*zoom;
-  var br=S.kit==='jazz'; if(q.isBrush!==br){ q.isBrush=br; q.brush.style.display=br?'':'none'; ['shaft','grip','lit','bead'].forEach(function(p){ q[p].style.display=br?'none':''; }); }
+  var br=S.kit==='jazz', look=br?'brush':STICK_PIC.ok?'wood':'drawn'; if(q.look!==look){ q.look=look; q.brush.style.display=br?'':'none'; q.wood.style.display=look==='wood'?'':'none'; ['shaft','grip','lit','bead'].forEach(function(p){ q[p].style.display=look==='drawn'?'':'none'; }); }
+  g.setAttribute('opacity', pose.alpha===undefined?1:pose.alpha.toFixed(2)); q.tag.style.display=pose.free?'none':'';
+  if(look==='wood') q.wood.setAttribute('transform', 'matrix('+woodAt(ptip, butt, n, wb*1.12).map(function(v){ return v.toFixed(4); }).join(' ')+')');
+  else if(look==='drawn'){
   q.shaft.setAttribute('d', stickPoly(butt, ptip, n, wb, wn, 0, 1));
   q.grip.setAttribute('d', stickPoly(butt, ptip, n, wb*0.98, wn, 0, 0.26));
   // light comes from the upper left: the lit strip sits on whichever edge faces it
   var side = (n[0]*-0.6 + n[1]*-0.8) > 0 ? 1 : -1;
-  q.lit.setAttribute('d', stickPoly(butt, ptip, n, wb, wn, 0.03, 0.93, side>0?0.2:-0.8, side>0?0.8:-0.2));
+  q.lit.setAttribute('d', stickPoly(butt, ptip, n, wb, wn, 0.03, 0.93, side>0?0.2:-0.8, side>0?0.8:-0.2)); }
   if(br){ var wr=brushWires(butt, ptip, n, wb*0.3, (10+5*(1-Math.min(1,h*2.2)))*zoom, 0.5);
     q.w0.setAttribute('d', wr); q.w1.setAttribute('d', wr); q.b0.setAttribute('d', stickPoly(butt, ptip, n, wb*1.05, wb*0.9, 0, 0.54)); q.b2.setAttribute('d', stickPoly(butt, ptip, n, wb*1.1, wb*0.95, 0.5, 0.55));
     q.b1.setAttribute('d', stickPoly(butt, ptip, n, wb, wb*0.86, 0.03, 0.5, side>0?0.35:-0.8, side>0?0.8:-0.35)); }
@@ -1824,11 +1873,13 @@ function render(v){
   if(tapAgo<0.16) kp=Math.max(kp, 1-tapAgo/0.16);   // a tap on the kick moves its pedal too
   movePedal(kp);
   $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y+1.9*kp)+') scale(1 '+(1-0.1*kp)+')');   // the heel stays, the toes go down with the board
-  $('footL').setAttribute('transform','translate('+HPEDAL.x+' '+HPEDAL.y+') rotate('+HPEDAL.rot+') translate(0 '+(-5*closed)+') scale(1 '+(1-0.1*closed)+')');
-  var fl=$('footL').querySelector('.glow'), fa2=hatFootAge(v); if(fl) fl.setAttribute('opacity', fa2<0.35 ? (0.9*(1-fa2/0.35)).toFixed(2) : 0);
+  var hb='matrix('+hatBoardM(closed, HBOARD.hinge, HBOARD.toe, 0.84, 1.1).map(function(x){ return x.toFixed(4); }).join(' ')+')', heel=heelUp(v)*closed, hB=$('hBoard'), fa2=hatFootAge(v);
+  if(hb!==HBOARD.at){ HBOARD.at=hb; hB.setAttribute('transform',hb); hB.querySelector('.hl').setAttribute('opacity',(0.16*(1-closed)).toFixed(2)); }
+  hB.querySelector('.hg').setAttribute('opacity', fa2<0.35 ? (1-fa2/0.35).toFixed(2) : 0);
+  $('footL').setAttribute('transform', hb+' translate('+HPEDAL.x+' '+HPEDAL.y+') rotate('+HPEDAL.rot+') translate(0 '+(-2-3*heel).toFixed(2)+') scale(.86 '+(0.86-0.16*heel).toFixed(3)+')');   // the foot goes with the board; the heel comes up in time
   var sg=hatSign(v,hatOpen), sE=$('hatSign'); sE.setAttribute('opacity', sg?sg.a.toFixed(2):0);
   if(sg){ var hg=GEOM.hh; sE.setAttribute('transform','translate('+(hg.cx-0.66*hg.rx).toFixed(1)+' '+(hg.cy+0.80*hg.ry+13).toFixed(1)+') scale('+sg.k.toFixed(2)+')'); sE.querySelector('.o').style.display=sg.open?'':'none'; sE.querySelector('.x').style.display=sg.open?'none':''; }
-  drawHand('L', handPose('L',v)); drawHand('R', handPose('R',v));
+  ['L','R'].forEach(function(k){ var p=handNow(k,v), g=$('hand'+k); if(p){ if(g.off){ g.off=false; g.style.display=''; } drawHand(k,p); } else if(!g.off){ g.off=true; g.style.display='none'; } });
 }
 // the zone of the last stroke lights up (and its label), fading over 0.8 s
 function zoneKeyOf(id, a){ if(id==='snare') return a==='rim'||a==='side'||a==='edge' ? a : 'center'; return a==='edge' ? 'edge' : 'bow'; }
@@ -1992,7 +2043,7 @@ function hitPad(id){
   if(id==='hh'){ playHat('closed'); return; }
   feel(id==='kick'||id==='c1'||id==='c2');
   var c=ensureCtx();
-  var g=GEOM[id]; g.tapT=performance.now()/1000; g.tapV=0.9; g.tapA=null; showName(PAD_D[id]);
+  var g=GEOM[id]; g.tapT=performance.now()/1000; g.tapV=0.9; g.tapA=null; showName(PAD_D[id]); freeTap(PAD_D[id]);
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   loadPads().then(function(b){ padSound(c, b, id); });
 }
@@ -2011,7 +2062,7 @@ function padSound(c, b, key){
 function playHat(kind){
   feel(false);
   var c=ensureCtx(), g=GEOM.hh, now=performance.now()/1000;
-  g.tapT=now; g.tapV= kind==='pedal' ? 0.35 : 0.9;
+  g.tapT=now; g.tapV= kind==='pedal' ? 0.35 : 0.9; if(kind!=='pedal') freeTap(kind==='open'?3:2);
   if(kind==='pedal' || (kind==='closed' && hatTapOpen()>0.5)) HAT_TAP.shut=now;
   HAT_TAP.open = kind==='open'; HAT_TAP.t=now;
   showName(kind==='pedal' ? t('hhPedal') : kind==='open' ? 3 : 2);
@@ -2043,6 +2094,7 @@ document.addEventListener('touchend', function(){ loadPads(); }, {once:true, pas
 $('kit').addEventListener('pointerdown', function(e){
   var editing=!$('editSheet').hidden && ED.sel;
   var id=padAt(e.clientX,e.clientY); if(!id) return; e.preventDefault(); K2_TAP=id==='kick2'; if(K2_TAP) id='kick';
+  FREE.at=null; if(GEOM[id]){ var kp=$('kit').createSVGPoint(), kg=GEOM[id], ks=kg.sc||1; kp.x=e.clientX; kp.y=e.clientY; kp=kp.matrixTransform($('kit').getScreenCTM().inverse()); if(Math.hypot((kp.x-kg.cx)/(kg.rx*ks),(kp.y-kg.cy)/(kg.ry*ks))<=1) FREE.at={top:[kp.x,kp.y]}; }
   if(S.fix && S.playing){ if(id!=='hhp') fixPad(e, id, id==='hh' ? (kitHatZone(e.clientX,e.clientY)==='open'?3:2) : norm(PAD_D[id])); return; }
   if(!editing) playAlong(e, id);
   if(id==='hhp'){ if(!editing) playHat('pedal'); return; }
@@ -2070,7 +2122,7 @@ var ART_NAME={sweep:'artSweep', shot:'artShot', center:'artCenter', edge:'artEdg
 // art: center | edge | rim | side.  vel: 0..1.  when: audio-clock time (for rolls scheduled ahead), or now.
 function playSnare(art, vel, when, quiet){
   var c=ensureCtx(); vel=Math.max(0.03, Math.min(1, vel));
-  if(!quiet){ var g=GEOM.snare; g.tapT=performance.now()/1000; g.tapV=0.35+0.65*vel; g.tapA=art; showName(tapName(1, art==='edge'&&S.kit==='jazz'?'sweep':art==='edge'&&vel<0.3?'ghost':art)); if(!when) feel(art==='rim'); }
+  if(!quiet){ var g=GEOM.snare; g.tapT=performance.now()/1000; g.tapV=0.35+0.65*vel; g.tapA=art; freeTap(1, art, g.tapV); showName(tapName(1, art==='edge'&&S.kit==='jazz'?'sweep':art==='edge'&&vel<0.3?'ghost':art)); if(!when) feel(art==='rim'); }
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   if(S.kit!=='acoustic'){ loadPads().then(function(b){ if(art==='edge' && b.sweep) kitSnare(c, b.sweep, 'sweep', Math.min(1,vel+0.45), when); else kitSnare(c, b.snare, art, vel, when); }); return; }
   loadSnareKit().then(function(buf){
@@ -2147,7 +2199,7 @@ function kitRideZone(x,y){
 }
 function playRide(art, vel, quiet){
   var c=ensureCtx(); vel=Math.max(0.05,Math.min(1,vel));
-  if(!quiet){ var g=GEOM.ride; g.tapT=performance.now()/1000; g.tapV=art==='choke'?0.25:0.35+0.65*vel; g.tapA=art==='choke'?null:art; showName(tapName(7, art)); feel(art==='edge'); }
+  if(!quiet){ var g=GEOM.ride; g.tapT=performance.now()/1000; g.tapV=art==='choke'?0.25:0.35+0.65*vel; g.tapA=art==='choke'?null:art; if(art!=='choke') freeTap(7, art, g.tapV); showName(tapName(7, art)); feel(art==='edge'); }
   if(c.state!=='running'){ try{ c.resume(); }catch(e){} }
   if(art==='choke'){ chokeRide(c); return; }
   loadPads().then(function(b){
@@ -2753,7 +2805,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.14.3';
+var APP_VERSION='1.15.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
