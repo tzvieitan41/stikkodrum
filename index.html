@@ -825,7 +825,7 @@ self.onmessage = function(e){
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
     // (p: what the model answered there, 0-100 for each of the nine drums: at first, and after its second look)
-    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); })}; }) : null;
+    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); }), tm:ev.tm}; }) : null;
     // with a song-relative model: this song's snare and kick (46 numbers each), so a correction can be retrained on
     var rnd=function(a){ return a ? a.map(function(v){ return Math.round(v*1e4)/1e4; }) : null; }, rel = STEM && self.__rel ? {s:rnd(self.__rel.s), k:rnd(self.__rel.k)} : null;
     self.postMessage({type:'done', crowd:r.crowd, hits:r.hits, bpm:r.bpm, beats:r.beats, onsets:r.onsets, model:r.model, events:evs, rel:rel, debug:e.data.debug?{ev:self.__ev, frames:self.__frames}:null}); self.__ev=null; self.__rel=null;
@@ -921,8 +921,8 @@ function lowToms(ev, hits, P, snd){
     if(db(at(o.t+.007,o.f)/at(o.t-.05,o.f))<4 && db(sum(o.A,o.f-15,o.f+15)/sum(pair(o.t-.098,o.t-.098)[0],o.f-15,o.f+15))<8) return;   // only the ring of the stroke before
     var again=o.t-last<.07; if(!again) last=o.t; if(W[i][4]||W[i][5]||W[i][6]) return; if(again){ out.push([i,0]); return; }
     var v=[0,0,0,0,0,0,0]; known.forEach(function(q){ if(Math.abs(Math.log(q[0]/o.f))<.08) v[q[1]]++; }); var best=v[4]>=v[5]&&v[4]>=v[6]?4:v[5]>=v[6]?5:6;
-    out.push([i, v[best]>0 ? best : o.f<110 ? 6 : 4]); });
-  return out;
+    ev[i].tm=[Math.round(o.f), Math.round(then), v[best]>0?best:o.f<110?6:4, v[4]+v[5]+v[6], Math.round(ring*10)/10, Math.round(100*one/sum(o.A,40,400)), Math.round(o.body-loud), Math.round(f0), Math.round(fk), Math.round(db(at(o.t+.007,o.f)/at(o.t-.05,o.f))), Math.round(db(sum(o.A,o.f-15,o.f+15)/sum(pair(o.t-.098,o.t-.098)[0],o.f-15,o.f+15))), known.length]; });
+  return [];
 }
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);

@@ -13,30 +13,46 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: test-songs, args: '--split test --n 60 --seed 3 --max-dur 30' }
-          - { name: test-perc, args: '--split test --n 60 --seed 5 --max-dur 30 --perc 1' }
-          - { name: test-live, args: '--split test --n 60 --seed 7 --max-dur 30 --perc 0.3 --live 1' }
-          - { name: test-fills, args: '--split test --n 60 --seed 9 --max-dur 30 --perc 0.3 --fills 1' }
-          - { name: test-room, args: '--split test --n 60 --seed 11 --max-dur 30 --perc 0.2 --fills 0.5 --room 1' }
-          - { name: val-1, args: '--split validation --n 60 --seed 901 --max-dur 30 --perc 0.2 --fills 1' }
-          - { name: val-2, args: '--split validation --n 60 --seed 902 --max-dur 30 --perc 0.2 --fills 1' }
-          - { name: val-3, args: '--split validation --n 60 --seed 903 --max-dur 30 --perc 0.2 --fills 1 --room 0.5' }
-          - { name: val-4, args: '--split validation --n 60 --seed 904 --max-dur 30 --perc 0.4' }
-          - { name: val-5, args: '--split validation --n 60 --seed 905 --max-dur 30 --perc 0.2 --fills 1' }
-          - { name: val-6, args: '--split validation --n 60 --seed 906 --max-dur 30 --perc 0.2 --fills 1' }
-          - { name: val-7, args: '--split validation --n 60 --seed 907 --max-dur 30 --perc 0.2 --fills 1 --room 0.5' }
+          - { name: test-songs, args: '--split test --n 60 --seed 3 --max-dur 30', sep: umx }
+          - { name: test-perc, args: '--split test --n 60 --seed 5 --max-dur 30 --perc 1', sep: umx }
+          - { name: test-live, args: '--split test --n 60 --seed 7 --max-dur 30 --perc 0.3 --live 1', sep: umx }
+          - { name: test-fills, args: '--split test --n 60 --seed 9 --max-dur 30 --perc 0.3 --fills 1', sep: umx }
+          - { name: test-room, args: '--split test --n 60 --seed 11 --max-dur 30 --perc 0.2 --fills 0.5 --room 1', sep: umx }
+          - { name: val-1, args: '--split validation --n 60 --seed 901 --max-dur 30 --perc 0.2 --fills 1', sep: umx }
+          - { name: val-2, args: '--split validation --n 60 --seed 902 --max-dur 30 --perc 0.2 --fills 1', sep: umx }
+          - { name: val-3, args: '--split validation --n 60 --seed 903 --max-dur 30 --perc 0.2 --fills 1 --room 0.5', sep: umx }
+          - { name: val-4, args: '--split validation --n 60 --seed 904 --max-dur 30 --perc 0.4', sep: umx }
+          - { name: val-5, args: '--split validation --n 60 --seed 905 --max-dur 30 --perc 0.2 --fills 1', sep: umx }
+          - { name: val-6, args: '--split validation --n 60 --seed 906 --max-dur 30 --perc 0.2 --fills 1', sep: umx }
+          - { name: val-7, args: '--split validation --n 60 --seed 907 --max-dur 30 --perc 0.2 --fills 1 --room 0.5', sep: umx }
+          - { name: scn-test-songs, args: '--split test --n 60 --seed 3 --max-dur 30', sep: scn }
+          - { name: scn-test-perc, args: '--split test --n 60 --seed 5 --max-dur 30 --perc 1', sep: scn }
+          - { name: scn-test-live, args: '--split test --n 60 --seed 7 --max-dur 30 --perc 0.3 --live 1', sep: scn }
+          - { name: scn-test-fills, args: '--split test --n 60 --seed 9 --max-dur 30 --perc 0.3 --fills 1', sep: scn }
+          - { name: scn-test-room, args: '--split test --n 60 --seed 11 --max-dur 30 --perc 0.2 --fills 0.5 --room 1', sep: scn }
+          - { name: scn-val-1, args: '--split validation --n 60 --seed 901 --max-dur 30 --perc 0.2 --fills 1', sep: scn }
+          - { name: scn-val-2, args: '--split validation --n 60 --seed 902 --max-dur 30 --perc 0.2 --fills 1', sep: scn }
+          - { name: scn-val-3, args: '--split validation --n 60 --seed 903 --max-dur 30 --perc 0.2 --fills 1 --room 0.5', sep: scn }
+          - { name: scn-val-5, args: '--split validation --n 60 --seed 905 --max-dur 30 --perc 0.2 --fills 1', sep: scn }
+          - { name: scn-val-6, args: '--split validation --n 60 --seed 906 --max-dur 30 --perc 0.2 --fills 1', sep: scn }
+          - { name: scn-val-7, args: '--split validation --n 60 --seed 907 --max-dur 30 --perc 0.2 --fills 1 --room 0.5', sep: scn }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install --quiet remotezip numpy scipy
       - run: python3 tools/bench/egmd_songs.py songs ${{ matrix.args }}
+      - if: matrix.sep == 'scn'
+        run: |
+          git fetch -q --depth 1 origin sep-scnet && git checkout FETCH_HEAD -- tools/sep/exp_separate.py tools/sep/scnet-drums-q8.onnx
+          pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install --quiet onnxruntime soundfile
+          python tools/sep/exp_separate.py scnet-q8 songs stems
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          node tools/bench/dump.js songs ${{ matrix.name }}.json
+          node tools/bench/dump.js songs ${{ matrix.name }}.json ${{ matrix.sep == 'scn' && 'stems' || '' }}
       - uses: actions/upload-artifact@v4
         with: { name: 'dump-${{ matrix.name }}', path: '${{ matrix.name }}.json', retention-days: 14 }
   publish:
