@@ -56,9 +56,11 @@ const only=process.env.ONLY;
       await p.evaluate(()=>K3.setView(true, true)); await p.waitForTimeout(300);
       await p.evaluate(()=>openBigSnare()); await p.waitForTimeout(500); await p.screenshot({path:raw('snare')}); await p.evaluate(()=>closeBigSnare());
       // fixing by drumming: enter the mode, correct two moments while it plays, and catch it playing
-      await p.evaluate(()=>{ __drum.offset=18; resetPointers(); }); await p.click('#editBtn'); await p.click('#edDrum'); await p.waitForTimeout(900);
+      await p.evaluate(()=>{ __drum.offset=11; resetPointers(); }); await p.click('#editBtn'); await p.click('#edDrum'); await p.waitForTimeout(900);
       await p.evaluate(()=>fixTap({timeStamp:performance.now()}, 5, false)); await p.waitForTimeout(700);
-      await p.evaluate(()=>fixTap({timeStamp:performance.now()}, 8, false)); await p.waitForTimeout(350);
+      await p.evaluate(()=>{ const n=performance.now(), x=fixWhen({timeStamp:n}).pos, k=__drum.hits.filter(h=>h.d===0).sort((a,b)=>Math.abs(a.t-x)-Math.abs(b.t-x))[0]; fixTap({timeStamp:n+(k.t-x)*1000}, 8, false); }); await p.waitForTimeout(60);
+      // the picture stands on the stroke just drummed, so that it is the same in every language
+      await p.evaluate(()=>{ const at=__drum.fix.recent[__drum.fix.recent.length-1].t+0.03+__drum.syncMs/1000; __drum.playing=false; __drum.offset=at; resetPointers(); }); await p.waitForTimeout(300);
       await p.screenshot({path:raw('fix')});
       await p.close();
       // full screen drumming, sideways (upright the app asks to turn the device)
@@ -75,6 +77,8 @@ const only=process.env.ONLY;
       const top=Math.round(H*(S.phone?0.175:0.17)), pad=Math.round(W*(S.phone?0.017:0.013));
       let ih=H-top-Math.round(H*0.022)-2*pad, iw=Math.round(ih*S.w/S.h);
       if(iw>W*0.86){ iw=Math.round(W*0.86); ih=Math.round(iw*S.h/S.w); }
+      // on a phone the kit is what counts: a wider phone, running off the bottom of the picture (only the last buttons are cut)
+      const bw=Math.round(W*0.92), bh=Math.round(bw*S.h/S.w), big=k=>S.phone && k!=='learn';
       const rad=Math.round(iw*(S.phone?0.085:0.035));
       const T=W*(S.phone?0.068:0.052), T2=W*(S.phone?0.039:0.029);
       const src=k=>'data:image/png;base64,'+fs.readFileSync(raw(k)).toString('base64');
@@ -90,7 +94,7 @@ const only=process.env.ONLY;
         } else if(key==='paper'){
           const box=H-top-Math.round(H*0.03), pw=Math.round(W*(S.phone?0.80:0.60)), leaf=(u,css)=>`<img src="${u}" style="position:absolute;width:${pw}px;border-radius:6px;box-shadow:0 30px 90px rgba(0,0,0,.65);${css}">`;
           body=`<div dir="ltr" style="position:relative;height:${box}px">${leaf(sheets[1],`right:${Math.round(W*0.05)}px;bottom:${Math.round(box*0.025)}px;transform:rotate(5deg)`)}${leaf(sheets[0],`left:${Math.round(W*0.05)}px;top:${Math.round(box*0.02)}px;transform:rotate(-3deg)`)}</div>`;
-        } else body=frame(src(key),iw,ih,rad);
+        } else body=big(key) ? frame(src(key),bw,bh,Math.round(bw*0.085)) : frame(src(key),iw,ih,rad);
         await f.setContent(`<html dir="${lang==='he'?'rtl':'ltr'}"><body style="margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;
           background:radial-gradient(120% 70% at 50% 0%,#2b2414 0%,#14161c 45%,#0a0b0e 100%);color:#fff">
           <div style="height:${top}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(T2*0.45)}px;text-align:center">
