@@ -9,7 +9,7 @@ const dir = process.argv[2], out = process.argv[3] || 'bench';
 const root = path.join(__dirname, '..', '..');
 const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/<script id="dsp" type="text\/plain">([\s\S]*?)<\/script>/)[1];
 const msgs = [];
-const ctx = { self: { postMessage: m => msgs.push(m) }, Math, Float32Array, Float64Array, Int16Array, Int8Array, Int32Array, Uint32Array, Object, Array, String, isFinite, Infinity, JSON };
+const ctx = { self: { postMessage: m => msgs.push(m) }, Math, Float32Array, Float64Array, Int16Array, Int8Array, Int32Array, Uint32Array, Object, Array, String, isFinite, Infinity, JSON, Uint8Array, Uint16Array, DataView, WebAssembly, Date, console, performance, atob: x => Buffer.from(x, 'base64').toString('latin1') };
 vm.createContext(ctx); vm.runInContext(src, ctx);
 const appSrc = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const mergeHits = new Function(appSrc.match(/function mergeHits[\s\S]*?\n}\n/)[0] + appSrc.match(/var MERGE_ADD[\s\S]*?\nfunction mergeStemAll[\s\S]*?\n}\n/)[0] + '\nreturn mergeHits;')();
@@ -24,7 +24,7 @@ const files = fs.readdirSync(dir).filter(f => /\.(f32|i16)$/.test(f)).sort();
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 const accs = { rules: newAcc(), network: newAcc(), app: newAcc() };
 const kits = {};
-let secs = 0; const t0 = Date.now();
+let secs = 0, failed = 0; const t0 = Date.now();
 files.forEach((f, i) => {
   if (only && !only.test(f)) return;
   const meta = JSON.parse(fs.readFileSync(path.join(dir, f.replace(/\.(f32|i16)$/, '.json'))));
@@ -36,7 +36,7 @@ files.forEach((f, i) => {
     score(accs.rules, labels, rules.hits); score(accs.network, labels, net.hits);
     const app = mergeHits(net.hits, mix.hits, net.onsets || [], net.model === 'real'); score(accs.app, labels, app);
     (kits[meta.kit] = kits[meta.kit] || newAcc()); score(kits[meta.kit], labels, app);
-  } catch (e) { console.error('fail', f, e.message); }
+  } catch (e) { failed++; console.error('fail', f, e.message); }
   if (i % 25 === 0) console.log(`${i + 1}/${files.length}`);
 });
 const res = { when: new Date().toISOString(), tolMs: TOL * 1000, audioMinutes: +(secs / 60).toFixed(1), seconds: Math.round((Date.now() - t0) / 1000),
@@ -55,3 +55,4 @@ md += '## App, per drum\n\n' + perDrumTable(res.app);
 md += '\n## App, overall F1 per kit\n\n' + Object.entries(res.perKit).sort((a, b) => a[1] - b[1]).map(([k, v]) => `- ${k}: ${pct(v)}`).join('\n') + '\n';
 fs.writeFileSync(out + '.md', md);
 console.log(md);
+if (failed > 0.02 * files.length) { console.error(failed + ' recordings failed'); process.exit(1); }
