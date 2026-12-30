@@ -146,6 +146,7 @@ def train(out, data, barsdir, **c):
     for s in seps: B.update(json.load(open(os.path.join(barsdir, 'bars-%s.json' % s))))
     val = ('1030', '1044', '1064', '1084'); F = sorted(sum([glob.glob(os.path.join(data, '*-%s-*.npz' % s)) for s in seps], [])); tr = [f for f in F if not os.path.basename(f).startswith('test') and f[:-4][-4:] not in val]
     if c.get('few'): tr = tr[:int(c['few'])]
+    if c.get('only') == 'eval': tr = tr[:1]
     D = Songs(tr, B); V = {s: Songs([f for f in F if f[:-4][-4:] in val and '-%s-' % s in f], B) for s in seps}; U = {s: Songs([f for f in F if os.path.basename(f).startswith('test-' + s)], B) for s in seps}
     print(c, len(D.S), 'songs,', sum(len(o['T']) for o in D.S), 'attacks;', {s: (len(V[s].S), len(U[s].S)) for s in seps}, '%.0fs' % (time.time() - t00), flush=True)
     size = tuple(int(v) for v in c.get('size', '16.24.24.64').split('.')); m = nets(size, int(c.get('d', 96)), int(c.get('L', 3)), int(c.get('h', 6)), int(c.get('ff', 192)), float(c.get('dp', .15)))
@@ -157,7 +158,8 @@ def train(out, data, barsdir, **c):
         json.dump(dict(cfg=dict(c), w={k: np.round(v.numpy().astype(float), 5).tolist() for k, v in m.state_dict().items()}), open(os.path.join(out, 'seq.json'), 'w'), separators=(',', ':')); Q = {}
         for s in seps:
             pv = predict(m, V[s]); th = tune(V[s].S, [p[0] for p in pv]); print(' ', s, 'th', np.round(th, 2).tolist()); print('   val ', score(V[s].S, [p[0] for p in pv], th), flush=True)
-            if ev: pu = predict(m, U[s]); print('   test', score(U[s].S, [p[0] for p in pu], th)); te = tune(V[s].S, [p[1] for p in pv]); print('   ear alone, test', score(U[s].S, [p[1] for p in pu], te), flush=True); np.savez_compressed(os.path.join(out, 'test-%s.npz' % s), th=th, names=np.array([o['name'] for o in U[s].S]), n=np.array([len(o['T']) for o in U[s].S]), P=np.concatenate([p[0] for p in pu]).astype(np.float16)); np.savez_compressed(os.path.join(out, 'val-%s.npz' % s), th=th, names=np.array([o['name'] for o in V[s].S]), n=np.array([len(o['T']) for o in V[s].S]), P=np.concatenate([p[0] for p in pv]).astype(np.float16))
+            if ev: pu = predict(m, U[s]); print('   test', score(U[s].S, [p[0] for p in pu], th)); te = tune(V[s].S, [p[1] for p in pv]); print('   ear alone, test', score(U[s].S, [p[1] for p in pu], te), flush=True); np.savez_compressed(os.path.join(out, 'test-%s.npz' % s), th=th, names=np.array([o['name'] for o in U[s].S]), n=np.array([len(o['T']) for o in U[s].S]), T=np.concatenate([o['T'] for o in U[s].S]), Y=np.concatenate([o['Y'] for o in U[s].S]), labels=np.array(json.dumps([o['L'] for o in U[s].S])), beats=np.array(json.dumps([B.get(o['name']) for o in U[s].S])), P=np.concatenate([p[0] for p in pu]).astype(np.float16)); np.savez_compressed(os.path.join(out, 'val-%s.npz' % s), th=th, names=np.array([o['name'] for o in V[s].S]), n=np.array([len(o['T']) for o in V[s].S]), T=np.concatenate([o['T'] for o in V[s].S]), Y=np.concatenate([o['Y'] for o in V[s].S]), labels=np.array(json.dumps([o['L'] for o in V[s].S])), beats=np.array(json.dumps([B.get(o['name']) for o in V[s].S])), P=np.concatenate([p[0] for p in pv]).astype(np.float16))
+    if c.get('only') == 'eval': save(True); return
     for ep in range(EP):
         t0 = time.time(); Ls = 0; ix = np.argsort(ln + rg.normal(0, 25, len(ln))); bs = [ix[i * BS:(i + 1) * BS] for i in range(st)]; rg.shuffle(bs); m.train(); late = False
         for q, j in enumerate(bs):
