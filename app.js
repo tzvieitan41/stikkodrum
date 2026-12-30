@@ -1680,12 +1680,12 @@ function handPose(k, v, P){
   // waits where it is; only in a longer pause does it go back to its place.
   var to=next?hp(k,next.d,next.a):null, cm=P?1:40/STICK, way=to?cm*Math.hypot(to[0]-prevPt[0], to[1]-prevPt[1]):0, stay=prev && next && next.t-fromT<1.6;
   function base(t){ var dt=t-fromT; if(stay) return prevPt; if(!prev||dt>=0.9) return H.rest; if(dt<0.5) return prevPt; return lerp(prevPt,H.rest,ease((dt-0.5)/0.4)); }
-  var pos, h, hover=0.45;
+  var pos, h, hover=0.45, z=0;
   if(next){
     var far=way>70, ms=Math.max(fromT+0.03, next.t-Math.min(0.55, 0.2+Math.max(0,way-25)*0.0025)), u1=Math.max(0,Math.min(1,(v-ms)/(next.t-ms)));
     pos = v<ms ? base(v) : lerp(base(ms), to, ease(u1));
     var gap=next.t-fromT;
-    if(far && P) pos=[pos[0],pos[1],pos[2]+16*Math.sin(Math.PI*u1)];                                   // over the drums on its way
+    if(far){ z=16*Math.sin(Math.PI*u1); if(P) pos=[pos[0],pos[1],pos[2]+z]; }                                   // over the drums on its way
     if(far){ var low=0.32*Math.min(1,(v-fromT)/0.1); h = u1<0.62 ? low : low*Math.cos(Math.PI/2*(u1-0.62)/0.38)+0.22*Math.sin(Math.PI*(u1-0.62)/0.38); }
     else if(gap<0.45){ var amp=Math.max(0.3,Math.min(1,gap/0.3)); h=amp*Math.sin(Math.PI*Math.max(0,Math.min(1,(v-fromT)/gap))); }
     else { var ws=next.t-0.3; if(v<ws) h=hover*Math.min(1,(v-fromT)/0.12);
@@ -1696,7 +1696,7 @@ function handPose(k, v, P){
   // how high the stick goes: on a cymbal that keeps the time it hardly leaves it, and the left hand stays low while the right one
   // plays over it on the hi-hat (higher, the two sticks cross in the air)
   if(next && (next.d===2 || next.d===3 || next.d===7)) h*=0.6; else if(k==='L' && overLeft(v)) h*=0.6;
-  return {pos:pos, h:Math.max(0,Math.min(1.1,h)), age:prev?v-prev.t:99, vel:prev?prev.v:0, d:prev?prev.d:-1, nd:next?next.d:-1};
+  return {pos:pos, z:z, h:Math.max(0,Math.min(1.1,h)), age:prev?v-prev.t:99, vel:prev?prev.v:0, d:prev?prev.d:-1, nd:next?next.d:-1};
 }
 // ---- whose hands these are ----
 // While the song plays, the sticks play the song. When it does not, they belong to the person: nothing lies on the kit, and a tapped
@@ -1741,14 +1741,19 @@ function brushWires(b, tp, n, w0, w1, f0){
     o+='M'+(b[0]+dx*f0+n[0]*w0*s).toFixed(1)+' '+(b[1]+dy*f0+n[1]*w0*s).toFixed(1)+'L'+(b[0]+dx*e+n[0]*w1*s).toFixed(1)+' '+(b[1]+dy*e+n[1]*w1*s).toFixed(1); }
   return o;
 }
+var BACK=0.75, UP=0.66;
 function drawHand(k, pose){
   var g=$('hand'+k), sh=HANDS[k].sh, tip=pose.pos, h=pose.h, dx=tip[0]-sh[0], dy=tip[1]-sh[1], dist=Math.hypot(dx,dy)||1, ux=dx/dist, uy=dy/dist;
   if(!g.parts) g.parts={sh:g.querySelector('.shadow'), shaft:g.querySelector('.shaft'), grip:g.querySelector('.grip'), lit:g.querySelector('.lit'), bead:g.querySelector('.bead'), wood:g.querySelector('.wood'), spark:g.querySelector('.spark'), tag:g.querySelector('.tag'), brush:g.querySelector('.brush'), w0:g.querySelector('.w0'), w1:g.querySelector('.w1'), b0:g.querySelector('.b0'), b1:g.querySelector('.b1'), b2:g.querySelector('.b2')};
   var q=g.parts;
-  // seen from above, a raised stick looks shorter, comes toward the camera (thicker) and its tip moves up the
-  // screen away from its shadow; on the drum the tip sits exactly on the hit point
-  var len=STICK*(1-0.3*h), zoom=1+0.45*h, lift=[-1.5*h, -9*h];
-  var ptip=[tip[0]+lift[0], tip[1]+lift[1]], butt=[ptip[0]-ux*len, ptip[1]-uy*len], n=[-uy, ux];
+  // A stroke comes from the wrist: the stick turns in the hand, which hardly moves, and its tip goes up and comes down on the drum. The
+  // same movement as in the angled view (stick() in kit3d.js, in cm), seen by the camera of this photo, 49 degrees above the floor:
+  // what goes up in the air goes up on the screen as well (UP), and the way to the back of the kit looks shorter (BACK).
+  var gx=sh[0]-tip[0], gy=-(sh[1]-tip[1])/BACK, gl=Math.hypot(gx,gy)||1, th=(9-66*h)*Math.PI/180, z=pose.z||0; gx/=gl; gy/=gl;
+  var gp=27*Math.cos(9*Math.PI/180)+2*h, gz=27*Math.sin(9*Math.PI/180)+5*h+z, cm=STICK*1.14/40;   // the grip, 27 cm from the tip
+  function seen(l){ var a=gp-l*Math.cos(th), up=gz-l*Math.sin(th); return [tip[0]+gx*a*cm, tip[1]-(gy*a*BACK+up*UP)*cm, up]; }
+  var ptip=seen(27), butt=seen(-13), len=Math.hypot(ptip[0]-butt[0],ptip[1]-butt[1])||1, zoom=1+Math.max(0,ptip[2])/75;   // nearer to the eye: thicker
+  ux=(ptip[0]-butt[0])/len; uy=(ptip[1]-butt[1])/len; var n=[-uy, ux];
   var wb=5.6*zoom, wn=2.6*zoom;
   var br=S.kit==='jazz', look=br?'brush':STICK_PIC.ok?'wood':'drawn'; if(q.look!==look){ q.look=look; q.brush.style.display=br?'':'none'; q.wood.style.display=look==='wood'?'':'none'; ['shaft','grip','lit','bead'].forEach(function(p){ q[p].style.display=look==='drawn'?'':'none'; }); }
   g.setAttribute('opacity', pose.alpha===undefined?1:pose.alpha.toFixed(2)); q.tag.style.display=pose.free?'none':'';
@@ -1766,10 +1771,10 @@ function drawHand(k, pose){
   q.bead.setAttribute('rx', 3.0*zoom); q.bead.setAttribute('ry', 2.6*zoom);
   q.bead.setAttribute('transform', 'rotate('+(Math.atan2(uy,ux)*180/Math.PI)+' '+ptip[0]+' '+ptip[1]+')');
   if(q.tag) q.tag.setAttribute('transform', 'translate('+(butt[0]+ux*len*0.1).toFixed(1)+' '+(butt[1]+uy*len*0.1).toFixed(1)+')');   // R/L on the grip
-  // shadow: lands on the drum below the stick, drifts further and fades as the stick rises
-  var so=[2+4*h, 4+11*h];
-  q.sh.setAttribute('d', stickPoly([butt[0]+so[0]*0.6,butt[1]+so[1]*0.6], [tip[0]+so[0],tip[1]+so[1]], n, 6, 3.4, 0, 1));
-  q.sh.setAttribute('opacity', (0.55-0.3*h).toFixed(2));
+  // the shadow stays on the drum, straight under the stick: the tip comes down to meet it
+  var ground=function(p){ return [p[0]+1.5+0.12*p[2], p[1]+p[2]*UP*cm+2.5]; }, s0=ground(ptip), s1=ground(butt), sl=Math.hypot(s0[0]-s1[0],s0[1]-s1[1])||1;
+  q.sh.setAttribute('d', stickPoly(s1, s0, [-(s0[1]-s1[1])/sl,(s0[0]-s1[0])/sl], 6, 3.6, 0.3, 1));
+  q.sh.setAttribute('opacity', (0.62-0.34*Math.min(1,h)).toFixed(2));
   // impact burst at the hit point, brief and scaled by how hard the hit was
   var a=pose.age;
   if(a>=0 && a<0.16){ var u=a/0.16, s=0.5+0.5*(pose.vel||0.7);
@@ -2805,7 +2810,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.15.0';
+var APP_VERSION='1.15.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
