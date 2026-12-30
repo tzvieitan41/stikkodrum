@@ -471,7 +471,8 @@ function stemPut(db,key,val){ if(!db || GONE[songTail(key)]) return; try{ db.tra
 // Two stores: 'files' (the song file itself, newest first, at most SONG_MAX) and 'analysis' (the hits found,
 // so the detector does not run again). Nothing leaves the phone. Removing a song also removes its drum track.
 var SONG_MAX=12, SONG_MAX_BYTES=80*1024*1024;
-var ANA_VER=(function(){ var x=document.getElementById('dsp'); return 'a3-'+(x?x.textContent.length:0); })();   // (a change that keeps the length, such as 0.5 to 0.8, needs a new number here)
+var ANA_VER=(function(){ var x=document.getElementById('dsp'); return 'a3-'+(x?mark(x.textContent):0); })();   // (another worker or model: songs are analysed again)
+function mark(s){ var h=7; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return (h>>>0).toString(36); }
 var songDBp=null;
 function songDB(){
   if(songDBp) return songDBp;
@@ -616,7 +617,7 @@ var HTD=null;
     if(!r || !r.ok){ console.warn('HtdSep not used:', r && r.why); return false; }
     S.htdTag=r.tag||'htd1-';   // stored drum tracks and hits: apart for each network
     return fetch('models/htd/hits.json').then(function(x){ if(!localOk(x)) throw new Error('hits.json '+x.status); return x.text(); })
-      .then(function(txt){ S.htdModel=JSON.parse(txt); S.htdModelVer='m'+txt.length; S.htdOk=true; return true; });   // (a new model: songs are analysed again)
+      .then(function(txt){ S.htdModel=JSON.parse(txt); S.htdModelVer='m'+mark(txt); S.htdOk=true; return true; });   // (a new model: songs are analysed again)
   }).catch(function(e){ console.warn('HtdSep not used:', e); return false; });
 })();
 function htdStop(){
@@ -2722,7 +2723,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.13.1';
+var APP_VERSION='1.14.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
