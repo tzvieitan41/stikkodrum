@@ -46,5 +46,10 @@ const {chromium}=require('playwright'); const path=require('path'); const fs=req
   ok(lines.some(l=>/^song-snare (-?[\d.]+,){45}-?[\d.]+$/.test(l)) && lines.some(l=>/^song-kick (-?[\d.]+,){45}-?[\d.]+$/.test(l)), 'it carries the song\'s own snare and kick (46 numbers each) for the song-relative model');
   const csv3=execFileSync('python3',[path.join(__dirname,'..','tools','bench','corrections_rows.py'),'--rel','/tmp/corr-mail.txt'],{stdio:['ignore','pipe','ignore']}).toString().trim().split('\n');
   ok(csv3.length===1 && csv3[0].split(',').length===2+140+9 && csv3[0].split(',').slice(2+138,2+140).join()==='1,1', 'and into a 140-number row for the song-relative model');
+  // all of them taken back: the button is there only when something was corrected, and it asks once more
+  const u=await p.evaluate(async()=>{ const sig=l=>l.map(h=>h.t.toFixed(4)+':'+norm(h.d)).join(), b=$('edReset'), o={}; if($('editSheet').hidden) openEdit(); setHand(7);
+    o.shown=!b.hidden; o.text=b.textContent; o.differs=sig(S.hits)!==sig(S.heard); b.click(); o.asks=b.classList.contains('sure')&&S.corr.length>0; b.click();
+    o.same=sig(S.hits)===sig(S.heard); o.gone=b.hidden&&!S.corr.length&&!S.hand.length; o.saved=localStorage.getItem(corrKey())+localStorage.getItem(handKey()); o.h=b.getBoundingClientRect().height; return o; });
+  ok(u.shown && /\([2-9]\)/.test(u.text) && u.differs && u.asks && u.same && u.gone && u.saved==='[][]', 'all the corrections taken back in two taps: '+JSON.stringify(u));
   ok(errs.length===0, 'no page errors '+errs.join(' | '));
   await b.close(); console.log(fails?fails+' FAILED':'all passed'); process.exit(fails?1:0); })();

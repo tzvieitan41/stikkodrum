@@ -50,6 +50,11 @@ var NOTA=(function(){
       var f=F[i]-k, d4=Math.abs(f*4-Math.round(f*4))/4, d3=Math.abs(f*3-Math.round(f*3))/3;
       e4[k]+=d4; e3[k]+=d3; cnt[k]++; if(d4>0.05 && d3<0.035) off[k]++; }
     for(k=0;k<nb;k++) if(cnt[k]>=2 && off[k]>=1 && e3[k]<0.55*e4[k]) beats[k].g=3;
+    // A song does not swing for one beat: a single late note in a song of 16ths is a 16th played early. It takes a whole
+    // triplet, another one within two beats, or a song that swings (one beat in 25).
+    var beatsIn=0, tri=0; for(k=0;k<nb;k++){ if(cnt[k]) beatsIn++; if(beats[k].g===3) tri++; }
+    var alone=[]; if(tri<0.04*beatsIn) for(k=0;k<nb;k++) if(beats[k].g===3 && off[k]<2 && ![k-2,k-1,k+1,k+2].some(function(j){ return beats[j] && beats[j].g===3; })) alone.push(k);
+    alone.forEach(function(k){ beats[k].g=4; });
     for(i=0;i<hits.length;i++){
       var x=F[i]; if(x<-0.5) continue;
       var q3=Math.round(x*3), k3=Math.floor(q3/3), slot, kk;
@@ -68,9 +73,9 @@ var NOTA=(function(){
   }
 
   // ---- drawing ----
-  var c, g, yB, LW, LH, LHS, now, nowX, Wb, fbNow, cols, ink;
+  var c, g, yB, LW, LH, LHS, now, nowX, Wb, fbNow, cols, ink, bx=null;   // bx: where each beat of a printed bar starts (on paper a busy beat is wider)
   function Y(s){ return yB - s*g/2; }
-  function X(pos){ return nowX + (pos-fbNow)*Wb; }
+  function X(pos){ if(!bx) return nowX + (pos-fbNow)*Wb; var i=Math.max(0, Math.min(3, Math.floor(pos-fbNow+1e-6))); return bx[i]+(pos-fbNow-i)*(bx[i+1]-bx[i]); }
   function hexA(h, a){ var n=parseInt(h.slice(1),16); return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
 
   // how the snare or ride was struck, written the usual way: cross-stick = an x on the snare, rimshot = a slash
@@ -236,15 +241,19 @@ var NOTA=(function(){
     return true;
   }
   // ---- one bar for the printed sheet (sheet.js): the same notes, in black, standing still ----
-  // o: {g: staff space, x, y: the top left of the bar (the staff's bottom line is 9.4 g below), w: width of a beat, k0: its first beat, hands}
+  // o: {g: staff space, x, y: the top left of the bar (the staff's bottom line is 9.4 g below), w: the bar's width, k0: its first beat, hands}
   var BLACK=['#111','#111','#111','#111','#111','#111','#111','#111','#111','#111'];
   // the app's colours, darker, for white paper (kick, snare, hi-hat twice, high, mid and floor tom, ride, crash twice)
   var PAPER=['#dd2257','#1f78d8','#c48a00','#c48a00','#22a35f','#0f98a8','#7b4fe0','#f07818','#94673a','#94673a'];
   function empty(k){ var b=M.beats[k], s; if(!b) return true; for(s=0;s<b.g;s++) if((b.up[s]&&b.up[s].length)||(b.dn[s]&&b.dn[s].length)) return false; return true; }
+  function sixteenths(k){ var b=M.beats[k]; return !!b && b.g===4 && [1,3].some(function(s){ return (b.up[s]&&b.up[s].length)||(b.dn[s]&&b.dn[s].length); }); }
+  function busy(k0){ for(var k=k0;k<k0+4;k++) if(sixteenths(k)) return true; return false; }   // a bar with 16ths in it
+  function room(k){ return sixteenths(k) ? 1.6 : M.beats[k] && M.beats[k].g===3 ? 1.25 : 1; }  // how much of the bar a beat needs
   function quarterRest(x){ var y=Y(4); c.strokeStyle=ink; c.lineCap='round'; c.lineJoin='round'; c.lineWidth=g*0.34; c.beginPath(); c.moveTo(x-g*0.3,y-g*1.35); c.lineTo(x+g*0.3,y-g*0.6); c.lineTo(x-g*0.22,y+g*0.05); c.lineTo(x+g*0.36,y+g*0.8); c.stroke();
     c.lineWidth=g*0.2; c.beginPath(); c.moveTo(x+g*0.36,y+g*0.8); c.bezierCurveTo(x-g*0.5,y+g*0.45, x-g*0.6,y+g*1.1, x,y+g*1.5); c.stroke(); }
   function printBar(ctx, o){
-    c=ctx; g=o.g; yB=9.4*g; LHS=yB+8*g; cols=o.colors?PAPER:BLACK; ink='#111'; now=-1e9; fbNow=o.k0; nowX=0; Wb=o.w;
+    c=ctx; g=o.g; yB=9.4*g; LHS=yB+8*g; cols=o.colors?PAPER:BLACK; ink='#111'; now=-1e9; fbNow=o.k0; nowX=0; Wb=o.w/4;
+    var sum=0, i; for(i=0;i<4;i++) sum+=room(o.k0+i); bx=[0]; for(i=0;i<4;i++) bx.push(bx[i]+o.w*room(o.k0+i)/sum);
     c.save(); c.translate(o.x,o.y);
     for(var k=o.k0;k<o.k0+4;k++){ if(empty(k)){ quarterRest(X(k)+g*0.2); continue; }
       group(k,M.beats[k],true); group(k,M.beats[k],false);
@@ -252,9 +261,9 @@ var NOTA=(function(){
         ['R','L'].forEach(function(hd,row){ if(!ns.some(function(q){ return q.hand===hd; })) return;
           c.fillStyle='#555'; c.font='700 '+(g*(o.handSize||1.15)).toFixed(1)+'px Helvetica,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(hd, X(k+s/M.beats[k].g), yB+g*(3.8+row*(o.handSize?1.7:1.2))); }); }
     }
-    c.restore();
+    c.restore(); bx=null;
   }
   function printHead(ctx, o){ c=ctx; g=o.g; yB=9.4*g; ink='#111'; cols=o.colors?PAPER:BLACK; c.save(); c.translate(o.x,o.y); notehead(o.d, 0, Y(STEP[o.d]), 0.9, false, 1, null);
     if(o.d===3){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.arc(0,Y(STEP[3])-g*1.3,g*0.38,0,2*Math.PI); c.stroke(); } c.restore(); }
-  return {PAPER:PAPER, empty:empty, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
+  return {PAPER:PAPER, empty:empty, busy:busy, room:function(k0){ return room(k0)+room(k0+1)+room(k0+2)+room(k0+3); }, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
 })();

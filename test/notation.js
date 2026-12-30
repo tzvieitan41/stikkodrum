@@ -23,6 +23,14 @@ const {chromium}=require('playwright');
   });
   const want={b0:'g4 up[0:2 2:2] dn[0:0]', b1:'g4 up[0:2+1 2:3] dn[]', b7:'g4 up[0:4 1:4 2:5 3:6] dn[]', b9:'g3 up[0:2+1 1:1 2:1] dn[]'};
   for(const k in want){ const good=r[k]===want[k]; ok=ok&&good; console.log(k, good?'ok':'FAIL', r[k], good?'':'(want '+want[k]+')'); }
+  // one late note in a straight song is a 16th; a whole triplet stays one, and so does a song that swings
+  const tri=await p.evaluate(()=>{ const go=(beat,all)=>{ const B=[],H=[]; for(let i=0;i<80;i++) B.push(1+i*0.5); for(let i=0;i<72;i++){ const t=1+i*0.5; H.push({t,d:2,v:.8}); if(all||i===20) beat.forEach(f=>H.push({t:t+f*0.5,d:1,v:.8})); else H.push({t:t+0.25,d:2,v:.8}); }
+    NOTA.prep(B,H,0,0.5); return NOTA.model().beats[20].g; }; return [go([0.68]),go([1/3,2/3]),go([0.667],true)]; });
+  console.log('triplets', tri+''==='4,3,3'?'ok':'FAIL', tri+''); ok=ok&&tri+''==='4,3,3';
+  // the end of a song that fades out: its backbeats are no ghost notes; soft notes in the middle, or a song that just gets softer once, stay
+  const fade=await p.evaluate(()=>{ const f=new Function('self','postMessage',document.getElementById('dsp').textContent+';return fadeBack;')({},()=>{}), mk=g=>{ const h=[]; for(let i=0;i<120;i++) h.push({t:i*0.5,d:1,ax:Object.assign(new Array(25).fill(0),{20:-20+g(i*0.5)-(i%4===3?14:0)})}); return h; }, med={1:-20,7:-20};
+    const r=g=>f(mk(g),med); const a=r(t=>t>45?-(t-45)*1.5:0), b=r(t=>t>20&&t<35?-12:0), c=r(()=>0); return [a[118]>14&&a[118]<24, a[60]===0, b.every(x=>!x), c.every(x=>!x)]; });
+  console.log('fade out', fade.every(Boolean)?'ok':'FAIL', fade+''); ok=ok&&fade.every(Boolean);
   // the demo song in notation
   await p.click('#demoBtn'); await p.waitForFunction(()=>__drum.hits.length>0 && document.getElementById('overlay').hidden, undefined, {timeout:120000});
   await p.click('#notesBtn'); await p.waitForTimeout(200);

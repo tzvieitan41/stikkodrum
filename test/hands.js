@@ -17,6 +17,13 @@ const {chromium}=require('playwright'); let bad=0; const ok=(c,m,x)=>{ console.l
   r=await hands('1h 1.25h 1.5c 1.75h'); ok(/cR/.test(r)&&!/C/.test(r),'a crash among hi-hats: the left crash',r);
   r=await hands('1m 1.12m 1.25f 1.37f 1.5c 2h'); ok(/C/.test(r),'after the floor tom: the right crash',r);
   r=await hands('1h 1c 1r 1.5h'); ok(!/-/.test(r),'three at one moment: nobody is left without a limb',r);
+  // the R/L letters of ghost notes and fills
+  r=await hands('1h 1.25h 1.375s 1.5h 1.5s 1.75h'); ok(r==='hR hR sL sL hR hR'||r==='hR hR sL hR sL hR','a ghost note before hi-hat and snare: the left hand',r);
+  r=await hands('1h 1.25h 1.36s 1.43s 1.5h 1.75h'); ok(r==='hR hR sL sL hR hR','two of them between hi-hats: a double with the left hand',r);
+  r=await hands('1h 1.25h 1.375s 1.5f 1.625s 1.75s 2c'); ok(/^hR hR sL fR sL sR/.test(r),'a fill that starts right after the hi-hat: the left hand first, the right one on the beat',r);
+  r=await hands('1h 1.5s 1.625s 1.75s 1.875s 2f 2.5h'); ok(/sR sL sR sL fR/.test(r),'a fill of 16ths on the beat: right first, and in turns',r);
+  r=await hands('1h 1.5t 1.75s 1.875s 2f 2.5h'); ok(/tR sR sL fR/.test(r),'an eighth among 16ths: the right hand stays on the beat',r);
+  r=await hands('1c 1k 1.25h 1.5h 1.5s 1.75h'); ok(!/h[LF]/.test(r),'the hi-hat an eighth after a crash: the right hand',r);
   // how fast the tip of the right stick goes (cm a second), hi-hat to ride in half a second, and how high the sticks are lifted
   await hands('1h 1.25h 1.5h 1.5s 1.75h 2r 2.5r 2.75r');
   r=await p.evaluate(()=>{ let top=0, hi=0, last=null; const P={hit:(k,d)=>hitPt(k,d), rest:k=>HANDS[k].rest}; for(let v=1;v<3;v+=1/60){ const a=handPose('R',v), l=handPose('L',v); if(last){ top=Math.max(top,Math.hypot(a.pos[0]-last[0],a.pos[1]-last[1])*60*40/STICK); } last=a.pos; if(v<1.75) hi=Math.max(hi,a.h,l.h); } resetPointers(); return {top:Math.round(top),hi:+hi.toFixed(2)}; });

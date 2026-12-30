@@ -507,6 +507,12 @@ function niceName(n){
     try{ return new TextDecoder('windows-1255').decode(new Uint8Array(n.split('').map(function(x){ return x.charCodeAt(0); }))); }catch(e){}
   return n;
 }
+// The title without what converters add to a file's name: "Song (320)_no_vocals_split_by_lalalai.mp3" is "Song"
+function plainTitle(n){
+  var s=n.replace(/\.[a-z0-9]{2,4}$/i,''), r=s.replace(/[_ -]*(no[_ ])?(vocals?|drums?|bass|piano|guitars?|instrumental|other|music)?[_ ]+split[_ ]by[_ ]lalal\.?(ai)?/i,'')
+    .replace(/[ _]*[(\[](\d{2,3} ?k?(bps)?|mp3|m4a|hd|hq|4k|official (music |lyrics? )?(video|audio)|(official )?(audio|visuali[sz]er|lyrics?( video)?))[)\]]/gi,'').replace(/[_ ]\d{2,3} ?kbps$/i,'').replace(/_+/g,' ').replace(/ {2,}/g,' ').trim();
+  return r || s;
+}
 function songId(f){ return (f.name||'song')+'|'+(f.size||0)+'|'+(f.lastModified||0); }
 function songList(){ return idbReq('files','readonly',function(st){ return st.getAll ? st.getAll() : null; }).then(function(l){ return (l||[]).sort(function(a,b){ return b.last-a.last; }); }); }
 function songSave(file, key, dur, id){
@@ -551,7 +557,7 @@ function renderSongs(){
     l.forEach(function(r){
       var row=document.createElement('div'); row.className='song'+(r.id===S.songId?' cur':''); row.setAttribute('role','listitem');
       var b=document.createElement('button'); b.type='button'; b.className='open';
-      var nm=document.createElement('span'); nm.className='nm'; nm.textContent=niceName(r.name).replace(/\.[^.]+$/,''); b.appendChild(nm);
+      var nm=document.createElement('span'); nm.className='nm'; nm.textContent=plainTitle(niceName(r.name)); b.appendChild(nm);
       var mt=document.createElement('span'); mt.className='meta'; mt.textContent=fmt(r.dur||0)+(done.indexOf(songTail(r.key))>=0 ? ' · '+t('ready') : ''); b.appendChild(mt);
       b.addEventListener('click', function(){
         idbReq('files','readonly',function(st){ return st.get(r.id); }).then(function(rec){
@@ -1229,9 +1235,16 @@ function assignHands(hits){
   var isDrum=function(d){ return d===1 || (d>=4 && d<=6); };          // snare and toms: the hands' "run" instruments
   var cymT=hits.filter(function(h){ return h.d===2||h.d===3||h.d===7; }).map(function(h){ return h.t; });
   function cymNear(t, w){ w=w||0.18; for(var k=0;k<cymT.length;k++){ var d=cymT[k]-t; if(d>w) break; if(Math.abs(d)<=w && Math.abs(d)>0.03) return true; } return false; }
-  var lastCym=-9;
-  function runAhead(k, t){ for(;k<hits.length && hits[k].t-t<0.3;k++){ var d=hits[k].d; if(d===0) continue; return isDrum(d); } return false; }   // a fill starts here
-  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a,h:h}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runHand=hand; runT=h.t; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
+  var lastCym=-9, runGap=1e9;
+  function after(k){ while(k<hits.length && hits[k].d===0) k++; return k<hits.length ? hits[k].t : 1e9; }   // the next stroke of a hand
+  function runAhead(k, t){                                           // a fill starts here: the next stroke is a drum, and no cymbal with it
+    var n=after(k), drum=false; if(n-t>=0.3) return false;
+    for(;k<hits.length && hits[k].t<n+0.03;k++){ if(hits[k].d===0) continue; if(!isDrum(hits[k].d)) return false; drum=true; } return drum; }
+  function betweenCyms(t){                                           // one or two snare notes in between two strokes of the hi-hat or ride: the right hand is there
+    var n=1e9, c=0, k; for(k=0;k<cymT.length;k++) if(cymT[k]>t+0.03){ n=cymT[k]; break; }
+    if(t-lastCym>0.3 || n-t>0.3) return false;
+    for(k=0;k<hits.length && hits[k].t<n-0.03;k++) if(hits[k].t>lastCym+0.03 && isDrum(hits[k].d)) c++; return c<3; }
+  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a,h:h}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runGap=h.t-runT; runHand=hand; runT=h.t; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
   hits.forEach(function(h){ h.hand=null; });                        // which hand played each hit, for the R/L letters
   while(i<hits.length){
     var j=i, g=[], t=hits[i].t;
@@ -1240,8 +1253,10 @@ function assignHands(hits){
     if(g.length===1){
       var h=g[0], hand=PREF[h.d];
       if(isDrum(h.d)){
-        if(t-runT<0.3 && runHand && lastCym<runT) hand = runHand==='L'?'R':'L';   // fills and rolls (no hi-hat or ride in between): alternate right-left
-        else if(runAhead(j, t)) hand='R';                              // a fill leads with the right hand
+        var g1=t-runT, step=after(j)-t, r1=g1/Math.min(step, runGap);
+        if(h.d===1 && betweenCyms(t)) hand='L';
+        else if(g1<0.3 && runHand && lastCym<runT-0.03) hand = r1>1.6 && r1<2.5 ? runHand : runHand==='L'?'R':'L';   // fills and rolls (no hi-hat or ride in between): alternate right-left; an eighth among sixteenths: the same hand again, so that the right one stays on the beat
+        else if(runAhead(j, t)) hand = step<0.2 && t-last.R<1.5*step ? 'L' : 'R';   // a fill leads with the right hand, unless that one was on the hi-hat a sixteenth ago
         else if(h.d===1 && cymNear(t, 0.6)) hand='L';                  // groove: right keeps the hi-hat/ride, left plays the snare (backbeat and ghost notes)
         else hand = cymNear(t) ? 'L' : 'R';
       } else {
@@ -1264,14 +1279,14 @@ function assignHands(hits){
 // The hi-hat is on the far left and the ride on the far right, a metre and a half apart: no hand goes there and back within a beat.
 // A hi-hat stroke that would ask the right hand for it is the left hand's, if it has the time, or else the foot's ("chick": hand 'F'),
 // and a snare between two rides is the left hand's as well.
-var FAR_RIGHT={7:1,9:1,6:1}, REACH=0.34, REACH2=0.6;   // s: one way, and there and back
+var FAR_RIGHT={7:0.34,9:0.2,6:0.2}, REACH=0.34, REACH2=0.6;   // s: one way (from a crash that opens a phrase every drummer is back on the hi-hat an eighth later, and a fill goes from it to the floor tom), and there and back
 function acrossTheKit(hits, L, R){
   var hat=function(x){ return x.d===2||x.d===3; }, near=function(arr, t, w){ for(var k=0;k<arr.length;k++){ if(arr[k].t>t+w) break; if(arr[k].t>=t-w) return true; } return false; };
   for(var i=0;i<R.length;i++){
     var x=R[i], p=R[i-1], n=R[i+1], a=p&&FAR_RIGHT[p.d] ? x.t-p.t : 9, b=n&&FAR_RIGHT[n.d] ? n.t-x.t : 9, j;
     if(x.d===1 && ((a<REACH && p.d===7 && b<REACH) || (a<0.2 && p.d===7) || (b<0.2 && n.d===7)) && !near(L, x.t, 0.045)){ x.h.hand='L'; for(j=L.length;j>0 && L[j-1].t>x.t;) j--; L.splice(j,0,x); R.splice(i--,1); continue; }
     if(!hat(x)) continue;
-    if(!(a<REACH || b<REACH || (a<REACH2 && b<REACH2))) continue;
+    if(!(a<(p&&FAR_RIGHT[p.d]||0) || b<(n&&FAR_RIGHT[n.d]||0) || (a<REACH2 && b<REACH2))) continue;
     if(!near(L, x.t, 0.2)){ x.h.hand='L'; for(j=L.length;j>0 && L[j-1].t>x.t;) j--; L.splice(j,0,x); }
     else if(x.d===2) x.h.hand='F'; else continue;
     R.splice(i--,1);
@@ -2435,7 +2450,21 @@ function setHand(d){
 }
 $('handHat').addEventListener('click', function(){ setHand(2); });
 $('handRide').addEventListener('click', function(){ setHand(7); });
+// All the corrections of this song taken back at once: the hits as the app heard them (S.heard, kept before any correction)
+S.heard=null;
+function undoAll(){
+  if(!S.heard) return;
+  S.corr=[]; S.hand=[]; S.handOff=[]; S.hits=S.heard.map(function(h){ return Object.assign({},h); }); S.clean=null; S.lastHitIdx=-1;
+  try{ localStorage.setItem(handKey(), '[]'); }catch(e){}
+  buildTimeline(); saveCorrections(); ED.sel=null; renderEdit(); $('edHint').textContent=t('undoAllDone');
+}
+function showUndoAll(){ var n=S.corr.length+S.hand.length, b=$('edReset'); b.hidden=!n; b.classList.remove('sure'); b.textContent=t('undoAll')+' ('+n+')'; }
+$('edReset').addEventListener('click', function(){   // asks once more, on the same button
+  if(this.classList.contains('sure')){ undoAll(); return; }
+  this.classList.add('sure'); this.textContent=t('undoAllSure'); clearTimeout(undoAll.tm); undoAll.tm=setTimeout(showUndoAll, 3000);
+});
 function loadCorrections(){
+  S.heard=S.hits.map(function(h){ return Object.assign({},h); });
   S.corr=[]; try{ S.corr=JSON.parse(localStorage.getItem(corrKey())||'[]'); }catch(e){}
   S.hand=[]; S.handOff=[]; try{ S.hand=JSON.parse(localStorage.getItem(handKey())||'[]'); }catch(e){}
   if(S.hand.length) applyHand();
@@ -2506,7 +2535,7 @@ function renderEdit(){
   Array.prototype.forEach.call($('drumGrid').children, function(btn){ var d=+btn.dataset.d; btn.disabled=!ED.sel; btn.setAttribute('aria-pressed', ds.indexOf(d)>=0?'true':'false'); });
   var hm=handAt(ED.sel?ED.sel.t:ED.center); $('handHat').setAttribute('aria-pressed', hm && hm.d===2?'true':'false'); $('handRide').setAttribute('aria-pressed', hm && hm.d===7?'true':'false');
   $('edTime').textContent=fmtT(ED.center);
-  $('edListen').disabled=!ED.sel;
+  $('edListen').disabled=!ED.sel; showUndoAll();
   var sl=list.querySelector('.sel'); if(sl && sl.scrollIntoView) sl.scrollIntoView({inline:'center', block:'nearest'});
 }
 function buildDrumGrid(){ $('drumGrid').textContent=''; ED_NAMES.forEach(function(n,d){ var b=document.createElement('button'); b.type='button'; b.dataset.d=d; b.textContent=n; b.addEventListener('click', function(){ toggleDrum(d); }); $('drumGrid').appendChild(b); }); }
@@ -2723,7 +2752,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.14.1';
+var APP_VERSION='1.14.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

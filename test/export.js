@@ -27,6 +27,10 @@ const {chromium}=require('playwright'),fs=require('fs'),D=process.argv[2]; let b
       const s=await p.evaluate(()=>{ const P=60/96; S.loop={a:0.37+16*P,b:0.37+24*P}; closeExport(); $('expBtn').click(); const row=!$('expLoopRow').hidden&&$('expLoop').checked, D=SHEET.plan({title:'x',from:S.loop.a,to:S.loop.b}); return [row,D.bars,D.pages[0][0].items[0].n]+''; });
       ok(s==='true,2,4','only the loop: '+s);
       const l=await p.evaluate(async()=>{ const u=new Uint8Array(await SHEET.midi(S.hits,{from:S.loop.a,to:S.loop.b,title:'x'}).arrayBuffer()); let n=0; for(let i=22;i<u.length;i++) if(u[i]===0x99) n++; return [n, S.hits.filter(h=>h.t>=S.loop.a-.01&&h.t<S.loop.b-.05).length]; }); ok(l[0]===l[1],'the loop in MIDI: '+l);
+      // a file name's leftovers stay out of the title; a busy beat is wider than a plain one, and its bar than the next
+      const tt=await p.evaluate(()=>['מה Ma (320)_no_vocals_split_by_lalalai.mp3','Funky Medley (Live).mp3','A - B (128k).m4a','My_Song [Official Video].mp4','320.mp3'].map(plainTitle).join('|')); ok(tt==='מה Ma|Funky Medley (Live)|A - B|My Song|320','titles: '+tt);
+      const wd=await p.evaluate(()=>{ const keep=S.hits, q=60/96, H=[]; for(let n=0;n<8;n++) for(let e=0;e<8;e++){ H.push({t:0.37+(n*4+e/2)*q,d:2,v:.8}); if(n===2&&e===2) H.push({t:0.37+(n*4+1.25)*q,d:1,v:.8}); } const b=S.beats, dn=S.down; S.hits=H; K3.prep(); const M=NOTA.model(), k=[0,1,2,3].map(n=>NOTA.room(M.down+n*4)), bz=[NOTA.busy(M.down+4),NOTA.busy(M.down+8)]; S.hits=keep; K3.prep(); return {k,bz}; });
+      ok(wd.bz+''==='false,true'&&wd.k[2]>wd.k[1]&&wd.k[1]===4,'room for 16ths: '+JSON.stringify(wd));
       // in colour: the notes in the drums' colours, a page of stickers more in the PDF, and the tip for teachers
       const c0=await p.evaluate(()=>{ S.loop=null; closeExport(); $('expBtn').click(); $('expColors').click(); return [$('expPages').children.length, $('expNote').textContent===t('expTip'), localStorage.getItem('drumExpColors')]+''; });
       const [,cp]=await get('#expPdf'), cn=(cp.toString('latin1').match(/\/Type \/Page /g)||[]).length; if(D) fs.writeFileSync(D+'/colors.pdf',cp);

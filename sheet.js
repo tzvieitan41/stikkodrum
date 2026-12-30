@@ -19,13 +19,16 @@ var SHEET=(function(){
     if(opts.to>opts.from){ first=Math.max(first, Math.floor((M.fb(opts.from)+0.15-M.down)/4)); last=Math.min(last, Math.max(first, Math.floor((M.fb(opts.to)-0.15-M.down)/4))); }
     var items=[]; for(n=first;n<=last;n++){ var r=0; while(n+r<=last && rest(n+r)) r++;
       if(r>1){ items.push({n:n, rest:r}); n+=r-1; } else items.push({n:n, k0:k0(n), rest:r}); }
-    var P=paper(), rowH=(opts.hands?16.2:14.6)*G, rows=[], pages=[], i;
-    for(i=0;i<items.length;i+=PER_ROW) rows.push(items.slice(i,i+PER_ROW));
+    var P=paper(), rowH=(opts.hands?16.2:14.6)*G, rows=[], pages=[], i, per=PER_ROW;
+    var cut=function(n){ per=n; rows=[]; for(i=0;i<items.length;i+=n) rows.push(items.slice(i,i+n)); };
     // the tempo at the start, and the bars where the song goes on in another one
     var tp=(window.S && S.tempi || []).map(function(x){ return [Math.max(first, Math.round((M.fb(x[0])-M.down)/4)), Math.round(x[1])]; }).filter(function(x){ return x[0]<=last; }), start=Math.round(60/M.period), marks=[];
     tp.forEach(function(x,i){ if(!i || x[0]<=first) start=x[1]; else if(!marks.length ? x[1]!==start : x[1]!==marks[marks.length-1][1]) marks.push(x); });
     var lay=function(h){ var y=248, a=[[]]; rows.forEach(function(row){ if(y+h>P[1]-70){ a.push([]); y=54; } a[a.length-1].push({y:y, items:row}); y+=h; }); return a; };
-    pages=lay(rowH);
+    cut(PER_ROW); pages=lay(rowH);
+    // Sixteenths in most of the bars: three bars to a row, so that the heads stand apart, when that takes no more paper
+    var busy=items.filter(function(it){ return !it.rest && NOTA.busy(it.k0); }).length, four=[pages,rows];
+    if(busy>0.4*items.length && items.length>PER_ROW){ cut(3); pages=lay(rowH); if(pages.length>four[0].length){ pages=four[0]; rows=four[1]; per=PER_ROW; } }
     // A last page with one row on it looks like a mistake. Rows a little closer together, if that saves the page: never so
     // close that what is written over a row (a "fill", another tempo) meets the letters or the kicks of the row above.
     var least=Math.max(0.9*rowH, (opts.hands?148:123)+(marks.length?12:6)+3), h;
@@ -33,11 +36,11 @@ var SHEET=(function(){
     // and if it does not: three rows on the last page, from the one before it
     var z=pages[pages.length-1], w=pages[pages.length-2];
     if(w && z.length<3 && w.length>5){ h=w[1].y-w[0].y; while(z.length<3) z.unshift(w.pop()); z.forEach(function(r,j){ r.y=54+j*h; }); }
-    return {M:M, tempo:start, marks:marks, W:P[0], H:P[1], pages:pages, title:opts.title||'', hands:opts.hands, colors:!!opts.colors, bars:last-first+1, last:last, used:M.used};
+    return {M:M, tempo:start, marks:marks, W:P[0], H:P[1], per:per, pages:pages, title:opts.title||'', hands:opts.hands, colors:!!opts.colors, bars:last-first+1, last:last, used:M.used};
   }
 
   function drawPage(c, D, p){
-    var W=D.W, H=D.H, L=MARGIN, R=W-MARGIN, bw=(R-L-CLEF-SIG)/PER_ROW, Yb=function(y){ return y+9.4*G; };
+    var W=D.W, H=D.H, L=MARGIN, R=W-MARGIN, PER=D.per||PER_ROW, bw=(R-L-CLEF-SIG)/PER, Yb=function(y){ return y+9.4*G; };
     var ink='#111', line=function(x1,y1,x2,y2,w,col){ c.strokeStyle=col||ink; c.lineWidth=w; c.lineCap='butt'; c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke(); };
     var text=function(s,x,y,size,o){ o=o||{}; c.fillStyle=o.col||ink; c.font=(o.w||400)+' '+size+'px '+(o.f||'Helvetica,Arial,sans-serif'); c.textAlign=o.a||'left'; c.textBaseline='alphabetic'; c.fillText(s,x,y); };
     var mark=function(bpm, x, y, z, stem){ c.fillStyle=ink; c.save(); c.translate(x+7*z,y-5*z); c.rotate(-0.35); c.beginPath(); c.ellipse(0,0,6.6*z,4.7*z,0,0,2*Math.PI); c.fill(); c.restore(); line(x+13*z,y-7*z,x+13*z,y-(stem||32)*z,1.6*z);
@@ -51,20 +54,21 @@ var SHEET=(function(){
     D.pages[p].forEach(function(row, ri){
       var y=row.y, b=Yb(y), x=L+CLEF+SIG, end=x+row.items.length*bw, s, sig=(p===0&&ri===0);
       if(!sig){ x-=SIG; }
-      var w=(sig?bw:(R-L-CLEF)/PER_ROW); end=x+row.items.length*w;
+      var w=(sig?bw:(R-L-CLEF)/PER), sum=0, ws=row.items.map(function(it){ var a=it.rest ? 4 : NOTA.room(it.k0); sum+=a; return a; }), xs=[x];   // a bar with 16ths is wider than its neighbours
+      end=x+row.items.length*w; ws=ws.map(function(a){ return a/sum*(end-x); }); ws.forEach(function(a,i){ xs.push(xs[i]+a); });
       for(s=0;s<5;s++) line(L,b-s*G,end,b-s*G,1);
       line(L,b,L,b-4*G,1.4);
       c.fillStyle=ink; c.fillRect(L+15,b-3*G,5,2*G); c.fillRect(L+25,b-3*G,5,2*G);          // the percussion clef
       if(sig){ text('4',L+CLEF+12,b-2*G-1,28,{a:'center',w:700,f:'Times New Roman,Times,serif'}); text('4',L+CLEF+12,b-1,28,{a:'center',w:700,f:'Times New Roman,Times,serif'}); }
       if(row.items[0].n>0) text(String(row.items[0].n+1), L, b-4*G-9, 16, {col:'#555'});
       row.items.forEach(function(it, i){
-        var x0=x+i*w, last=(it.n+Math.max(1,it.rest)-1===D.last);
+        var x0=xs[i], w=ws[i], last=(it.n+Math.max(1,it.rest)-1===D.last);
         if(!(it.rest>1) && D.M.fill(it.n)) text(t('fillMark'), x0+w/2, y+5, 15, {a:'center', w:600, col:'#555'});
         D.marks.forEach(function(m){ if(m[0]>=it.n && m[0]<it.n+Math.max(1,it.rest)) mark(m[1], x0+6, y+6, 0.7, 25); });
         if(it.rest>1){ c.fillStyle=ink; c.fillRect(x0+w*0.2,b-2.45*G,w*0.6,0.9*G); line(x0+w*0.2,b-3*G,x0+w*0.2,b-G,2); line(x0+w*0.8,b-3*G,x0+w*0.8,b-G,2);
           text(String(it.rest), x0+w/2, b-4*G-8, 26, {a:'center',w:700,f:'Times New Roman,Times,serif'}); }
         else if(it.rest){ c.fillStyle=ink; c.fillRect(x0+w/2-0.7*G,b-3*G,1.4*G,0.55*G); }
-        else NOTA.printBar(c, {g:G, x:x0+1.6*G, y:y, w:(w-1.9*G)/4, k0:it.k0, hands:D.hands, colors:D.colors});
+        else NOTA.printBar(c, {g:G, x:x0+1.6*G, y:y, w:w-1.9*G, k0:it.k0, hands:D.hands, colors:D.colors});
         if(last){ line(x0+w-8,b,x0+w-8,b-4*G,1.4); line(x0+w-2.5,b,x0+w-2.5,b-4*G,5); } else line(x0+w,b,x0+w,b-4*G,1.4);
       });
     });
@@ -203,7 +207,7 @@ var SHEET=(function(){
     box.setAttribute('aria-label', t('expPages').replace('{n}', D.pages.length)); }
   function open(){
     hush(); if(!NOTA.model()){ setMsg(t('expEmpty')); return; }
-    if(titled!==S.songId){ titled=S.songId; $('expName').value=S.isDemo ? t('demoName') : (S.songName||'').replace(/\.[a-z0-9]{2,4}$/i,''); }
+    if(titled!==S.songId){ titled=S.songId; $('expName').value=S.isDemo ? t('demoName') : plainTitle(S.songName||''); }
     var loop=!!(S.loop && S.loop.b); $('expLoopRow').hidden=!loop; $('expLoop').checked=loop;
     $('expSheet').hidden=false; paint();
   }
