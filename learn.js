@@ -138,7 +138,7 @@ var LEARN=(function(){
         if(L.b-L.a<0.5) return; card.className='learnCard'; b.type=sh.type=ln.type='button'; b.className='learnPlay'; sh.className='learnShare'; ln.className='learnShare learnLink'; ln.setAttribute('aria-label', t('learnLink')+': '+name(p)); ln.innerHTML=LINK; sh.setAttribute('aria-label', t('learnShare')+': '+name(p)); sh.innerHTML=SHARE;
         nm.textContent=name(p); sm.dir='ltr'; sm.textContent=p.count?'\u00d7'+p.count:fmt(L.a);
         head.appendChild(nm); head.appendChild(sm); b.appendChild(head); b.appendChild(cv); card.appendChild(b); card.appendChild(ln); card.appendChild(sh); box.appendChild(card); draw(cv, p.show, M, Math.max(240, cv.clientWidth||300));
-        b.addEventListener('click', function(){ close(); S.loop=L; paintLoop(); setMsg(t('loopHintOn')); restartAt(L.a); if(!S.playing) play(); });
+        b.addEventListener('click', function(){ close(); S.loop=L; paintLoop(); setMsg(t('loopHintOn')); if(S.playing) pause(); S.offset=L.a; play(true); });
         ln.addEventListener('click', function(){ send(link(p, M)); });
         sh.addEventListener('click', function(){ if(sh.disabled) return; sh.disabled=true; picture(p).then(function(f){ return deliverFiles([f], t('learnShare'), say); }).catch(function(e){ console.warn('groove picture: '+(e && e.message || e)); say(t('expFail')); }).then(function(){ sh.disabled=false; }); }); }); }
     if(window.K3) K3.prep();                            // the notation on the screen goes back to what it shows

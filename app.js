@@ -1051,7 +1051,7 @@ function stretchThen(go){
   prepareStretch().then(function(ok){
     if(n!==S.strN) return;   // another speed, or another song, since
     if(!ok){ S.rate=1; $('speedVal').textContent='100%'; $('speedBtn').classList.remove('on'); paintTempo(); }
-    var p=S.strPlay; S.strPlay=false; if(p) play();
+    var p=S.strPlay; S.strPlay=false; if(p) play(S.strCount);
   });
 }
 $('speedBtn').addEventListener('click', function(){ var i=SPEEDS.indexOf(S.rate||1); setSpeed(SPEEDS[(i+1)%SPEEDS.length]); });
@@ -1311,7 +1311,7 @@ function heardCtxAt(perfMs){ return S.clkOff===null ? S.ctx.currentTime : perfMs
 // song position the listener hears at a given performance time
 function heardPos(perfMs){
   if(S.mode==='live') return S.media ? S.media.currentTime : 0;
-  if(!S.playing) return S.offset;
+  if(!S.playing || S.countIn && heardCtxAt(perfMs)<S.startCtx) return S.offset;   // (or being counted in)
   // slowed down, an attack sounds a few ms before its exact place (measured in test/stretch.js): the kit follows the sound
   var r=S.playRate||1, lead=r===1?0:({0.9:0.001,0.75:0.005,0.6:0.006,0.5:0.015}[r]||0);
   var p=(heardCtxAt(perfMs)-S.startCtx+lead)*r+S.offset, L=S.playLoop;
@@ -1325,10 +1325,10 @@ function enableControls(on){ ['playBtn','stopBtn','seek','backBtn','fwdBtn'].for
   // once a song is open, the player moves up under the kit and the song picker becomes a small "another song" button
   document.querySelector('.wrap').classList.toggle('has-song', !!on);
   var pk=document.querySelector('.file [data-i18n]'); if(pk){ pk.setAttribute('data-i18n', on?'pickOther':'pick'); pk.textContent=t(on?'pickOther':'pick'); } }
-function play(){
+function play(count){                                     // count: with the click on, a bar of it before the song
   var c=ensureCtx(); if(c.state!=='running') c.resume();
   if(S.mode==='buffer'){
-    if((S.rate||1)!==1 && !stretchFind(playBuffer(), S.rate)){ if(S.strWorker) S.strPlay=true; else stretchThen(true); return; }
+    if((S.rate||1)!==1 && !stretchFind(playBuffer(), S.rate)){ S.strCount=count===true; if(S.strWorker) S.strPlay=true; else stretchThen(true); return; }
     if(S.offset>=S.duration-0.05 && !(S.loop&&S.loop.b)) S.offset=0;
     var rate=S.rate||1, src, viaDrums=LISTEN==='drums' && !!S.stem;
     killSrc(); src=c.createBufferSource(); src.buffer=stretchedOrPlain();   // (never two at once)
@@ -1336,10 +1336,11 @@ function play(){
     var L=S.loop && S.loop.b ? S.loop : null;
     if(L && (S.offset<L.a || S.offset>=L.b-0.02)) S.offset=L.a;
     if(L){ src.loop=true; src.loopStart=L.a/rate; src.loopEnd=L.b/rate; }
-    S.startCtx=c.currentTime+0.08; S.playRate=rate; S.playLoop=L; src.start(S.startCtx, S.offset/rate);
+    S.countIn=count===true ? clickLead() : 0;
+    S.startCtx=c.currentTime+0.08+S.countIn/rate; S.playRate=rate; S.playLoop=L; src.start(S.startCtx, S.offset/rate);
     if(viaDrums) S.startCtx+=DRUMS_LAT;   // heard that much later, through the limiter
     src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); } };
-    S.src=src; S.playing=true; S.clkOff=null;
+    S.src=src; S.playing=true; S.clkOff=null; clickOn();
   } else if(S.mode==='live'){ var pl=S.media.play(); if(pl && pl.catch) pl.catch(function(e){ console.warn('play', e); S.playing=false; setPlayIcon(); }); S.playing=true; }
   setPlayIcon();
 }
@@ -1350,7 +1351,7 @@ function pause(){
   else if(S.mode==='live' && S.media) S.media.pause();
   S.playing=false; setPlayIcon();
 }
-function killSrc(){ if(S.src){ var s=S.src; S.src=null; try{s.onended=null; s.stop();}catch(e){} } }
+function killSrc(){ clickOff(); if(S.src){ var s=S.src; S.src=null; try{s.onended=null; s.stop();}catch(e){} } }
 // the open song is let go: another one is on its way. Its buttons stay where they are, grey, so that the page does not jump.
 function dropSong(){
   S.mode=null; S.buffer=null; S.duration=0; S.htdEarly=S.htdPart=false; S.seeking=false; S.songName='';
@@ -1389,7 +1390,7 @@ $('playBtn').addEventListener('click', function(){
     rebuildAudio();
     setMsg(t('mixOff'));
   }
-  S.playing?pause():play();
+  S.playing?pause():play(true);
 });
 $('stopBtn').addEventListener('click', function(){ stopAll(); });
 // the demo song: made in GarageBand (tools/demo/from_garageband.py), with its own hits; opens like any song
@@ -1512,6 +1513,41 @@ function paintTempo(){
   S.bpmNow=bpmAt(heardPos(performance.now())); $('tempoNum').textContent=Math.round(S.bpmNow*r);
   $('tempoPct').textContent= r!==1 ? Math.round(r*100)+'%' : '';
 }
+// The click: a tap on the tempo turns a metronome on, on the song's own beats, so it slows down and loops with the song. The first
+// beat of a bar is higher. When the song is started, a bar is counted in before the next beat (a bar that falls into the song's own
+// opening is counted there). Sounded from the audio clock, a few seconds ahead, so it goes on while the screen is locked.
+var CLICK={on:false, bus:null, upto:0, seen:[]};
+function clickLead(){                                    // how many seconds of the song to count before it starts
+  var i=clickNext(), B=S.beats||[]; if(!CLICK.on || i<0) return 0; return Math.max(0, 4*(B[i+1]-B[i])-(B[i]-S.offset));
+}
+function clickNext(){ var B=S.beats||[], i=0; while(i<B.length && B[i]<S.offset-0.01) i++; return i+1<B.length ? i : -1; }
+function clickTimes(from, to){                           // the clicks between two moments of the audio clock: [when, first of a bar]
+  var r=S.playRate||1, L=S.playLoop, B=S.beats||[], out=[], n=clickNext(), k, len=L?L.b-L.a:0, M=NOTA.model(), down=M?M.down:0;
+  var add=function(u,i){ var at=S.startCtx+u/r; if(at>=from && at<to) out.push([at, ((i-down)%4+4)%4===0]); };
+  if(n<0) return out;
+  for(k=4;k>0;k--){ var u=B[n]-k*(B[n+1]-B[n])-S.offset; if(u>=0 ? n===0 : u>=-(S.countIn||0)-0.01) add(u, n-k); }
+  B.forEach(function(x,i){ if(i>=n && (!L || x<L.b-0.01)) add(x-S.offset, i); });
+  if(L && len>0.2) for(k=Math.max(0, Math.floor(((from-S.startCtx)*r-(L.b-S.offset))/len)); S.startCtx+(L.b-S.offset+k*len)/r<to; k++) B.forEach(function(x,i){ if(x>=L.a-0.01 && x<L.b-0.01) add(L.b-S.offset+k*len+x-L.a, i); });
+  return out;
+}
+function clickOn(){
+  clickOff(); if(!CLICK.on || S.mode!=='buffer') return; var c=S.ctx; CLICK.bus=c.createGain(); CLICK.bus.connect(c.destination); CLICK.upto=c.currentTime; clickMore();
+}
+function clickMore(){
+  var c=S.ctx, b=CLICK.bus, to; if(!b || !S.playing) return; to=c.currentTime+4;
+  clickTimes(CLICK.upto, to).forEach(function(x){ var o=c.createOscillator(), g=c.createGain(), t=Math.max(x[0], c.currentTime);
+    o.type='triangle'; o.frequency.setValueAtTime(x[1]?2100:1400, t); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(x[1]?0.6:0.42, t+0.001); g.gain.exponentialRampToValueAtTime(0.0008, t+0.045);
+    o.connect(g); g.connect(b); o.start(t); o.stop(t+0.05); CLICK.seen.push(x[0]); });
+  CLICK.upto=to;
+}
+function clickOff(){ if(CLICK.bus) try{ CLICK.bus.disconnect(); }catch(e){} CLICK.bus=null; CLICK.seen=[]; }
+function clickArm(at){                                   // the arm on the button swings with it
+  if(!CLICK.seen.length || at<CLICK.seen[0]) return; while(CLICK.seen.length && CLICK.seen[0]<=at) CLICK.seen.shift(); var c=$('tempoTag').classList, l=c.contains('l'); c.toggle('l', !l); c.toggle('r', l);
+}
+setInterval(clickMore, 1000);
+$('tempoTag').addEventListener('click', function(){
+  CLICK.on=!CLICK.on; this.setAttribute('aria-pressed', CLICK.on); this.classList.remove('l','r'); setMsg(t(CLICK.on?'clickOn':'clickOff')); if(CLICK.on && S.playing) clickOn(); else if(!CLICK.on) clickOff();
+});
 function updateInfo(){
   paintTempo();
   var parts=[]; if(S.bpm){ var lo=Math.round(S.bpm), hi=lo; (S.tempi||[]).forEach(function(x){ lo=Math.min(lo,Math.round(x[1])); hi=Math.max(hi,Math.round(x[1])); }); parts.push(t('tempo')+': \u2066'+(hi>lo?lo+'–'+hi:lo)+'\u2069'); } if(S.mode==='buffer' && S.hits.length) parts.push(t('hits')+': \u2066'+S.hits.length+'\u2069');
@@ -1805,7 +1841,7 @@ function loop(ts){
   if(!S.seeking && S.duration){ seekEl.value=Math.round(pos/S.duration*1000); paintRange(seekEl); $('tCur').textContent=fmt(pos); }
   $('tDur').textContent=fmt(S.duration);
   if(window.K3 && K3.on) K3.render(v); else render(v);
-  nameTick(v);
+  nameTick(v); if(CLICK.bus) clickArm(heardCtxAt(shown)-S.syncMs/1000);
   if(S.tempi && S.tempi.length>1 && S.bpmNow!==bpmAt(pos)) paintTempo();
 }
 
@@ -2655,7 +2691,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.11.1';
+var APP_VERSION='1.12.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
