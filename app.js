@@ -1203,7 +1203,7 @@ function setBars(res){ var b=res.bars; S.beats=b?b.beats:res.beats||[]; S.bpm=b?
 function clearTimeline(){
   if(S.fix) endFix(true);   // another song: fixing ends
   S.hits=[]; S.bpm=0; S.byEl={}; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
-  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.chicks=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; showName(-1);
+  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.chicks=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; ALONG.hold=0; showName(-1);
   updateInfo(); if(window.K3 && K3.prep) K3.prep();   // the notation of the last song goes too
 }
 // Which of the two crash cymbals: nobody can hear that, so it is the one by the hand. On the ride, or coming from the floor tom,
@@ -1339,14 +1339,14 @@ function play(count){                                     // count: with the cli
     S.countIn=count===true ? clickLead() : 0;
     S.startCtx=c.currentTime+0.08+S.countIn/rate; S.playRate=rate; S.playLoop=L; src.start(S.startCtx, S.offset/rate);
     if(viaDrums) S.startCtx+=DRUMS_LAT;   // heard that much later, through the limiter
-    src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); } };
-    S.src=src; S.playing=true; S.clkOff=null; clickOn();
+    src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); alongEnd(4000); } };
+    S.src=src; S.playing=true; S.clkOff=null; clickOn(); ALONG.taps=[];
   } else if(S.mode==='live'){ var pl=S.media.play(); if(pl && pl.catch) pl.catch(function(e){ console.warn('play', e); S.playing=false; setPlayIcon(); }); S.playing=true; }
   setPlayIcon();
 }
 function hush(){ if(S.playing || S.strPlay) pause(); }   // also a song that is only waiting for its slowed copy
 function pause(){
-  S.strPlay=false;
+  S.strPlay=false; if(S.playing) alongEnd(4000);
   if(S.mode==='buffer'){ var pos=heardPos(performance.now()); killSrc(); S.offset=pos; }
   else if(S.mode==='live' && S.media) S.media.pause();
   S.playing=false; setPlayIcon();
@@ -1770,6 +1770,7 @@ function strokeName(d, a){
   return k ? NAMES[d]+' · '+t(k) : d;
 }
 function showName(d){
+  if(performance.now()<ALONG.hold && !S.fix) return;      // how the playing went stays readable (alongEnd)
   var s=$('drumName').firstChild;
   if(d<0){ s.className='empty'; s.textContent='—'; return; }
   s.textContent=typeof d==='string'?d:NAMES[d]; s.className=''; void s.offsetWidth; s.className='pop';
@@ -1837,7 +1838,7 @@ function loop(ts){
   var shown=performance.now()+S.frameMs, pos=heardPos(shown), v;
   if(S.mode==='live'){ v=pos; liveDetect(v); }
   else v=pos - S.syncMs/1000*(S.playRate||1);
-  if(S.lastV!=null && v<S.lastV-0.15) resetPointers(); S.lastV=v;
+  if(S.lastV!=null && v<S.lastV-0.15){ resetPointers(); if(S.playing && S.playLoop) alongEnd(1800); } S.lastV=v;
   if(!S.seeking && S.duration){ seekEl.value=Math.round(pos/S.duration*1000); paintRange(seekEl); $('tCur').textContent=fmt(pos); }
   $('tDur').textContent=fmt(S.duration);
   if(window.K3 && K3.on) K3.render(v); else render(v);
@@ -2025,6 +2026,7 @@ $('kit').addEventListener('pointerdown', function(e){
   var editing=!$('editSheet').hidden && ED.sel;
   var id=padAt(e.clientX,e.clientY); if(!id) return; e.preventDefault(); K2_TAP=id==='kick2'; if(K2_TAP) id='kick';
   if(S.fix && S.playing){ if(id!=='hhp') fixPad(e, id, id==='hh' ? (kitHatZone(e.clientX,e.clientY)==='open'?3:2) : norm(PAD_D[id])); return; }
+  if(!editing) playAlong(e, id);
   if(id==='hhp'){ if(!editing) playHat('pedal'); return; }
   if(id==='hh'){ var hz=kitHatZone(e.clientX,e.clientY); if(editing) toggleDrum(hz==='open'?3:2); else playHat(hz); return; }
   if(editing){ toggleDrum(norm(PAD_D[id])); return; }
@@ -2307,7 +2309,7 @@ function bsStartBuzz(id){
     e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(er){}
     var p=bsPoint(e), z=bsZone(p); if(!z) return;
     BS.ptrs[e.pointerId]={p:p, p0:p, t:performance.now()};
-    playSnare(z.art, z.vel*(0.95+Math.random()*0.05)); bsShow(z, p, true);
+    playAlong(e, 'snare'); playSnare(z.art, z.vel*(0.95+Math.random()*0.05)); bsShow(z, p, true);
     var n=Object.keys(BS.ptrs).length;
     clearTimeout(BS.holdT);
     if(n>=2){ bsStartRoll(); return; }
@@ -2599,6 +2601,25 @@ function fixTap(e, d, erase){
   else { if(d===3) g.drums=g.drums.filter(function(x){ return x!==2; }); if(g.drums.indexOf(d)<0 && !(d===2 && g.drums.indexOf(3)>=0)) g.drums.push(d); }
   fixApply(g);
 }
+// Playing along: whoever drums on the picture while the song plays hears how much of it was in time, when the song stops or a loop comes
+// round. The taps are compared with the song's own strokes on the drums that were played (a hi-hat is a hi-hat, any tom is a tom).
+var ALONG={taps:[], hold:0, last:0, song:null}, ALONG_AS={kick:0,snare:1,hh:2,t1:4,t2:4,ft:4,ride:7,c1:8,c2:8};
+function playAlong(e, id){ if(S.playing && !S.fix && S.mode==='buffer' && ALONG_AS[id]!==undefined && ALONG.taps.length<3000) ALONG.taps.push([fixWhen(e).pos, ALONG_AS[id]]); }
+function alongScore(taps, hits, r){                      // -> per cent, or null when too little was played to tell
+  if(taps.length<8) return null; var G=function(d){ return d===3?2:d===5||d===6?4:d===9?8:d; }, a=Infinity, b=-Infinity, by={}, tol=0.065*r, best=0, at=0, n=0, o;
+  taps.forEach(function(x){ a=Math.min(a,x[0]); b=Math.max(b,x[0]); (by[x[1]]=by[x[1]]||{t:[],h:[],q:0}).t.push(x[0]); });
+  hits.forEach(function(h){ var g=by[G(h.d)]; if(g && h.t>a-0.2*r && h.t<b+0.2*r) g.h.push([h.t, h.a==='ghost' || h.v<0.3]); });
+  // The headphones may be later than the phone knows, so the shift that fits best is taken first: the smallest of the good ones
+  for(o=0;o<=40;o++) [o,-o].forEach(function(s){ var m=0, w=0, sh=s*0.005*r, k;
+    for(k in by){ var T=by[k].t, H=by[k].h, i=0, j=0; T.sort(function(x,y){ return x-y; }); while(i<T.length && j<H.length){ var d=T[i]-sh-H[j][0]; if(d>tol) j++; else if(d<-tol) i++; else { m++; if(H[j][1]) w++; i++; j++; } } }
+    if(m-0.002*taps.length*o>best){ best=m-0.002*taps.length*o; at=m; n=w; } });
+  var all=0; for(o in by) by[o].h.forEach(function(h){ if(!h[1]) all++; });   // a ghost note that was left out is no mistake
+  return Math.round(200*at/(taps.length+Math.max(all+n, at)));
+}
+function alongEnd(ms){
+  var p=S.fix ? null : alongScore(ALONG.taps, S.hits, S.playRate||1), up=ALONG.song===S.songKey && p>ALONG.last; ALONG.taps=[]; if(p===null) return;
+  ALONG.hold=0; showName(t('inTime').replace('{p}', p)+(up?' \u2191':'')); ALONG.hold=performance.now()+ms; ALONG.last=p; ALONG.song=S.songKey;
+}
 // a tap on a drum in the picture while fixing and playing: it flashes and counts, and makes no sound of its own
 // (over Bluetooth it would be heard late). Paused, the pads play as usual.
 function fixPad(e, id, d){
@@ -2691,7 +2712,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.12.0';
+var APP_VERSION='1.13.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
