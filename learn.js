@@ -46,7 +46,7 @@ var LEARN=(function(){
     var i, x0=Math.round(3.4*g), yB=Math.round(8.6*g)+0.5; c.save(); c.translate(x,y); c.strokeStyle='#8b8577'; c.lineWidth=g/6;
     for(i=0;i<5;i++){ c.beginPath(); c.moveTo(0,yB-i*g); c.lineTo(w,yB-i*g); c.stroke(); }
     c.fillStyle='#111'; c.fillRect(g*0.9,yB-3*g,g*0.45,2*g); c.fillRect(g*1.7,yB-3*g,g*0.45,2*g); c.fillRect(w-g/4,yB-4*g,g/4,4*g);
-    NOTA.printBar(c, {g:g, x:x0+g, y:yB-9.4*g, w:(w-x0-2*g)/4, k0:M.down+4*n, hands:true, handSize:1.6, colors:true}); c.restore();
+    NOTA.printBar(c, {g:g, x:x0+g, y:yB-9.4*g, w:w-x0-2*g, k0:M.down+4*n, hands:true, handSize:1.6, colors:true}); c.restore();
   }
   function name(p){ return t(p.kind==='groove'?'learnGroove':(p.kind==='more'?'learnMore':'fillMark')); }
   function songTitle(){                                  // a recording's own name says only when it was made: nobody else's business

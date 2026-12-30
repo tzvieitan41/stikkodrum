@@ -2295,10 +2295,7 @@ function buildBigSnare(){
     '<text y="116" text-anchor="middle" font-size="8.5" fill="#f5c46b" class="bsZ" data-z="artSide"></text>',
     '<g id="bsStick" transform="rotate(-18) translate(-6 52)">'+
       '<rect x="-78" y="2" width="150" height="9" rx="4.5" fill="#000" opacity=".25"/>'+
-      '<path d="M-80 -3.6 L52 -3.2 L68 -1.6 Q76 -2.4 77 0 Q76 2.4 68 1.6 L52 3.2 L-80 3.6 Q-83 0 -80 -3.6Z" fill="#c8945a" stroke="#6e4823" stroke-width=".7"/>'+
-      '<path d="M-78 -2.6 L52 -2.3 L66 -1.1" fill="none" stroke="#f7e0b4" stroke-width="1.3" opacity=".85"/>'+
-      '<rect x="-80" y="-3.6" width="38" height="7.2" rx="3" fill="#8a5a2e" opacity=".45"/>'+
-      '<ellipse cx="74" cy="0" rx="4.6" ry="3.6" fill="#ecd3a6" stroke="#7a5228" stroke-width=".5"/></g>',
+      '<image href="kits/stick.webp" x="0" y="-4.6" width="161" height="9.2" preserveAspectRatio="none" transform="translate(79 0) scale(-1 1)"/></g>',
     '<text y="72" text-anchor="middle" font-size="8.5" fill="#8a6a43" class="bsZ" data-z="artShot" transform="rotate(-18) translate(-6 0)"></text>',
     '<circle id="bsFl" r="98" fill="url(#bsFlash)" opacity="0" style="mix-blend-mode:screen"/>',
     '<g id="bsRip"></g>');
@@ -2810,7 +2807,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.15.1';
+var APP_VERSION='1.15.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
