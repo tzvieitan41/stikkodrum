@@ -144,7 +144,7 @@ def train(out, data, barsdir, **c):
     os.makedirs(out, exist_ok=True); torch.manual_seed(int(c.get('seed', 0))); rg = np.random.default_rng(int(c.get('seed', 0))); torch.set_num_threads(os.cpu_count() or 4); t00 = time.time(); LIMIT = float(c.get('minutes', 300)) * 60
     B = {}; seps = c.get('seps', 'scn').split(',')
     for s in seps: B.update(json.load(open(os.path.join(barsdir, 'bars-%s.json' % s))))
-    val = ('1030', '1044', '1064'); F = sorted(sum([glob.glob(os.path.join(data, '*-%s-*.npz' % s)) for s in seps], [])); tr = [f for f in F if not os.path.basename(f).startswith('test') and f[:-4][-4:] not in val]
+    val = ('1030', '1044', '1064', '1084'); F = sorted(sum([glob.glob(os.path.join(data, '*-%s-*.npz' % s)) for s in seps], [])); tr = [f for f in F if not os.path.basename(f).startswith('test') and f[:-4][-4:] not in val]
     if c.get('few'): tr = tr[:int(c['few'])]
     D = Songs(tr, B); V = {s: Songs([f for f in F if f[:-4][-4:] in val and '-%s-' % s in f], B) for s in seps}; U = {s: Songs([f for f in F if os.path.basename(f).startswith('test-' + s)], B) for s in seps}
     print(c, len(D.S), 'songs,', sum(len(o['T']) for o in D.S), 'attacks;', {s: (len(V[s].S), len(U[s].S)) for s in seps}, '%.0fs' % (time.time() - t00), flush=True)
@@ -172,6 +172,20 @@ def train(out, data, barsdir, **c):
         m.load_state_dict(own)
 
 
+def pack(src, base, out, th, first=''):
+    """the trained model as the app reads it: base (hits.json) with the new ear, the song model and the thresholds. th: nine numbers; first: the ear's own, for the beats"""
+    import base64
+    m = json.load(open(src)); M = json.load(open(base)); M['ear'] = {}; M['song'] = {}
+    for k, v in m['w'].items():
+        v = np.array(v, float); g = max(np.abs(v).max() / 32767, 1e-12); o = [list(v.shape), float('%.8g' % g), base64.b64encode(np.round(v / g).astype('<i2').tobytes()).decode()]
+        if k.startswith('ear.'): M['ear'][k[4:]] = o
+        else: M['song'][k] = o
+    M['second'] = {'th': [float(x) for x in th.split(',')], 'any': M['second']['any'], 'one': M['second']['one'], 'loose': .7}
+    if first: M['th'] = [float(x) for x in first.split(',')]
+    json.dump(M, open(out, 'w'), separators=(',', ':')); print(out, os.path.getsize(out) // 1024, 'KB')
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'pack': pack(*sys.argv[2:])
     if sys.argv[1] == 'bars': bars(*sys.argv[2:5])
     if sys.argv[1] == 'train': train(*sys.argv[2:5], **dict(a.split('=', 1) for a in sys.argv[5:]))

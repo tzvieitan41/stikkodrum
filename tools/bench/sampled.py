@@ -108,7 +108,40 @@ def render(events, n, kit, rnd):
     return out
 
 
-def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0, switch=0):
+def linear(dur, rnd):
+    """an exercise or a chop: a short row of single strokes round the kit, one at a time or with the foot between the hands, again and again,
+    slow at first and fast later (or the other way), the way drummers film themselves"""
+    r = rnd.uniform; T = ['kick', 'snare', 't1', 't2', 'ft', 'hhc', 'hho', 'crash']; W = np.array([.26, .2, .16, .1, .17, .07, .01, .03]) * np.exp(rnd.normal(0, .5, 8)); W /= W.sum()
+    row = [T[rnd.choice(8, p=W)] for _ in range(rnd.choice([6, 8, 12, 16]))]; ghost = rnd.random_sample() < .4; vel = [r(.15, .35) if ghost and w == 'snare' and rnd.random_sample() < .5 else r(.55, 1) for w in row]
+    hat = rnd.random_sample() < .25; steps = [r(.11, .2), r(.2, .6)]; steps = steps if rnd.random_sample() < .5 else steps[::-1]; at = r(.25, .75) * dur; t = r(.02, .4); k = 0; ev = []
+    if rnd.random_sample() < .4: steps = [steps[0]] * 2
+    while t < dur - .1:
+        w = row[k % len(row)]; ev.append((max(0, t + rnd.normal(0, .005)), w, float(np.clip(vel[k % len(row)] * r(.85, 1.1), .1, 1))))
+        if hat and k % 4 == 0: ev.append((max(0, t + rnd.normal(0, .004)), 'chick', .5))
+        t += steps[0] if t < at else steps[1]; k += 1
+        if k % len(row) == 0 and rnd.random_sample() < .08: t += r(.3, 1.2)
+    return ev
+
+
+def dress(ev, dur, bpm, rnd, crash=0, toms=0):
+    """crashes where songs have them (the first beat of a bar, most of all every fourth; sometimes the time is kept on one), and the time kept on the floor tom"""
+    r = rnd.uniform; bar = 240 / max(50, min(220, bpm)); keep = ('hhc', 'hho', 'hhw', 'ride'); ev = list(ev)
+    if rnd.random_sample() < crash:
+        p = r(.05, .4); foot = rnd.random_sample() < .8
+        for b in range(int(dur / bar) + 1):
+            t = b * bar
+            if t > dur - .1 or rnd.random_sample() > (max(p, .8) if b % 4 == 0 else p): continue
+            near = [e for e in ev if abs(e[0] - t) < .07]; t1 = near[0][0] if near else t; ev = [e for e in ev if not (abs(e[0] - t) < .07 and e[1] in keep)]; ev.append((t1, 'crash', r(.7, 1)))
+            if foot and not any(e[1] in ('kick', 'snare') for e in near): ev.append((t1, 'kick', r(.6, 1)))
+        if rnd.random_sample() < .3:
+            l = r(.15, .45) * dur; a = r(0, dur - l); q = bar / 4
+            ev = [(t, 'crash', min(1, v * r(.8, 1.1))) if a <= t < a + l and w in keep and abs(t / q - round(t / q)) * q < .06 else (t, w, v) for t, w, v in ev if not (a <= t < a + l and w in keep and abs(t / q - round(t / q)) * q >= .06)]
+    if rnd.random_sample() < toms:
+        l = r(.25, .7) * dur; a = r(0, dur - l); to = 'ft' if rnd.random_sample() < .75 else 't2'; ev = [(t, to if a <= t < a + l and w in keep else w, v) for t, w, v in ev]
+    return ev
+
+
+def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0, switch=0, bpm=120, extra=None):
     """(drums, labels, what it is). notes: E-GMD's (t, note, velocity); fills: other performances' notes with their lengths,
     [(notes, seconds)], put in place of a piece of the groove."""
     ev = [(t, produced.MIDI_SOUND[m], v / 127) for t, m, v in notes if m in produced.MIDI_SOUND]; dur = n / SR; at = []
@@ -131,6 +164,10 @@ def play(notes, n, rnd, folder, split, fills=None, vary=False, wash=0, switch=0)
             o.append((t, w, v))
             if hat and foot and w == 'snare' and v > .35 and not any(abs(t - x) < .05 and y == 'chick' for x, y, _ in ev): o.append((t + float(wr.normal(0, .004)), 'chick', .5))
         ev = o; washed = [washed, round(a, 1), round(b, 1), 'to the ride' if hat else 'to the hi-hat']
+    if extra:       # its own random stream again
+        xr = np.random.RandomState((int(sum(t for t, m, v in notes) * 1000) + 77) % (2 ** 31))
+        if xr.random_sample() < extra.get('linear', 0): ev = linear(dur, xr); washed = [washed, 'linear']; bpm = 100
+        else: ev = dress(ev, dur, bpm, xr, extra.get('crash', 0), extra.get('toms', 0))
     ev = sorted(e for e in ev if e[0] < dur); kit = Kit(folder, available(folder, split), rnd, vary)
     # the half-open hi-hat of this song: how long it washes, how much of the closed attack is in it, how bright and how loud
     if wash: kit.wash = dict(tau=float(np.exp(u(np.log(.12), np.log(1.1)))), tick=u(0, .8), real=wr.random_sample() < .5, air=(float(np.exp(u(np.log(4000), np.log(10000)))), u(-4, 7), u(.5, 1.2)), db=u(-1, 6))

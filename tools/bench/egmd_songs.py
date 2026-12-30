@@ -266,6 +266,10 @@ def main():
     ap.add_argument('--switch', type=float, default=0, help='share of the --sampled songs where the right hand moves between the hi-hat and the ride')
     ap.add_argument('--wash', type=float, default=0, help='share of the --sampled songs with time kept on a half-open hi-hat')
     ap.add_argument('--sampled', type=float, default=0, help="share of songs whose drummer's notes (with fills) are played on recorded acoustic kits (sampled.py; training and test songs have different kits)")
+    ap.add_argument('--solo', type=float, default=0, help='share of songs with drums alone: a drummer who films himself, near the phone or in a room')
+    ap.add_argument('--crash', type=float, default=0, help='share of the --sampled songs with crashes at the start of bars, and time kept on a crash')
+    ap.add_argument('--toms', type=float, default=0, help='share of the --sampled songs with time kept on the floor tom')
+    ap.add_argument('--linear', type=float, default=0, help='share of the --sampled songs that are an exercise: single strokes round the kit')
     ap.add_argument('--kit-vary', action='store_true', help='recorded kits changed more: tuning, EQ and ring of every drum')
     ap.add_argument('--kitdir', default='kits', help='the kit packs (branch train-kits)')
     ap.add_argument('--stemgmd', default='', help="drums from StemGMD (CC BY 4.0, 10 acoustic kits from Logic Pro X) instead of E-GMD: the file index stemgmd.py made")
@@ -359,7 +363,7 @@ def main():
                     fr = all_fills[srnd.randint(len(all_fills))]
                     try: fl.append((read_midi_notes(read_midi(fr)), float(fr['duration'])))
                     except Exception as e: print('skip fill', fr['midi_filename'], repr(e)[:120], flush=True)
-            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl, a.kit_vary, a.wash, a.switch); prod['mode'] = 'sampled'; pedal = []
+            d, labels, prod = sampled.play(notes, len(d), srnd, a.kitdir, a.split, fl, a.kit_vary, a.wash, a.switch, float(r['bpm'] or 120), dict(linear=a.linear, crash=a.crash, toms=a.toms) if a.linear + a.crash + a.toms > 0 else None); prod['mode'] = 'sampled'; pedal = []
         fills = None
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
         if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:
@@ -392,6 +396,8 @@ def main():
         acc, parts = accompaniment(len(d), bpm, nrnd)
         rms = lambda s: float(np.sqrt((s ** 2).mean()) + 1e-9)
         ratio = float(rnd.uniform(0.6, 2.0))           # accompaniment loudness relative to the drums
+        orr = np.random.RandomState(a.seed * 1000 + i + 600000); solo = a.solo > 0 and orr.random_sample() < a.solo      # own random stream
+        if solo: ratio = 0.0 if orr.random_sample() < .7 else float(orr.uniform(.02, .12))          # alone, or with a song very low in the background
         mix = d + acc * (rms(d) / rms(acc) * ratio)
         perc = None
         prnd = np.random.RandomState(a.seed * 1000 + i)        # own random stream: songs without percussion stay as they were

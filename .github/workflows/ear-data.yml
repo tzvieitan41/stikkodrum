@@ -18,8 +18,8 @@ jobs:
       fail-fast: false
       max-parallel: 19
       matrix:
-        sep: [htd, scn, umx]
-        set: [songs-switch, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064]   # earlier runs: the seven other test sets, 1001-1018; 1019-1030; songs-wash, 1031-1044
+        sep: [scn, umx]
+        set: [songs-solo, songs-crash, 1071, 1072, 1073, 1074, 1075, 1076, 1077, 1078, 1079, 1080, 1081, 1082, 1083, 1084]   # earlier runs (with htd too): the nine other test sets, 1001-1044, 1051-1064
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -34,6 +34,8 @@ jobs:
             songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; songs-stage) A='--seed 17 --perc 0.2 --fills 0.4 --sampled 0.6 --stage 1';;
             songs-wash) A='--seed 19 --perc 0.2 --sampled 1 --wash 1 --stage 0.6';;
             songs-switch) A='--seed 21 --perc 0.2 --sampled 1 --switch 1 --wash 0.4 --stage 0.7';;
+            songs-solo) A='--seed 23 --sampled 1 --solo 1 --crash 0.5 --toms 0.1 --linear 0.35 --stage 0.6 --room 0.1';; songs-crash) A='--seed 25 --sampled 1 --crash 1 --perc 0.2 --stage 0.3';;
+            10[78]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1082 ] && W=held; A="--sampled 0.8 --kit-vary --solo 0.4 --crash 0.5 --toms 0.12 --linear 0.15 --switch 0.2 --wash 0.15 --stage 0.5 --room 0.1 --perc 0.15 --fills 0.5";;
             10[56]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1060 ] && W=held; A="--sampled 1 --kit-vary --switch 0.7 --wash 0.35 --stage 0.7 --perc 0.2 --fills 0.2";;
             10[34]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1040 ] && W=held; A="--sampled 1 --kit-vary --wash 0.6 --stage 0.6 --perc 0.2 --fills 0.2"; [ $S -gt 1040 ] && A="--sampled 0.8 --kit-vary --wash 0.4 --stage 0.5 --perc 0.2 --fills 0.3";;
             *) W=train; C="--split train --n 130 --seed $S"; case $((S % 4)) in 0) A="--stage 0.5 --sampled 0.6 --kit-vary --perc 0.3 --fills 0.3";; 1) A="--stage 0.4 --fills 0.6 --perc 0.3 --live 0.2";;
