@@ -9,17 +9,17 @@ const SIZES=[
   {id:'iphone-6.9', w:440, h:956, x:3, phone:true},
   {id:'iphone-6.3', w:402, h:874, x:3, phone:true},
   {id:'ipad-13',    w:1032,h:1376,x:2, phone:false}];
-// in the order of the store: the first three are what people see in the search results
+// in the order of the store: the first three are what people see in the search results. No promise of every hit in every song:
+// the detection is good, not perfect.
 const CAP={
-  he:{hits:['רואים כל מכה של התופים','בכל שיר שתבחרו מהטלפון'],full:['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],kits:['שבע ערכות תופים','מג׳אז ורוק כבד ועד אלקטרונית'],notes:['תווי תופים שזזים עם השיר','ידיים למעלה, רגליים למטה'], paper:['מדפיסים את התווים בצבעים','ומדביקים מדבקות על התופים'],
+  he:{hits:['רואים את התופים','בשירים שלכם'],full:['מתופפים על כל המסך','מערכת גדולה שעונה מיד'],kits:['שבע ערכות תופים','מג׳אז ורוק כבד ועד אלקטרונית'],notes:['תווי תופים שזזים עם השיר','ידיים למעלה, רגליים למטה'], paper:['מדפיסים את התווים בצבעים','ומדביקים מדבקות על התופים'],
       slow:['מאטים ומתרגלים בלופ','בלי לשנות את גובה הצליל'],learn:['הגרוב של השיר, בלחיצה','והמעברים, בלופ מדויק'],above:['מבט מלמעלה','כמו תמונה של מערכת תופים'],fix:['מכה לא נכונה? תופפו אותה','מתקנים תוך כדי השיר'],snare:['סנר עם כל הצלילים','רימשוט, קרוס סטיק, באז ורול']},
-  en:{hits:['See every drum hit','in any song on your phone'],full:['Play on the full screen','a big kit that answers at once'],kits:['Seven drum kits','from jazz to heavy rock to electronic'],notes:['Drum notation that moves','hands up, feet down'], paper:['Print it in color','with stickers for your real drums'],
+  en:{hits:['Watch the drums','of your own songs'],full:['Play on the full screen','a big kit that answers at once'],kits:['Seven drum kits','from jazz to heavy rock to electronic'],notes:['Drum notation that moves','hands up, feet down'], paper:['Print it in color','with stickers for your real drums'],
       slow:['Slow down and loop','without changing the pitch'],learn:['The groove in one tap','and the fills, looped bar by bar'],above:['See it from above','like a photo of a real kit'],fix:['A wrong hit? Drum it','fix it while the song plays'],snare:['A snare with every sound','rimshot, cross-stick, buzz and roll']},
-  es:{hits:['Mira cada golpe','en cualquier canción de tu teléfono'],full:['Toca a pantalla completa','una batería grande que responde al instante'],kits:['Siete baterías','del jazz al rock pesado y la electrónica'],notes:['Partitura en movimiento','manos arriba, pies abajo'], paper:['Imprímela en color','con pegatinas para tu batería'],
+  es:{hits:['Mira la batería','de tus canciones'],full:['Toca a pantalla completa','una batería grande que responde al instante'],kits:['Siete baterías','del jazz al rock pesado y la electrónica'],notes:['Partitura en movimiento','manos arriba, pies abajo'], paper:['Imprímela en color','con pegatinas para tu batería'],
       slow:['Más lento y en bucle','sin cambiar el tono'],learn:['El groove, en un toque','y los fills, en bucle exacto'],above:['Mírala desde arriba','como la foto de una batería real'],fix:['Corrige tocando','mientras suena la canción'],snare:['Una caja completa','rimshot, cross-stick, buzz y redoble']},
-  pt:{hits:['Veja cada batida','em qualquer música do seu celular'],full:['Toque em tela cheia','uma bateria grande que responde na hora'],kits:['Sete baterias','do jazz ao rock pesado e à eletrônica'],notes:['Partitura em movimento','mãos em cima, pés embaixo'], paper:['Imprima em cores','com adesivos para a sua bateria'],
+  pt:{hits:['Veja a bateria','das suas músicas'],full:['Toque em tela cheia','uma bateria grande que responde na hora'],kits:['Sete baterias','do jazz ao rock pesado e à eletrônica'],notes:['Partitura em movimento','mãos em cima, pés embaixo'], paper:['Imprima em cores','com adesivos para a sua bateria'],
       slow:['Mais devagar e em loop','sem mudar o tom'],learn:['O groove em um toque','e as viradas, em loop exato'],above:['Veja de cima','como a foto de uma bateria real'],fix:['Corrija tocando','enquanto a música toca'],snare:['Uma caixa completa','rimshot, cross-stick, buzz e rulo']}};
-const ANY={he:'בכל שיר שתבחרו', en:'in any song you choose', es:'en cualquier canción que elijas', pt:'em qualquer música que você escolher'};   // the iPad's first one doesn't say "phone"
 // the big snare screen is mostly empty on an iPad: left out there
 const ORDER=phone=>['hits','learn','full','kits','notes','paper','slow','above','fix','snare'].filter(k=>phone||k!=='snare');
 // sideways screens, one under the other (upright the full screen asks to turn the device)
@@ -83,7 +83,7 @@ const only=process.env.ONLY;
       const T=W*(S.phone?0.068:0.052), T2=W*(S.phone?0.039:0.029);
       const src=k=>'data:image/png;base64,'+fs.readFileSync(raw(k)).toString('base64');
       for(const [i,key] of ORDER(S.phone).entries()){
-        const [t1,phoneT2]=CAP[lang][key], t2=!S.phone && key==='hits' ? ANY[lang] : phoneT2;
+        const [t1,t2]=CAP[lang][key];
         const frame=(src,fw,fh,r)=>`<div style="margin:0 auto;width:${fw}px;height:${fh}px;padding:${pad}px;border-radius:${r+pad}px;background:linear-gradient(160deg,#3a3f49,#121418);box-shadow:0 40px 100px rgba(0,0,0,.6),inset 0 0 0 3px rgba(255,255,255,.08)">
           <img src="${src}" style="width:${fw}px;height:${fh}px;display:block;border-radius:${r}px"></div>`;
         let body;
