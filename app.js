@@ -56,10 +56,17 @@ function hatBoardM(press, H, T, lo, hi){ // a matrix: longer or shorter along th
   return [a, b, b, d, H[0]-a*H[0]-b*H[1], H[1]-b*H[0]-d*H[1]]; }
 // The left foot keeps time while the hi-hat stays closed, as most drummers' does: the heel comes up before every beat and is down on it
 // (0-1). The pedal stays down, so this is never a stroke.
-function heelUp(v){
-  if(!S.playing) return 0; var M=NOTA.model(); if(!M) return 0;
-  var A=S.hits, i=adv('all',A,v), p=i>0?A[i-1].t:-9, n=i<A.length?A[i].t:1e9; if(v-p>2 || n-v>2) return 0;   // (a rest in the song: the foot rests too)
-  var f=M.fb(v), k=M.period<0.34?2:1; f=((f-M.down)/k)%1; if(f<0) f+=1; return f<0.5 ? 0 : Math.sin(Math.PI*(f-0.5)/0.5);
+function footBeat(v){                                  // how much of the beat has passed (0-1), or -1 while the foot rests
+  if(!S.playing) return -1; var M=NOTA.model(); if(!M) return -1;
+  var A=S.hits, i=adv('all',A,v), p=i>0?A[i-1].t:-9, n=i<A.length?A[i].t:1e9; if(v-p>2 || n-v>2) return -1;   // (a rest in the song: the foot rests too)
+  var f=M.fb(v), k=M.period<0.34?2:1; f=((f-M.down)/k)%1; return f<0 ? f+1 : f;
+}
+function heelUp(v){ var f=footBeat(v); return f<0.5 ? 0 : Math.sin(Math.PI*(f-0.5)/0.5); }
+// The pedal lights up in the hi-hat's colour as the foot presses it: fully when it closes the hi-hat (in the song, or a tap on the pedal),
+// softly when the heel comes down on the beat. keeps: the foot is there to keep time (not on a second kick, the hi-hat closed)
+function footGlow(v, keeps){
+  var a=Math.min(hatFootAge(v), performance.now()/1000-HAT_TAP.shut), f=keeps>0 ? footBeat(v) : -1;
+  return Math.max(a>=0 && a<0.5 ? 1-Math.pow(a/0.5,1.5) : 0, f>=0 && f<0.45 ? 0.6*keeps*(1-f/0.45) : 0);
 }
 function pedalImg(x, y){ return '<image class="pd" data-x="'+x+'" href="kits/pedals.jpg" x="'+x+'" y="'+y+'" width="'+48*PEDAL_CELL.length+'" height="64" preserveAspectRatio="none"/>'; }
 function showPedal(){ var on=PEDAL.ok && PEDAL.cell>=0;   // an attribute and not a class: a <use> copies it too
@@ -162,7 +169,7 @@ function zoneSVG(id, g){
   h.push('</g>'); return h.join('');
 }
 function shoeSVG(id){
-  return '<g id="'+id+'"><ellipse class="glow" cx="0" cy="-1" rx="12" ry="23" fill="rgba(244,197,66,.18)" stroke="#f4c542" stroke-width="2.4" opacity="0"/><g class="shoe">'+
+  return '<g id="'+id+'"><ellipse class="glow" cx="0" cy="-1" rx="12" ry="23" fill="rgba(244,197,66,.3)" stroke="#f4c542" stroke-width="3" opacity="0"/><g class="shoe">'+
     '<ellipse cx="2" cy="3" rx="9" ry="19" fill="rgba(0,0,0,.45)"/>'+
     '<path d="M-7 -13 C-7 -21 7 -21 7 -13 L8 10 C8 19 -8 19 -8 10 Z" fill="url(#gShoe)" stroke="#3c414c" stroke-width=".9"/>'+
     '<path d="M-3.5 -9 h7 M-3.5 -5 h7 M-3.5 -1 h7" stroke="#6b7180" stroke-width=".8" stroke-linecap="round"/>'+
@@ -1878,9 +1885,9 @@ function render(v){
   if(tapAgo<0.16) kp=Math.max(kp, 1-tapAgo/0.16);   // a tap on the kick moves its pedal too
   movePedal(kp);
   $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y+1.9*kp)+') scale(1 '+(1-0.1*kp)+')');   // the heel stays, the toes go down with the board
-  var hb='matrix('+hatBoardM(closed, HBOARD.hinge, HBOARD.toe, 0.84, 1.1).map(function(x){ return x.toFixed(4); }).join(' ')+')', heel=heelUp(v)*closed, hB=$('hBoard'), fa2=hatFootAge(v);
+  var hb='matrix('+hatBoardM(closed, HBOARD.hinge, HBOARD.toe, 0.84, 1.1).map(function(x){ return x.toFixed(4); }).join(' ')+')', heel=heelUp(v)*closed, hB=$('hBoard'), lit=footGlow(v, FT?0:closed);
   if(hb!==HBOARD.at){ HBOARD.at=hb; hB.setAttribute('transform',hb); hB.querySelector('.hl').setAttribute('opacity',(0.16*(1-closed)).toFixed(2)); }
-  hB.querySelector('.hg').setAttribute('opacity', fa2<0.35 ? (1-fa2/0.35).toFixed(2) : 0);
+  hB.querySelector('.hg').setAttribute('opacity', lit.toFixed(2)); $('footL').querySelector('.glow').setAttribute('opacity', lit.toFixed(2));
   $('footL').setAttribute('transform', hb+' translate('+HPEDAL.x+' '+HPEDAL.y+') rotate('+HPEDAL.rot+') translate(0 '+(-2-3*heel).toFixed(2)+') scale(.86 '+(0.86-0.16*heel).toFixed(3)+')');   // the foot goes with the board; the heel comes up in time
   var sg=hatSign(v,hatOpen), sE=$('hatSign'); sE.setAttribute('opacity', sg?sg.a.toFixed(2):0);
   if(sg){ var hg=GEOM.hh; sE.setAttribute('transform','translate('+(hg.cx-0.66*hg.rx).toFixed(1)+' '+(hg.cy+0.80*hg.ry+13).toFixed(1)+') scale('+sg.k.toFixed(2)+')'); sE.querySelector('.o').style.display=sg.open?'':'none'; sE.querySelector('.x').style.display=sg.open?'none':''; }
@@ -2807,7 +2814,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.15.2';
+var APP_VERSION='1.15.3';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

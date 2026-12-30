@@ -18,6 +18,7 @@ const {chromium}=require('playwright'); let bad=0; const ok=(c,m,x)=>{ console.l
     await p.evaluate(()=>playHat('pedal')); r=await now(); ok(!r.length,view+': nor the foot on the hi-hat',r);
     // a song: its own sticks, and after a stop a tap clears them
     await p.evaluate(()=>$('demoBtn').click()); await p.waitForFunction(()=>S.hits.length>0&&$('overlay').hidden,undefined,{timeout:60000}); await p.evaluate(()=>play()); await p.waitForTimeout(1800); r=await now(); ok(r.length===2&&!r[0].free,view+': the song plays with its own sticks',r);
+    const lit=await p.evaluate(async()=>{ let m=0; for(let i=0;i<30;i++){ m=Math.max(m,footGlow(heardPos(performance.now()),1)); await new Promise(r=>setTimeout(r,25)); } return m; }); ok(lit>.35,view+': the pedal lights up on the beat',lit);
     const heel=await p.evaluate(async()=>{ let m=0,n=9; for(let i=0;i<40;i++){ const h=heelUp(heardPos(performance.now())); m=Math.max(m,h); n=Math.min(n,h); await new Promise(r=>setTimeout(r,30)); } return [n,m]; }); ok(heel[0]<.2&&heel[1]>.7,view+': the left heel keeps time',heel);
     await p.evaluate(()=>{ pause(); }); await p.waitForTimeout(250); await p.evaluate(()=>seekTo(8.2)); await p.waitForTimeout(400); r=await now(); ok(r.length>=1&&!r[0].free,view+': a stopped song shows its sticks',r);
     await p.touchscreen.tap(...sn); r=await now(); ok(r.length===1&&r[0].free,view+': until the first tap',r); await p.waitForTimeout(950); r=await now(); ok(!r.length,view+': and then the kit is free',r);

@@ -472,10 +472,11 @@ function photoHat(c, press, glow, heel){
   if(heel!==null){ // the shoe: its toes stay on the board, and the heel comes up
     var a=Math.atan2(PHOTO.htoe[1]-PHOTO.hhinge[1], PHOTO.htoe[0]-PHOTO.hhinge[0]), L=58*(1-0.16*heel), cx=PHOTO.hfoot[0]+Math.cos(a)*(58-L), cy=PHOTO.hfoot[1]+Math.sin(a)*(58-L);
     c.save(); c.translate(cx,cy); c.rotate(a); c.beginPath(); c.ellipse(-5*heel,3,L+3,28,0,0,2*Math.PI); c.fillStyle='rgba(0,0,0,.5)'; c.fill();
-    c.beginPath(); c.ellipse(0,0,L,25,0,0,2*Math.PI); var sg=c.createRadialGradient(L*0.2,-9,3,0,0,L); sg.addColorStop(0,'#474d59'); sg.addColorStop(1,'#101216'); c.fillStyle=sg; c.fill(); c.lineWidth=2.4; c.strokeStyle='rgba(175,185,200,.5)'; c.stroke(); c.restore();
+    c.beginPath(); c.ellipse(0,0,L,25,0,0,2*Math.PI); var sg=c.createRadialGradient(L*0.2,-9,3,0,0,L); sg.addColorStop(0,'#474d59'); sg.addColorStop(1,'#101216'); c.fillStyle=sg; c.fill(); c.lineWidth=2.4; c.strokeStyle='rgba(175,185,200,.5)'; c.stroke();
+    if(glow>0.02){ c.shadowColor=ACC.hh; c.shadowBlur=22*glow; c.strokeStyle=hexA(ACC.hh,glow); c.lineWidth=7; c.stroke(); c.fillStyle=hexA(ACC.hh,0.35*glow); c.fill(); } c.restore();
     at=[m[0]*cx+m[2]*cy+m[4], m[1]*cx+m[3]*cy+m[5]]; }
   c.restore();
-  if(at) badge(c, [VW.ox+k*(at[0]-PHOTO.cx), VW.oy+k*(at[1]-PHOTO.cy)], 'LF', 6.3, true);
+  if(at) badge(c, [VW.ox+k*(at[0]-PHOTO.cx), VW.oy+k*(at[1]-PHOTO.cy)], 'LF', 6.3, true, null, glow);
 }
 function cymbal(c, cen, n, r, glow, accent){
   var ab=cymBasis(n), a=ab[0], b=ab[1];
@@ -545,7 +546,7 @@ function shoe(c, P, press, label, glow){
   c.save(); c.transform(m[0]*5.2,m[1]*5.2,m[2]*15,m[3]*15,m[4],m[5]); c.beginPath(); c.arc(0,0,1,0,2*Math.PI);
   var sg=c.createRadialGradient(-0.3,-0.2,0.1,0,0,1); sg.addColorStop(0,'#3a3f49'); sg.addColorStop(1,'#0d0f13'); c.fillStyle=sg; c.fill();
   c.lineWidth=0.08; c.strokeStyle='rgba(160,170,185,.35)'; c.stroke(); c.restore();
-  var lp=proj(add(mid,mul(up,4))); badge(c, lp, label, 7.5, true);
+  var lp=proj(add(mid,mul(up,4))); badge(c, lp, label, 7.5, true, null, glow);
 }
 function kickPedal(c, press, P){
   var ang=(1-press)*38*D2R, ax=[1,0,0], rest=sub(P.beat,P.pivot), ball=add(P.pivot, rot(rest, ax, -ang));
@@ -556,8 +557,9 @@ function kickPedal(c, press, P){
   var br=3*pxPerCm(ball); var bg=c.createRadialGradient(pbp[0]-br*0.3,pbp[1]-br*0.3,br*0.1,pbp[0],pbp[1],br);
   bg.addColorStop(0,'#f2efe8'); bg.addColorStop(1,'#9b968b'); c.fillStyle=bg; c.beginPath(); c.arc(pbp[0],pbp[1],br,0,2*Math.PI); c.fill();
 }
-function badge(c, p, txt, r, dark, fill){
+function badge(c, p, txt, r, dark, fill, lit){   // lit: how much of the hi-hat's colour is on it (the left foot, pressing)
   c.beginPath(); c.arc(p[0],p[1],r,0,2*Math.PI); c.fillStyle=fill||(dark?'rgba(20,22,27,.88)':'rgba(255,255,255,.92)'); c.fill(); c.strokeStyle=dark?'rgba(255,255,255,.55)':'rgba(0,0,0,.45)'; c.lineWidth=1; c.stroke();
+  if(lit>0.02){ c.fillStyle=hexA(ACC.hh,lit); c.fill(); if(lit>0.45) dark=false; }
   c.fillStyle=dark?'#f1f2f5':'#14161b'; c.font='700 '+(r*(txt.length>1?0.9:1.15)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(txt,p[0],p[1]+0.5);
 }
 
@@ -712,8 +714,9 @@ function render(v){
   });
   // feet on the pedals: right on the kick, left on the hi-hat (down = closed)
   shoe(c, KICK_PEDAL, kp, 'RF');
-  if(PHO) photoHat(c, 1-hatOpen, footAge<0.35 ? 1-footAge/0.35 : 0, onKick ? null : heelUp(v)*(1-hatOpen));
-  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF'); else if(!PHO) shoe(c, HH_PEDAL, 1-hatOpen, 'LF', footAge<0.35 ? 1-footAge/0.35 : 0);
+  var lit=footGlow(v, onKick ? 0 : 1-hatOpen);
+  if(PHO) photoHat(c, 1-hatOpen, lit, onKick ? null : heelUp(v)*(1-hatOpen));
+  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF'); else if(!PHO) shoe(c, HH_PEDAL, 1-hatOpen, 'LF', lit);
   var up=['L','R'].map(function(k){ var p=handNow(k,v,POSE3); if(!p) return null; c.globalAlpha=p.alpha; var g=stick(c,k,p); c.globalAlpha=1; return p.free ? null : [g.grip,k,p.alpha]; });
   up.forEach(function(b){ if(b){ c.globalAlpha=b[2]; badge(c,b[0],b[1],7.5,false,HAND_COL[b[1]]); c.globalAlpha=1; } });
   drawHatSign(c, hatSign(v,hatOpen));
