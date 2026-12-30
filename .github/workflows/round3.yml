@@ -1,0 +1,116 @@
+# Third round of the song model: songs full of drum fills (Zvi's corrections of 30 December: a fill round the toms was half missing).
+# In one go: the songs and their pictures (as ear-data.yml), their beats (seq-prep.yml), and the training (seq-train.yml), all songs so far together.
+name: Song model, round 3
+on:
+  push:
+    branches: [sep-scnet]
+    paths: ['.github/workflows/round3.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 19
+      matrix:
+        sep: [scn, umx]
+        set: [songs-toms, 1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100, 1101, 1102]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Songs
+        run: |
+          pip install --quiet remotezip "numpy<2" scipy soundfile
+          git fetch -q --depth 1 origin train-kits && mkdir kits && git archive FETCH_HEAD | tar -x -C kits
+          S=${{ matrix.set }}; W=test; C="--split test --n 60"
+          case $S in
+            songs) A='--seed 3';; songs-perc) A='--seed 5 --perc 1';; songs-live) A='--seed 7 --perc 0.3 --live 1';; songs-fills) A='--seed 9 --perc 0.3 --fills 1';;
+            songs-prod) A='--seed 13 --perc 0.3 --produced 0.4 --dance 0.6';; songs-kits) A='--seed 15 --perc 0.3 --sampled 1';; songs-stage) A='--seed 17 --perc 0.2 --fills 0.4 --sampled 0.6 --stage 1';;
+            songs-wash) A='--seed 19 --perc 0.2 --sampled 1 --wash 1 --stage 0.6';;
+            songs-switch) A='--seed 21 --perc 0.2 --sampled 1 --switch 1 --wash 0.4 --stage 0.7';;
+            songs-solo) A='--seed 23 --sampled 1 --solo 1 --crash 0.5 --toms 0.1 --linear 0.35 --stage 0.6 --room 0.1';; songs-crash) A='--seed 25 --sampled 1 --crash 1 --perc 0.2 --stage 0.3';;
+            songs-toms) A='--seed 27 --sampled 0.6 --kit-vary --fills 1 --many-fills --perc 0.2 --stage 0.3 --room 0.2';;
+            109*|110*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1100 ] && W=held; A="--sampled 0.7 --kit-vary --fills 1 --many-fills --linear 0.12 --crash 0.3 --stage 0.4 --room 0.15 --perc 0.15 --solo 0.15";;
+            10[78]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1082 ] && W=held; A="--sampled 0.8 --kit-vary --solo 0.4 --crash 0.5 --toms 0.12 --linear 0.15 --switch 0.2 --wash 0.15 --stage 0.5 --room 0.1 --perc 0.15 --fills 0.5";;
+            10[56]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1060 ] && W=held; A="--sampled 1 --kit-vary --switch 0.7 --wash 0.35 --stage 0.7 --perc 0.2 --fills 0.2";;
+            10[34]*) W=train; C="--split train --n 130 --seed $S"; [ $S -gt 1040 ] && W=held; A="--sampled 1 --kit-vary --wash 0.6 --stage 0.6 --perc 0.2 --fills 0.2"; [ $S -gt 1040 ] && A="--sampled 0.8 --kit-vary --wash 0.4 --stage 0.5 --perc 0.2 --fills 0.3";;
+            *) W=train; C="--split train --n 130 --seed $S"; case $((S % 4)) in 0) A="--stage 0.5 --sampled 0.6 --kit-vary --perc 0.3 --fills 0.3";; 1) A="--stage 0.4 --fills 0.6 --perc 0.3 --live 0.2";;
+               2) A="--stage 0.3 --produced 0.3 --dance 0.4 --perc 0.3 --fills 0.3";; *) A="--stage 0.5 --sampled 1 --kit-vary --perc 0.2 --room 0.3";; esac;;
+          esac
+          [ $W = train ] && [ $S -gt 1014 ] && [ $S -lt 1031 ] && W=held
+          echo "OUT=$W-${{ matrix.sep }}-$S" >> $GITHUB_ENV
+          python3 tools/bench/egmd_songs.py data $C --max-dur 30 $A
+      - name: Separate
+        if: matrix.sep != 'umx'
+        run: |
+          pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 onnxruntime soundfile
+          python tools/sep/exp_separate.py ${{ matrix.sep == 'htd' && 'htdemucs' || 'scnet-q8' }} data stems
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Attacks and their pictures
+        run: |
+          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p res out && node tools/bench/songs_eval.js data res/part --rows raw.csv ${{ matrix.sep != 'umx' && '--stem stems' || '--savestem stems' }}
+          python tools/bench/ear.py patch data stems raw.csv out/$OUT.npz
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ear-${{ matrix.sep }}-${{ matrix.set }}', path: 'out/*.npz', retention-days: 21, compression-level: 0 }
+  bars:
+    needs: patch
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, matrix: { sep: [scn, umx] } }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: |
+          pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          mkdir -p d all out; for r in ${{ github.run_id }}; do gh run download $r -R ${{ github.repository }} -p 'ear-${{ matrix.sep }}-*' -D d; done
+          find d -name '*.npz' -exec mv {} all/ \; ; ls all | wc -l
+          git fetch -q --depth 1 origin train-ear-a && git show FETCH_HEAD:ear.json > ear.json
+          git fetch -q --depth 1 origin main && git show FETCH_HEAD:index.html > index.html
+          python tools/bench/seq.py bars ear.json 'all/*.npz' out/bars-${{ matrix.sep }}.json
+          # together with the songs that are there already
+          S=${{ matrix.sep }}; if git fetch -q --depth 1 origin train-bars-$S; then git show FETCH_HEAD:bars-$S.json > old.json; else git fetch -q --depth 1 origin train-bars-umx && git show FETCH_HEAD:bars-umx.json | sed "s/-umx-/-$S-/g" > old.json; fi
+          jq -c -s '.[0] * .[1]' old.json out/bars-$S.json > new.json && jq length old.json out/bars-$S.json new.json && mv new.json out/bars-$S.json
+          B=train-bars-${{ matrix.sep }}; cd out && git init -q && git checkout -q -b $B
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Beats and bars (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B
+  train:
+    needs: bars
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - { name: a4, seps: 'scn,umx', args: 'ep=8 lr=1e-3 elr=0.5 aug=0.7 seed=4 minutes=230', init: train-seq-a3 }
+          - { name: a5, seps: 'scn,umx', args: 'ep=8 lr=1e-3 elr=0.5 aug=0.7 seed=5 tw=2.3 minutes=230', init: train-seq-a3 }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install --quiet "numpy<2" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          mkdir -p d all b; for s in $(echo ${{ matrix.job.seps }} | tr , ' '); do for r in $(jq -r '.runs[]' tools/bench/models/seq-train.json) ${{ github.run_id }}; do gh run download $r -R ${{ github.repository }} -p "ear-$s-*" -D d; done; if git fetch -q --depth 1 origin train-bars-$s; then git show FETCH_HEAD:bars-$s.json > b/bars-$s.json; else git fetch -q --depth 1 origin train-bars-umx && git show FETCH_HEAD:bars-umx.json | sed "s/-umx-/-$s-/g" > b/bars-$s.json; fi; done   # (the same songs, whichever separation)
+          find d -name '*.npz' -exec mv {} all/ \; ; ls all | wc -l; du -sh all; free -g | head -2; nproc
+          git fetch -q --depth 1 origin train-ear-a && git show FETCH_HEAD:ear.json > ear.json; mkdir -p out
+          if [ -n "${{ matrix.job.init }}" ]; then git fetch -q --depth 1 origin ${{ matrix.job.init }} && git show FETCH_HEAD:seq.json > init.json; I=init=init.json; fi
+          python tools/bench/seq.py train out all b ear=ear.json seps=${{ matrix.job.seps }} $I ${{ matrix.job.args }} 2>&1 | tee out/log.txt; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          B=train-seq-${{ matrix.job.name }}; mkdir -p out && cd out && git init -q && git checkout -q -b $B
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Song model ${{ matrix.job.name }} (run ${{ github.run_id }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B

@@ -144,7 +144,7 @@ def train(out, data, barsdir, **c):
     os.makedirs(out, exist_ok=True); torch.manual_seed(int(c.get('seed', 0))); rg = np.random.default_rng(int(c.get('seed', 0))); torch.set_num_threads(os.cpu_count() or 4); t00 = time.time(); LIMIT = float(c.get('minutes', 300)) * 60
     B = {}; seps = c.get('seps', 'scn').split(',')
     for s in seps: B.update(json.load(open(os.path.join(barsdir, 'bars-%s.json' % s))))
-    val = ('1030', '1044', '1064', '1084'); F = sorted(sum([glob.glob(os.path.join(data, '*-%s-*.npz' % s)) for s in seps], [])); tr = [f for f in F if not os.path.basename(f).startswith('test') and f[:-4][-4:] not in val]
+    val = ('1030', '1044', '1064', '1084', '1102'); F = sorted(sum([glob.glob(os.path.join(data, '*-%s-*.npz' % s)) for s in seps], [])); tr = [f for f in F if not os.path.basename(f).startswith('test') and f[:-4][-4:] not in val]
     if c.get('few'): tr = tr[:int(c['few'])]
     if c.get('only') == 'eval': tr = tr[:1]
     D = Songs(tr, B); V = {s: Songs([f for f in F if f[:-4][-4:] in val and '-%s-' % s in f], B) for s in seps}; U = {s: Songs([f for f in F if os.path.basename(f).startswith('test-' + s)], B) for s in seps}
@@ -153,7 +153,7 @@ def train(out, data, barsdir, **c):
     if c.get('ear') and size == (16, 24, 24, 64): m.ear.load_state_dict({k: torch.tensor(v) for k, v in json.load(open(c['ear'])).items()})
     if c.get('init'): z = json.load(open(c['init'])); m.load_state_dict({k: torch.tensor(v) for k, v in z['w'].items()}); print('goes on from', c['init'], flush=True)
     print(sum(p.numel() for p in m.parameters()), 'numbers', flush=True); avg = {k: v.clone() for k, v in m.state_dict().items()}; EP = int(c.get('ep', 12)); BS = int(c.get('bs', 12)); st = len(D.S) // BS; e_ = [p for n, p in m.named_parameters() if n.startswith('ear.')]; o_ = [p for n, p in m.named_parameters() if not n.startswith('ear.')]
-    lr = float(c.get('lr', 1.5e-3)); el = float(c.get('elr', .4)); opt = torch.optim.AdamW([dict(params=o_, lr=lr), dict(params=e_, lr=lr * el)], weight_decay=.03); W = torch.tensor([1, 1, 1, 1.3, 1.5, 1.5, 1.5, 1, 1.5]); bce = lambda z, y: (nn.functional.binary_cross_entropy_with_logits(z, y, reduction='none') * W).mean(); ln = np.array([len(o['T']) for o in D.S]); G = 0; TOT = EP * st
+    lr = float(c.get('lr', 1.5e-3)); el = float(c.get('elr', .4)); opt = torch.optim.AdamW([dict(params=o_, lr=lr), dict(params=e_, lr=lr * el)], weight_decay=.03); tw = float(c.get('tw', 1.5)); W = torch.tensor([1, 1, 1, 1.3, tw, tw, tw, 1, 1.5]); bce = lambda z, y: (nn.functional.binary_cross_entropy_with_logits(z, y, reduction='none') * W).mean(); ln = np.array([len(o['T']) for o in D.S]); G = 0; TOT = EP * st
     def save(ev):
         json.dump(dict(cfg=dict(c), w={k: np.round(v.numpy().astype(float), 5).tolist() for k, v in m.state_dict().items()}), open(os.path.join(out, 'seq.json'), 'w'), separators=(',', ':')); Q = {}
         for s in seps:

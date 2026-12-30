@@ -270,6 +270,7 @@ def main():
     ap.add_argument('--crash', type=float, default=0, help='share of the --sampled songs with crashes at the start of bars, and time kept on a crash')
     ap.add_argument('--toms', type=float, default=0, help='share of the --sampled songs with time kept on the floor tom')
     ap.add_argument('--linear', type=float, default=0, help='share of the --sampled songs that are an exercise: single strokes round the kit')
+    ap.add_argument('--many-fills', action='store_true', help='songs full of drum fills: 3-6 in every song that has any')
     ap.add_argument('--kit-vary', action='store_true', help='recorded kits changed more: tuning, EQ and ring of every drum')
     ap.add_argument('--kitdir', default='kits', help='the kit packs (branch train-kits)')
     ap.add_argument('--stemgmd', default='', help="drums from StemGMD (CC BY 4.0, 10 acoustic kits from Logic Pro X) instead of E-GMD: the file index stemgmd.py made")
@@ -358,8 +359,8 @@ def main():
         srnd = np.random.RandomState(a.seed * 1000 + i + 400000)   # own random stream again
         if prod is None and a.sampled > 0 and srnd.random_sample() < a.sampled:
             fl = []
-            if all_fills and srnd.random_sample() < 0.6:
-                for _ in range(srnd.randint(1, 3)):
+            if all_fills and (srnd.random_sample() < 0.6 or a.many_fills):
+                for _ in range(srnd.randint(3, 7) if a.many_fills else srnd.randint(1, 3)):
                     fr = all_fills[srnd.randint(len(all_fills))]
                     try: fl.append((read_midi_notes(read_midi(fr)), float(fr['duration'])))
                     except Exception as e: print('skip fill', fr['midi_filename'], repr(e)[:120], flush=True)
@@ -368,7 +369,7 @@ def main():
         frnd = random.Random(a.seed * 1000 + i + 900000)        # own random stream: songs without fills stay as they were
         if prod is None and a.fills > 0 and all_fills and frnd.random() < a.fills:
             fills = []
-            for _ in range(frnd.choice([1, 1, 2, 3])):
+            for _ in range(frnd.choice([3, 4, 5, 6] if a.many_fills else [1, 1, 2, 3])):
                 fr = frnd.choice(fills_by_kit.get(r['kit_name']) or all_fills)
                 try:
                     fnotes = read_midi_notes(read_midi(fr)); fd = read_drums(fr)
