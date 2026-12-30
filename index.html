@@ -825,7 +825,7 @@ self.onmessage = function(e){
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
     // (p: what the model answered there, 0-100 for each of the nine drums: at first, and after its second look)
-    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); })}; }) : null;
+    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); }), tm:ev.tm}; }) : null;
     // with a song-relative model: this song's snare and kick (46 numbers each), so a correction can be retrained on
     var rnd=function(a){ return a ? a.map(function(v){ return Math.round(v*1e4)/1e4; }) : null; }, rel = STEM && self.__rel ? {s:rnd(self.__rel.s), k:rnd(self.__rel.k)} : null;
     self.postMessage({type:'done', crowd:r.crowd, hits:r.hits, bpm:r.bpm, beats:r.beats, onsets:r.onsets, model:r.model, events:evs, rel:rel, debug:e.data.debug?{ev:self.__ev, frames:self.__frames}:null}); self.__ev=null; self.__rel=null;
@@ -878,6 +878,12 @@ function dryCrashes(ev, hits, snd, song){
 // and has its own pitch; an open stroke of a hand on a skin sings, higher than this song's snare, and without the rattle of
 // the wires. One such stroke proves nothing (a ghost note near the rim is higher too), so it takes four of the same pitch within ten
 // seconds; the short strokes of the same hands around them go as well. Comes back with the attacks' numbers.
+function tomSounds(ev, P, A, B){   // (measuring only) the low notes at every attack that may be a tom
+  var SZ=4096, NF=16384, fft=makeFFT(NF), re=new Float64Array(NF), im=new Float64Array(NF), win=new Float64Array(SZ), i, k; for(i=0;i<SZ;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/SZ);
+  ev.forEach(function(e,i){ var p=P[i]; if(1-(1-p[4])*(1-p[5])*(1-p[6])<.1 && !(p[1]>.4)) return; var t=e.t*HOP/SR, out=[];
+    [[A,.008],[A,.06],[A,-.098],[B,.008],[B,-.098]].forEach(function(w){ var x=w[0].x, sr=w[0].sr, g=x instanceof Int16Array?1/32768:1, s=Math.round((t+w[1])*sr), hz=sr/NF; re.fill(0); im.fill(0); for(k=0;k<SZ;k++) re[k]=(x[s+k]||0)*win[k]*g; fft(re,im);
+      for(var b=0;b<40;b++){ var lo=50*Math.pow(2,b/12), hi=50*Math.pow(2,(b+1)/12), z=0, n=0; for(k=Math.round(lo/hz);k<Math.max(Math.round(lo/hz)+1,Math.round(hi/hz));k++){ z+=re[k]*re[k]+im[k]*im[k]; n++; } out.push(Math.round(100*Math.log10(z/n+1e-9))/10); } });
+    e.tm=out; }); }
 function handDrums(ev, hits, snd){
   var sn=hits.filter(function(h){ return h.d===1; }), out=[], i; if(!snd || sn.length<12) return out;
   var x=snd.x, sr=snd.sr, SZ=2048, NF=8192, fft=makeFFT(NF), win=new Float64Array(SZ), g=x instanceof Int16Array?1/32768:1, re=new Float64Array(NF), im=new Float64Array(NF), hz=sr/NF;
@@ -910,6 +916,7 @@ function analyze(input, inSr){
   if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); P=songNet(R.E, R.R, T, B, MODEL.song); hits=second=writeHits(R.ev, P, B, MODEL.second);
     var dry=dryCrashes(R.ev, hits, self.__stem, self.__mix), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
+  if(second) tomSounds(R.ev, P, self.__stem, self.__mix);
   self.__stem=self.__mix=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
