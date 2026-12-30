@@ -15,8 +15,8 @@ const appSrc = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const mergeHits = new Function(appSrc.match(/function mergeHits[\s\S]*?\n}\n/)[0] + appSrc.match(/var MERGE_ADD[\s\S]*?\nfunction mergeStemAll[\s\S]*?\n}\n/)[0] + '\nreturn mergeHits;')();
 
 const { NAMES, TOL, newAcc, score, summary, cls, perDrumTable } = require('./score.js');
-function run(x, stem, noModel) {
-  msgs.length = 0; ctx.self.onmessage({ data: { samples: x, sr: 22050, stem, noModel } });
+function run(x, sr, stem, noModel) {
+  msgs.length = 0; ctx.self.onmessage({ data: { samples: x, sr, stem, noModel } });
   const m = msgs.find(m => m.type === 'done'); if (!m) throw new Error((msgs.find(m => m.type === 'error') || {}).message || 'no result');
   return m;
 }
@@ -29,10 +29,10 @@ files.forEach((f, i) => {
   if (only && !only.test(f)) return;
   const meta = JSON.parse(fs.readFileSync(path.join(dir, f.replace(/\.(f32|i16)$/, '.json'))));
   const buf = fs.readFileSync(path.join(dir, f)), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
-  const x = f.endsWith('.i16') ? Float32Array.from(new Int16Array(ab), v => v / 32768) : new Float32Array(ab); secs += x.length / 22050;
+  const x = f.endsWith('.i16') ? Float32Array.from(new Int16Array(ab), v => v / 32768) : new Float32Array(ab), sr = meta.sr || 22050; secs += x.length / sr;
   const labels = meta.labels;
   try {
-    const rules = run(x.slice(), true, true), net = run(x.slice(), true, false), mix = run(x.slice(), false, false);
+    const rules = run(x.slice(), sr, true, true), net = run(x.slice(), sr, true, false), mix = run(x.slice(), sr, false, false);
     score(accs.rules, labels, rules.hits); score(accs.network, labels, net.hits);
     const app = mergeHits(net.hits, mix.hits, net.onsets || [], net.model === 'real'); score(accs.app, labels, app);
     (kits[meta.kit] = kits[meta.kit] || newAcc()); score(kits[meta.kit], labels, app);

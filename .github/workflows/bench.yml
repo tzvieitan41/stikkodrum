@@ -27,9 +27,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: data/egmd
-          key: egmd-${{ env.SPLIT }}-${{ env.N }}-${{ hashFiles('tools/bench/egmd_fetch.py') }}
+          key: egmd-full-${{ env.SPLIT }}-${{ env.N }}-${{ hashFiles('tools/bench/egmd_fetch.py') }}
       - name: Fetch E-GMD sample
-        run: python3 tools/bench/egmd_fetch.py data/egmd --split "$SPLIT" --n "$N"
+        run: python3 tools/bench/egmd_fetch.py data/egmd --split "$SPLIT" --n "$N" --full
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - name: Score the detector

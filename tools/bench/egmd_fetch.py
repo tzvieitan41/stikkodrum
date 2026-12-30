@@ -6,7 +6,7 @@ The whole archive is 96 GB, so only the chosen files are read out of it with HTT
 
 Usage: python3 egmd_fetch.py OUT_DIR --split test --n 240 --seed 1 [--max-dur 45]
 Writes for every chosen performance:
-  NAME.f32   mono float32 at 22050 Hz (what the app's detector reads)
+  NAME.f32   mono float32 at 22050 Hz (with --full: NAME.i16, 16-bit at the recording's own rate, as the app hears it)
   NAME.json  {"labels": [[time_s, class, velocity_0_1], ...], "kit":..., "style":..., "bpm":..., "source":...}
 Classes: 0 kick, 1 snare, 2 hi-hat closed, 3 hi-hat open, 4 high tom, 5 mid tom, 6 floor tom, 7 ride, 8 crash.
 Hi-hat pedal notes (44) are left out: they are played with the foot and barely sound.
@@ -127,7 +127,7 @@ def best_shift(labels, onsets):
     return float(round(shifts[b], 3)) if sc[b] >= 5 and sc[b] > 1.2 * score(0.0) else 0.0
 
 
-def to_mono_22050(raw):
+def to_mono_22050(raw, full=None):
     sr, x = wavfile.read(io.BytesIO(raw))
     if x.dtype == np.int16:
         x = x.astype(np.float32) / 32768
@@ -139,6 +139,8 @@ def to_mono_22050(raw):
         x = x.astype(np.float32)
     if x.ndim > 1:
         x = x.mean(axis=1)
+    if full is not None:                     # the recording as it is, for a detector that hears the high end too
+        full.append((x.astype(np.float32), sr))
     if sr == 44100:
         x = resample_poly(x, 1, 2)
     elif sr != 22050:
@@ -167,6 +169,7 @@ def main():
     ap.add_argument('--n', type=int, default=240)
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--max-dur', type=float, default=45)
+    ap.add_argument('--full', action='store_true', help='write NAME.i16 at the recording\'s own rate ("sr" in the json), as the app hears it')
     ap.add_argument('--i16', action='store_true', help='write NAME.i16 (16-bit) instead of NAME.f32, half the size')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -205,7 +208,8 @@ def main():
             continue
         try:
             notes = read_midi_notes(z.read(prefix + r[c_midi]))
-            x = to_mono_22050(z.read(prefix + r[c_audio]))
+            full = []
+            x = to_mono_22050(z.read(prefix + r[c_audio]), full)
         except Exception as e:
             print('skip', r[c_audio], repr(e)[:160], flush=True)
             continue
@@ -213,12 +217,14 @@ def main():
         shift = best_shift(labels, audio_onsets(x))
         if shift:
             labels = [[round(t + shift, 4), c, v] for t, c, v in labels if t + shift >= 0]
-        if a.i16:
+        if a.full:
+            (np.clip(full[0][0], -1, 1) * 32767).astype('<i2').tofile(os.path.join(a.out, name + '.i16'))
+        elif a.i16:
             (np.clip(x, -1, 1) * 32767).astype('<i2').tofile(os.path.join(a.out, name + '.i16'))
         else:
             x.tofile(os.path.join(a.out, name + '.f32'))
         json.dump({'labels': labels, 'kit': r[c_kit], 'style': r.get(c_style, '') if c_style else '',
-                   'bpm': r.get(c_bpm, '') if c_bpm else '', 'source': r[c_audio], 'duration': len(x) / 22050, 'shift': shift},
+                   'bpm': r.get(c_bpm, '') if c_bpm else '', 'source': r[c_audio], 'duration': len(x) / 22050, 'shift': shift, 'sr': full[0][1] if a.full else 22050},
                   open(os.path.join(a.out, name + '.json'), 'w'))
         ok += 1
         if i % 20 == 0:
