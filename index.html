@@ -872,6 +872,28 @@ function dryCrashes(ev, hits, snd){
     if(floor(at)<ref-10) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
   return C;
 }
+// Congas, bongos and a darbuka play in between the drums of many songs, and were written as soft snare notes. A snare is damped
+// and has its own pitch; an open stroke of a hand on a skin sings, higher than this song's snare, and without the rattle of
+// the wires. One such stroke proves nothing (a ghost note near the rim is higher too), so it takes four of the same pitch within ten
+// seconds; the short strokes of the same hands around them go as well. Comes back with the attacks' numbers.
+function handDrums(ev, hits, snd){
+  var sn=hits.filter(function(h){ return h.d===1; }), out=[], i; if(!snd || sn.length<12) return out;
+  var x=snd.x, sr=snd.sr, SZ=2048, NF=8192, fft=makeFFT(NF), win=new Float64Array(SZ), g=x instanceof Int16Array?1/32768:1, re=new Float64Array(NF), im=new Float64Array(NF), hz=sr/NF;
+  for(i=0;i<SZ;i++) win[i]=(0.5-0.5*Math.cos(2*Math.PI*i/SZ))*g;
+  var S=sn.map(function(h){   // the stroke, and the sound a tenth of a second later
+    var a=Math.round((h.t-.005)*sr), b=Math.round((h.t+.09)*sr), k, m, f=0, A, C; re.fill(0); im.fill(0);
+    for(k=0;k<SZ;k++){ re[k]=(x[a+k]||0)*win[k]; im[k]=(x[b+k]||0)*win[k]; } fft(re,im);
+    var P=function(k, late){ var n=NF-k, p=re[k]+(late?-1:1)*re[n], q=im[k]-(late?-1:1)*im[n]; return (p*p+q*q)/4; }, lev=function(lo, hi, late){ var s=0; for(var k=Math.ceil(lo/hz);k<hi/hz;k++) s+=P(k,late); return 10*Math.log10(s+1e-9); };
+    for(k=Math.ceil(150/hz),m=0;k<450/hz;k++){ C=P(k); if(C>m){ m=C; f=k*hz; } }
+    return {t:h.t, f:f, ring:lev(f-25,f+25,true)-lev(f-25,f+25), body:lev(150,450), wires:lev(2500,8000)}; });
+  var mid=function(l, k){ var v=l.map(function(s){ return s[k]; }).sort(function(a,b){ return a-b; }); return v[v.length>>1]; }, top=mid(S,'body'), loud=S.filter(function(s){ return s.body>top-6; });
+  top=mid(loud,'body'); var f0=mid(loud,'f'), ring=mid(loud,'ring'), wires=mid(loud,'wires');
+  var soft=S.filter(function(s){ return s.f>1.14*f0 && s.body<top-4 && s.body>top-24; });
+  var sings=soft.filter(function(s){ return s.ring>ring+9 && s.ring<6 && s.wires<wires-3; });
+  sings=sings.filter(function(s){ return sings.filter(function(o){ return o!==s && Math.abs(Math.log(o.f/s.f))<.05 && Math.abs(o.t-s.t)<10; }).length>=3; });
+  soft.forEach(function(s){ if(sings.indexOf(s)>=0 || (s.f>1.3*f0 && s.wires<wires-10 && sings.filter(function(o){ return Math.abs(o.t-s.t)<5; }).length>=3)) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-s.t)<1e-6) out.push(i); }); });
+  return out;
+}
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);
   progress(0.06);
@@ -884,7 +906,8 @@ function analyze(input, inSr){
   // every attack again, now with the whole song around it: the beats come from what the ear alone answered
   var second=null, P, R=self.__raw; self.__raw=null;
   if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); P=songNet(R.E, R.R, T, B, MODEL.song); hits=second=writeHits(R.ev, P, B, MODEL.second);
-    var dry=dryCrashes(R.ev, hits, self.__stem); if(dry.length){ dry.forEach(function(i){ P[i][8]=0; }); hits=second=writeHits(R.ev, P, B, MODEL.second); } }
+    var dry=dryCrashes(R.ev, hits, self.__stem), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
+    if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
   self.__stem=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid

@@ -2,7 +2,7 @@
 // again to its end, and a crash that does not ring in the drum track is none (trumpets, an "s" of the singer).
 // Run from the project folder: node test/horns.js
 const fs=require('fs'), html=fs.readFileSync('index.html','utf8'), i=html.indexOf('<script id="dsp"'), src=html.slice(html.indexOf('>',i)+1, html.indexOf('</script>',i));
-const W=new Function('self','postMessage','atob',src+';return {liftFade,dryCrashes,HOP,SR};')({},()=>{},s=>Buffer.from(s,'base64').toString('binary'));
+const W=new Function('self','postMessage','atob',src+';return {liftFade,dryCrashes,handDrums,HOP,SR};')({},()=>{},s=>Buffer.from(s,'base64').toString('binary'));
 let bad=0; const ok=(c,m,x)=>{ console.log((c?'ok   ':'FAIL ')+m+(c?'':' '+JSON.stringify(x))); if(!c) bad++; }, sr=44100; let q=7; const rnd=()=>(q=q*16807%2147483647)/1073741823.5-1;
 const db=(x,a,b)=>{ let s=0; for(let k=Math.floor(a*sr);k<b*sr;k++) s+=x[k]*x[k]; return 10*Math.log10(s/((b-a)*sr)+1e-12); };
 // strokes every half second; g: dB at a time
@@ -16,4 +16,10 @@ same('no fade: nothing changes',strokes(60)); same('a quiet last part: nothing c
 { const x=new Float32Array(20*sr), hits=[], put=(t,a,tau,f)=>{ for(let k=0;k<1.2*sr&&t*sr+k<x.length;k++) x[Math.floor(t*sr)+k]+=a*f(k/sr)*Math.exp(-k/(tau*sr)); };
   for(let t=1;t<18;t+=.5){ const z=[4,8,12].indexOf(t); if(z<0){ put(t,.2,.03,rnd); hits.push({t,d:2}); } else { if(z===0) put(t,.25,.6,rnd); else { put(t,.2,.01,rnd); put(t,.08,.3,s=>{ let v=0; for(let h=1;h<40;h++) v+=Math.sin(2*Math.PI*350*h*s)/Math.sqrt(h); return v; }); } hits.push({t,d:8}); } }
   const ev=hits.map(h=>({t:Math.round(h.t*W.SR/W.HOP)})); hits.forEach((h,k)=>h.t=ev[k].t*W.HOP/W.SR); const C=W.dryCrashes(ev,hits,{x,sr}).map(k=>Math.round(hits[k].t)); ok(C+''==='8,12','the crash that rings stays, the two trumpet stabs go',C); }
+// a snare on 2 and 4 with soft notes between, and a conga in two of its bars
+{ const go=(conga)=>{ const x=new Float32Array(34*sr), hits=[], put=(t,a,tau,f)=>{ for(let k=0;k<.6*sr;k++) x[Math.floor(t*sr)+k]+=a*f(k/sr)*Math.exp(-k/(tau*sr)); }, sine=f=>s=>Math.sin(2*Math.PI*f*s);
+    const snare=(t,v)=>{ put(t,.4*v,.03,sine(188)); put(t,.12*v,.05,rnd); hits.push({t,d:1,w:'snare'}); };
+    for(let b=0;b<8;b++){ const t=1+b*4; snare(t+1,1); snare(t+3,1); snare(t+1.75,.12); snare(t+2.25,.12); if(conga&&(b===4||b===5)) [.5,1.5,2.5,2.75].forEach(q=>{ put(t+q,.12,.15,sine(250)); put(t+q,.01,.01,rnd); hits.push({t:t+q,d:1,w:'conga'}); }); if(b===0){ put(t+.5,.12,.15,sine(250)); hits.push({t:t+.5,d:1,w:'one'}); } }
+    hits.sort((a,b)=>a.t-b.t); const ev=hits.map(h=>({t:Math.round(h.t*W.SR/W.HOP)})); hits.forEach((h,k)=>h.t=ev[k].t*W.HOP/W.SR); const r={}; W.handDrums(ev,hits,{x,sr}).forEach(k=>r[hits[k].w]=(r[hits[k].w]||0)+1); return JSON.stringify(r); };
+  ok(go(true)==='{"conga":8}'&&go(false)==='{}','a conga between the snares goes, and nothing of the snare: '+go(true)+' '+go(false)); }
 console.log(bad?bad+' FAILED':'all passed'); process.exit(bad?1:0);
