@@ -31,7 +31,7 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
 @media (max-width:520px) and (orientation:portrait){#stage{margin-inline:-14px;border-radius:0;border-left:0;border-right:0}}
 #kit{display:block;width:100%;height:auto;aspect-ratio:430/270;max-height:50vh;margin:0 auto;touch-action:none;cursor:pointer}
 #drumName{position:absolute;top:6px;right:0;left:0;text-align:center;pointer-events:none}
-/* the song's tempo, at the slowed speed when slowed; taps go through it to the drums */
+/* the song's tempo, at the slowed speed when slowed; a tap turns the metronome on */
 #tempoTag{position:absolute;top:7px;inset-inline-start:8px;display:flex;align-items:center;gap:5px;font-family:inherit;touch-action:manipulation;white-space:nowrap;background:rgba(12,14,19,.72);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:3px 10px;font-size:12px;color:#d7dae3}
 #tempoTag[hidden]{display:none} #tempoTag svg{width:15px;height:15px;flex:0 0 auto;opacity:.75} #tempoTag .arm{transform-origin:12px 15px;transition:transform .09s ease-out} #tempoTag[aria-pressed=true]{border-color:var(--accent2);color:var(--accent2)} #tempoTag[aria-pressed=true] svg{opacity:1} #tempoTag.l .arm{transform:rotate(-26deg)} #tempoTag.r .arm{transform:rotate(26deg)}
 #tempoTag b{font-size:16px;color:var(--accent2);font-variant-numeric:tabular-nums} #tempoTag small{font-size:11px;margin-left:6px;color:var(--muted)}
@@ -88,7 +88,10 @@ h1{font-size:19px;margin:0;white-space:nowrap;font-weight:700;letter-spacing:.2p
   font-weight:700;font-size:17px;padding:5px 14px;border-radius:999px;min-width:96px;transition:opacity .3s}
 #drumName span.empty{opacity:0}
 @media (max-width:400px) and (orientation:portrait){#drumName span{font-size:15px;padding:4px 11px}}
-@media (max-width:359px) and (orientation:portrait){#drumName span{font-size:13px;padding:4px 9px} #tempoTag{padding:3px 8px} #tempoTag b{font-size:14px} #tempoTag svg{display:none}}
+@media (max-width:439px) and (orientation:portrait){#tempoTag{padding:4px 8px;gap:4px;font-size:10.5px} #tempoTag b{font-size:15px} #tempoTag svg{width:13px;height:13px} #tempoTag small{display:none}
+  #drumName{inset-inline-start:98px;inset-inline-end:92px} html:lang(es) #drumName,html:lang(pt) #drumName{inset-inline-end:114px}}
+@media (max-width:400px) and (orientation:portrait){html:lang(es) #drumName span,html:lang(pt) #drumName span{font-size:13px;padding:5px 8px;min-width:80px}}
+@media (max-width:359px) and (orientation:portrait){#drumName span{font-size:13px;padding:4px 9px} #tempoTag{padding:3px 8px} #tempoTag b{font-size:14px} #tempoTag svg{display:none} #drumName,html:lang(es) #drumName,html:lang(pt) #drumName{inset-inline-start:80px} html:lang(es) #drumName span,html:lang(pt) #drumName span{font-size:12px;padding:5px 6px}}
 #drumName span.pop{animation:pop .18s ease-out}
 @keyframes pop{0%{transform:scale(1.18)}100%{transform:scale(1)}}
 #overlay{position:absolute;inset:0;z-index:3;background:rgba(8,10,14,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:17px;font-weight:600}
@@ -191,7 +194,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .hint{font-size:11.5px;color:var(--muted);text-align:center;margin-top:-2px}
 .soundhint{font-size:13px;color:#1b1205;background:var(--accent2);border-radius:10px;padding:8px 10px;text-align:center;font-weight:600}
 .soundhint[hidden]{display:none}
-#msg{font-size:13px;color:#ff9d7a;text-align:center;min-height:0}
+#msg{font-size:13px;color:#ff9d7a;text-align:center;min-height:0;overflow-wrap:anywhere}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* before a song is open: a message right under the kit, where it is seen on a small phone too */
 .wrap:not(.has-song) header{order:-3}.wrap:not(.has-song) #stage{order:-2}.wrap:not(.has-song) #msg:not(:empty){order:-1}
 #sync{width:100%}
@@ -230,8 +234,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .learnLink{inset-inline-end:44px}
 .grooveOn #listen{display:none}
 .learnSheet::before{content:"";position:fixed;inset:0;z-index:-1}
-.learnNote{position:sticky;bottom:34px;margin:0 0 -8px;padding:8px 0 4px;background:var(--panel);text-align:center} .learnNote:empty{display:none}
-.learnSelf{position:sticky;bottom:-10px;border:0;background:var(--panel);color:var(--accent2);font:inherit;padding:10px;min-height:44px}
+.learnFoot{position:sticky;bottom:-10px;background:var(--panel);display:flex;flex-direction:column} .learnNote{margin:0;padding:8px 0 0;text-align:center} .learnNote:empty{display:none}
+.learnSelf{border:0;background:none;color:var(--accent2);font:inherit;padding:10px;min-height:44px}
 .srcBtn small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
 .sheetHead .nav{display:flex;align-items:center;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;color:var(--muted)}
 .sheetHead .nav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:20px}
@@ -561,7 +565,7 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
     <div class="msHead"><span data-i18n="mySongs">השירים שלי</span><span class="msNote" data-i18n="mySongsNote">נפתחים בלי לנתח שוב</span></div>
     <div id="songList" class="songList" role="list"></div>
   </div>
-  <div id="msg"></div>
+  <div id="msg" role="status"></div><span id="said" class="sr" role="status"></span>
   <div id="soundHint" class="soundhint" hidden data-i18n="noSound">אין צליל? הקש פעם אחת על המסך. אם עדיין שקט, בדוק שעוצמת הקול לא על אפס.</div>
 
   <div class="progress">
@@ -636,8 +640,7 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
 <div id="learnSheet" class="sheet learnSheet" hidden role="dialog" data-i18n-aria="learnTitle" aria-label="מה מתרגלים?">
   <div class="sheetHead"><strong data-i18n="learnTitle">מה מתרגלים?</strong><button type="button" id="learnDone" class="done" data-i18n="cancel">ביטול</button></div>
   <div id="learnList" class="learnList"></div>
-  <p id="learnNote" class="small learnNote" role="status"></p>
-  <button type="button" id="learnSelf" class="learnSelf" data-i18n="learnSelf">לסמן קטע לבד, מכאן</button>
+  <div class="learnFoot"><p id="learnNote" class="small learnNote" role="status"></p><button type="button" id="learnSelf" class="learnSelf" data-i18n="learnSelf">לסמן קטע לבד, מכאן</button></div>
 </div>
 <div id="expSheet" class="sheet expSheet" hidden role="dialog" data-i18n-aria="expTitle" aria-label="ייצוא תווים">
   <div class="sheetHead"><strong data-i18n="expTitle">ייצוא תווים</strong><button type="button" id="expDone" class="done" data-i18n="done">סיום</button></div>
@@ -835,7 +838,7 @@ function analyze(input, inSr){
   var crowd = (STEM || LIVE) ? null : crowdFeatures(spec, Sp, env, frames);
   // every attack again, now with the whole song around it: the beats come from what the ear alone answered
   var second=null, R=self.__raw; self.__raw=null;
-  if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); hits=second=writeHits(R.ev, songNet(R.E, R.R, T, B, MODEL.song), B, MODEL.second); }
+  if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); hits=second=writeHits(R.ev, songNet(R.E, R.R, T, B, MODEL.song), B, MODEL.second); }
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
@@ -1608,7 +1611,7 @@ function writeHits(ev, P, B, N){
 // tools/bench/bars.py), at any tempo from 54 to 216. The best path through the song is found over tempo and place in the bar
 // together, so a song may change its tempo, and bars of rest do not lose the count.
 var BARS=[182,124,58,22,9,6,6,8,10,15,27,38,39,30,24,28,40,53,53,38,24,22,33,44,43,29,14,8,11,17,21,18,16,22,39,56,55,40,28,27,31,35,37,34,31,39,67,101,103,68,31,15,16,24,27,23,19,27,48,69,71,52,34,27,28,30,27,20,16,21,35,46,43,28,14,9,14,23,26,22,17,21,36,51,52,39,27,24,25,26,25,23,29,58,118,178,13,9,5,4,4,6,8,9,7,6,5,5,6,5,6,7,7,7,6,6,13,39,98,165,182,126,57,20,8,6,5,5,4,4,7,9,9,8,8,11,16,20,21,16,12,14,21,29,27,18,9,5,8,13,18,19,15,12,11,13,14,16,20,22,21,17,13,10,14,39,94,155,168,117,54,21,11,12,14,14,12,12,16,22,23,20,18,20,24,26,23,17,12,11,12,14,189,133,65,33,36,53,62,55,47,56,90,133,139,101,66,61,72,80,71,48,33,47,99,163,181,130,63,31,39,64,80,76,64,63,91,137,152,120,87,83,92,95,81,53,35,51,110,180,195,137,66,35,45,73,89,84,69,68,99,144,150,105,60,49,60,71,63,42,30,49,106,173,188,132,63,32,39,61,69,59,47,53,85,129,140,108,75,68,77,80,68,45,32,53,112,178,6,6,5,3,2,2,2,3,2,2,2,2,2,2,1,1,1,1,1,1,1,1,2,2,2,1,1,1,1,1,2,2,2,2,3,3,3,3,5,8,9,8,7,5,4,2,2,3,4,5,4,3,2,2,3,4,4,4,5,5,4,3,3,4,4,4,3,3,3,5,9,12,10,6,3,1,2,4,7,9,9,8,8,9,9,10,11,12,10,8,8,7,6,4,5,5,19,13,6,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,3,3,2,1,0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,1,1,2,2,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,2,3,3,2,1,0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,1,2,5,12,18,194,132,72,39,22,14,9,7,8,14,24,29,25,17,16,26,45,64,68,56,42,44,74,110,113,79,41,22,17,17,18,17,20,32,50,61,54,37,25,22,25,28,30,31,34,51,91,134,138,99,57,35,28,24,20,15,14,21,32,38,34,25,21,28,40,50,51,44,38,44,72,103,104,72,39,23,19,20,20,19,20,29,45,56,52,38,29,29,30,29,29,32,46,82,146,202,138,102,69,65,85,112,126,119,103,105,137,167,156,110,74,74,102,133,137,115,93,99,136,168,155,108,69,64,88,119,134,121,99,98,129,162,153,107,71,74,107,139,141,114,88,92,127,159,149,104,67,65,91,122,137,127,105,103,133,157,139,95,68,73,98,120,120,100,84,98,140,175,163,113,73,67,88,115,128,117,99,99,123,145,133,100,78,82,108,130,130,110,89,90,115,143,28,18,8,3,3,3,3,3,3,5,9,11,9,6,4,3,2,2,1,1,2,4,7,9,8,5,2,1,1,1,1,1,1,2,3,3,3,2,1,1,1,2,1,1,1,1,3,4,4,2,1,1,1,2,1,1,0,0,1,1,2,1,1,1,1,1,1,1,1,1,2,3,2,2,1,1,1,1,1,0,0,1,2,3,3,3,2,2,3,3,3,2,5,12,22,30,46,32,17,12,15,22,25,22,19,23,36,47,43,30,19,16,20,25,26,20,16,24,44,62,57,36,18,14,22,32,34,26,20,28,48,63,58,40,26,23,26,26,22,16,15,27,50,68,64,42,23,20,29,40,43,35,28,32,47,58,53,39,29,29,34,39,35,27,25,38,66,89,83,54,29,25,35,43,39,30,28,43,70,88,80,55,38,35,35,31,25,19,16,21,33,46,28,14,5,2,1,1,1,1,2,3,5,7,6,3,1,1,1,1,1,1,2,3,6,9,9,5,2,1,1,1,1,1,1,3,6,9,8,5,3,2,1,1,1,1,1,4,7,10,9,6,3,2,2,2,2,1,1,2,4,6,6,4,2,1,0,0,0,1,1,3,6,9,9,6,2,1,1,1,1,0,1,2,4,7,8,6,4,2,2,2,2,4,9,18,31,36,210,139,68,31,16,11,8,8,10,20,39,55,52,33,21,27,55,89,99,74,42,30,44,64,66,46,25,15,14,18,22,21,21,33,57,75,68,48,31,24,23,27,32,33,30,44,89,138,138,91,44,26,28,36,36,26,20,31,57,79,72,47,28,28,41,56,58,43,29,33,59,83,80,52,29,19,19,22,22,19,19,29,48,61,54,37,23,17,17,18,18,17,28,69,145,213,36,23,16,22,41,64,73,63,46,40,52,64,57,35,20,24,45,72,81,64,44,49,85,130,136,92,45,32,50,80,96,88,70,60,67,75,65,40,26,37,76,124,145,125,91,71,65,62,51,34,25,38,75,118,132,107,71,52,57,66,56,36,25,35,64,94,98,75,53,56,90,128,128,87,48,42,63,89,96,80,61,61,84,107,97,62,39,47,81,118,129,108,77,57,50,46,210,143,62,22,19,29,34,28,27,55,122,192,194,122,50,21,25,39,45,36,30,51,119,204,224,151,64,24,24,38,42,34,30,57,127,200,201,128,55,27,31,46,51,43,35,58,131,215,223,144,59,22,24,37,40,30,27,58,128,194,186,112,45,21,25,35,35,25,22,48,113,182,186,118,48,18,19,28,29,22,20,43,98,153,155,99,43,19,18,24,24,19,20,47,115,194,5,3,1,1,2,2,2,2,1,2,2,2,2,1,1,1,1,1,1,0,0,1,1,2,2,1,1,1,2,3,3,2,1,2,3,4,4,2,1,1,3,4,5,3,2,2,3,5,5,3,2,3,6,9,9,6,4,5,9,13,12,8,4,5,7,10,9,6,4,7,15,21,20,12,7,6,10,14,14,11,10,15,26,35,31,19,12,12,17,20,18,12,7,6,6,7,20,11,5,2,1,1,1,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0,0,1,1,0,0,0,1,2,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,1,1,2,1,1,0,0,1,1,1,2,5,13,22,26];
-function trackBars(hits, dur){
+function trackBars(hits, dur, plain){   // plain: as the song model learned to hear them, before backbeat
   var FR=50, STEP=0.02, LAM=1, CAP=20, JIT=0.4, PAT=2, RS=2, WT=[1,1,0.6,0.5,0.8], CLS=[0,1,2,2,3,3,3,2,4,4], K=3, B=24, NC=5, i, j, k, c, b, t, h, q, d;
   var H=hits.filter(function(x){ return x.d>=0 && x.d<10; }).sort(function(x,y){ return x.t-y.t; }), nh=H.length; if(nh<12 || !(dur>4) || dur>1800) return null;
   // pass 1: any tempo; pass 2: near the tempo that pass 1 found around every moment (ref), so that a syncopated part does not pull the count off
@@ -1696,7 +1699,7 @@ function trackBars(hits, dur){
   });
   F=P && fine(P) || G;
   var main=0, long=0; F.tempi.forEach(function(x,y){ var len=(y+1<F.tempi.length?F.tempi[y+1][0]:dur)-x[0]; if(len>long){ long=len; main=x[1]; } });
-  main=backbeat(F, H, main)*main;
+  if(!plain) main=backbeat(F, H, main)*main;
   return {beats:F.Y.map(function(y){ return Math.round(y*1000)/1000; }), down:F.down, bpm:Math.round(main*10)/10, tempi:F.tempi.map(function(x){ return [Math.round(x[0]*1000)/1000, Math.round(x[1]*10)/10]; })};
 }
 // Kick and snare in turns, one on every beat and the other between them: that is a back beat counted at half its tempo. It gets a beat

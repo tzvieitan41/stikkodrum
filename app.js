@@ -1051,7 +1051,7 @@ function stretchThen(go){
   prepareStretch().then(function(ok){
     if(n!==S.strN) return;   // another speed, or another song, since
     if(!ok){ S.rate=1; $('speedVal').textContent='100%'; $('speedBtn').classList.remove('on'); paintTempo(); }
-    var p=S.strPlay; S.strPlay=false; if(p) play(S.strCount);
+    var p=S.strPlay, n1=S.strCount; S.strPlay=S.strCount=false; if(p) play(n1);
   });
 }
 $('speedBtn').addEventListener('click', function(){ var i=SPEEDS.indexOf(S.rate||1); setSpeed(SPEEDS[(i+1)%SPEEDS.length]); });
@@ -1203,7 +1203,7 @@ function setBars(res){ var b=res.bars; S.beats=b?b.beats:res.beats||[]; S.bpm=b?
 function clearTimeline(){
   if(S.fix) endFix(true);   // another song: fixing ends
   S.hits=[]; S.bpm=0; S.byEl={}; Object.keys(GEOM).forEach(function(k){ S.byEl[k]=[]; });
-  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.chicks=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; ALONG.hold=0; showName(-1);
+  S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.chicks=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; ALONG.hold=0; ALONG.taps=[]; ALONG.round=0; showName(-1);
   updateInfo(); if(window.K3 && K3.prep) K3.prep();   // the notation of the last song goes too
 }
 // Which of the two crash cymbals: nobody can hear that, so it is the one by the hand. On the ride, or coming from the floor tom,
@@ -1326,6 +1326,7 @@ function enableControls(on){ ['playBtn','stopBtn','seek','backBtn','fwdBtn'].for
   document.querySelector('.wrap').classList.toggle('has-song', !!on);
   var pk=document.querySelector('.file [data-i18n]'); if(pk){ pk.setAttribute('data-i18n', on?'pickOther':'pick'); pk.textContent=t(on?'pickOther':'pick'); } }
 function play(count){                                     // count: with the click on, a bar of it before the song
+  if(ALONG.taps.length) alongEnd(1800);                   // (a jump in the song, or another speed)
   var c=ensureCtx(); if(c.state!=='running') c.resume();
   if(S.mode==='buffer'){
     if((S.rate||1)!==1 && !stretchFind(playBuffer(), S.rate)){ S.strCount=count===true; if(S.strWorker) S.strPlay=true; else stretchThen(true); return; }
@@ -1336,11 +1337,11 @@ function play(count){                                     // count: with the cli
     var L=S.loop && S.loop.b ? S.loop : null;
     if(L && (S.offset<L.a || S.offset>=L.b-0.02)) S.offset=L.a;
     if(L){ src.loop=true; src.loopStart=L.a/rate; src.loopEnd=L.b/rate; }
-    S.countIn=count===true ? clickLead() : 0;
+    S.countIn=count===true && !S.fix ? clickLead() : 0;
     S.startCtx=c.currentTime+0.08+S.countIn/rate; S.playRate=rate; S.playLoop=L; src.start(S.startCtx, S.offset/rate);
     if(viaDrums) S.startCtx+=DRUMS_LAT;   // heard that much later, through the limiter
     src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); alongEnd(4000); } };
-    S.src=src; S.playing=true; S.clkOff=null; clickOn(); ALONG.taps=[];
+    S.src=src; S.playing=true; S.clkOff=null; clickOn(); ALONG.round=0;
   } else if(S.mode==='live'){ var pl=S.media.play(); if(pl && pl.catch) pl.catch(function(e){ console.warn('play', e); S.playing=false; setPlayIcon(); }); S.playing=true; }
   setPlayIcon();
 }
@@ -1511,7 +1512,7 @@ function bpmAt(pos){ var a=S.tempi||[], i=a.length-1; while(i>0 && a[i][0]>pos+0
 function paintTempo(){
   var r=S.rate||1, on=S.mode==='buffer' && S.bpm>0; $('tempoTag').hidden=!on; if(!on) return;
   S.bpmNow=bpmAt(heardPos(performance.now())); $('tempoNum').textContent=Math.round(S.bpmNow*r);
-  $('tempoPct').textContent= r!==1 ? Math.round(r*100)+'%' : '';
+  $('tempoPct').textContent= r!==1 ? Math.round(r*100)+'%' : ''; $('tempoTag').setAttribute('aria-label', $('tempoNum').textContent+' BPM, '+t('clickAria'));
 }
 // The click: a tap on the tempo turns a metronome on, on the song's own beats, so it slows down and loops with the song. The first
 // beat of a bar is higher. When the song is started, a bar is counted in before the next beat (a bar that falls into the song's own
@@ -1546,7 +1547,7 @@ function clickArm(at){                                   // the arm on the butto
 }
 setInterval(clickMore, 1000);
 $('tempoTag').addEventListener('click', function(){
-  CLICK.on=!CLICK.on; this.setAttribute('aria-pressed', CLICK.on); this.classList.remove('l','r'); setMsg(t(CLICK.on?'clickOn':'clickOff')); if(CLICK.on && S.playing) clickOn(); else if(!CLICK.on) clickOff();
+  CLICK.on=!CLICK.on; this.setAttribute('aria-pressed', CLICK.on); this.classList.remove('l','r'); setMsg(t(CLICK.on?'clickOn':'clickOff')); if(CLICK.on && S.playing) clickOn(); else if(!CLICK.on){ clickOff(); if(S.playing && S.countIn && S.ctx.currentTime<S.startCtx-0.1){ killSrc(); S.playing=false; play(); } }   // (turned off while it counts: the song starts)
 });
 function updateInfo(){
   paintTempo();
@@ -1770,7 +1771,7 @@ function strokeName(d, a){
   return k ? NAMES[d]+' · '+t(k) : d;
 }
 function showName(d){
-  if(performance.now()<ALONG.hold && !S.fix) return;      // how the playing went stays readable (alongEnd)
+  if(performance.now()<ALONG.hold && S.playing && !S.fix) return;      // how the playing went stays readable (alongEnd)
   var s=$('drumName').firstChild;
   if(d<0){ s.className='empty'; s.textContent='—'; return; }
   s.textContent=typeof d==='string'?d:NAMES[d]; s.className=''; void s.offsetWidth; s.className='pop';
@@ -1823,7 +1824,7 @@ function zoneLight(id, g, last, age){
 }
 function nameTick(v){
   var gi=adv('all',S.hits,v)-1;
-  if(S.fix && performance.now()<S.fix.holdName){ S.lastHitIdx=gi; return; }   // what was just tapped stays readable
+  if(performance.now()<(S.fix ? S.fix.holdName : ALONG.hold)){ S.lastHitIdx=gi; return; }   // what was just tapped stays readable
   if(gi!==S.lastHitIdx){ S.lastHitIdx=gi; if(gi>=0 && v-S.hits[gi].t<1.0){
       var t=S.hits[gi].t, best=S.hits[gi];
       for(var j=gi;j>=0&&t-S.hits[j].t<0.03;j--) if(S.hits[j].d!==2 && (best.d===2||best.d===0)) best=S.hits[j];
@@ -1838,7 +1839,7 @@ function loop(ts){
   var shown=performance.now()+S.frameMs, pos=heardPos(shown), v;
   if(S.mode==='live'){ v=pos; liveDetect(v); }
   else v=pos - S.syncMs/1000*(S.playRate||1);
-  if(S.lastV!=null && v<S.lastV-0.15){ resetPointers(); if(S.playing && S.playLoop) alongEnd(1800); } S.lastV=v;
+  if(S.lastV!=null && v<S.lastV-0.15){ resetPointers(); if(S.playing && S.playLoop) alongEnd(1800, true); } S.lastV=v;
   if(!S.seeking && S.duration){ seekEl.value=Math.round(pos/S.duration*1000); paintRange(seekEl); $('tCur').textContent=fmt(pos); }
   $('tDur').textContent=fmt(S.duration);
   if(window.K3 && K3.on) K3.render(v); else render(v);
@@ -2603,22 +2604,31 @@ function fixTap(e, d, erase){
 }
 // Playing along: whoever drums on the picture while the song plays hears how much of it was in time, when the song stops or a loop comes
 // round. The taps are compared with the song's own strokes on the drums that were played (a hi-hat is a hi-hat, any tom is a tom).
-var ALONG={taps:[], hold:0, last:0, song:null}, ALONG_AS={kick:0,snare:1,hh:2,t1:4,t2:4,ft:4,ride:7,c1:8,c2:8};
-function playAlong(e, id){ if(S.playing && !S.fix && S.mode==='buffer' && ALONG_AS[id]!==undefined && ALONG.taps.length<3000) ALONG.taps.push([fixWhen(e).pos, ALONG_AS[id]]); }
-function alongScore(taps, hits, r){                      // -> per cent, or null when too little was played to tell
-  if(taps.length<8) return null; var G=function(d){ return d===3?2:d===5||d===6?4:d===9?8:d; }, a=Infinity, b=-Infinity, by={}, tol=0.065*r, best=0, at=0, n=0, o;
-  taps.forEach(function(x){ a=Math.min(a,x[0]); b=Math.max(b,x[0]); (by[x[1]]=by[x[1]]||{t:[],h:[],q:0}).t.push(x[0]); });
+var ALONG={taps:[], round:0, hold:0, last:0, song:null}, ALONG_AS={kick:0,snare:1,hh:2,t1:4,t2:4,ft:4,ride:7,c1:8,c2:8}, ALONG_MIN=8;
+function alongLen(){ var L=S.playLoop; return L ? L.b-L.a : 0; }
+function playAlong(e, id){
+  if(!S.playing || S.fix || S.mode!=='buffer' || ALONG_AS[id]===undefined || ALONG.taps.length>=3000) return;
+  var w=fixWhen(e); if(S.countIn && heardCtxAt(w.ts)<S.startCtx-0.15) return;   // (warming up while it counts)
+  ALONG.taps.push([w.pos+ALONG.round*alongLen(), ALONG_AS[id]]);
+}
+function alongScore(taps, hits, r, beat){                // -> per cent, or null when too little was played to tell; beat: in seconds
+  if(taps.length<ALONG_MIN) return null; var G=function(d){ return d===3?2:d===5||d===6?4:d===9?8:d; }, a=Infinity, b=-Infinity, by={}, tol=0.065*r, best=0, at=0, n=0, o, most=Math.floor(Math.min(0.2, 0.3*(beat||0.5)/r)/0.005);
+  taps.forEach(function(x){ a=Math.min(a,x[0]); b=Math.max(b,x[0]); (by[x[1]]=by[x[1]]||{t:[],h:[]}).t.push(x[0]); });
   hits.forEach(function(h){ var g=by[G(h.d)]; if(g && h.t>a-0.2*r && h.t<b+0.2*r) g.h.push([h.t, h.a==='ghost' || h.v<0.3]); });
-  // The headphones may be later than the phone knows, so the shift that fits best is taken first: the smallest of the good ones
-  for(o=0;o<=40;o++) [o,-o].forEach(function(s){ var m=0, w=0, sh=s*0.005*r, k;
+  // The headphones may be later than the phone knows, so the shift that fits best is taken first: the smallest of the good ones, and
+  // never as much as half a beat, so that playing between the beats is not taken for playing on them
+  for(o=0;o<=most;o++) [o,-o].forEach(function(s){ var m=0, w=0, sh=s*0.005*r, k;
     for(k in by){ var T=by[k].t, H=by[k].h, i=0, j=0; T.sort(function(x,y){ return x-y; }); while(i<T.length && j<H.length){ var d=T[i]-sh-H[j][0]; if(d>tol) j++; else if(d<-tol) i++; else { m++; if(H[j][1]) w++; i++; j++; } } }
     if(m-0.002*taps.length*o>best){ best=m-0.002*taps.length*o; at=m; n=w; } });
   var all=0; for(o in by) by[o].h.forEach(function(h){ if(!h[1]) all++; });   // a ghost note that was left out is no mistake
-  return Math.round(200*at/(taps.length+Math.max(all+n, at)));
+  return Math.round(100*at/Math.max(taps.length, all+n));
 }
-function alongEnd(ms){
-  var p=S.fix ? null : alongScore(ALONG.taps, S.hits, S.playRate||1), up=ALONG.song===S.songKey && p>ALONG.last; ALONG.taps=[]; if(p===null) return;
-  ALONG.hold=0; showName(t('inTime').replace('{p}', p)+(up?' \u2191':'')); ALONG.hold=performance.now()+ms; ALONG.last=p; ALONG.song=S.songKey;
+function alongEnd(ms, round){                            // round: a loop came round. Too few taps so far wait for the next round
+  if(round && ALONG.taps.length<ALONG_MIN && ALONG.round<30){ ALONG.round++; return; }
+  var H=S.hits, L=S.playLoop, len=alongLen(), k; if(L && ALONG.round){ H=[]; for(k=0;k<=ALONG.round;k++) S.hits.forEach(function(h){ if(h.t>=L.a && h.t<L.b) H.push({t:h.t+k*len, d:h.d, v:h.v, a:h.a}); }); }
+  var p=S.fix ? null : alongScore(ALONG.taps, H, S.playRate||1, S.bpm ? 60/S.bpm : 0.5), up=ALONG.song===S.songKey && p>ALONG.last, s; ALONG.taps=[]; ALONG.round=0; if(p===null) return;
+  s=(window.innerWidth<360 ? p+'%' : t('inTime').replace('{p}', p))+(up?' \u2191':''); ALONG.hold=0; showName(s); $('said').textContent=t('inTime').replace('{p}', p); if(!$('bigSnare').hidden) $('bsArt').textContent=s;
+  ALONG.hold=performance.now()+ms; ALONG.last=p; ALONG.song=S.songKey;
 }
 // a tap on a drum in the picture while fixing and playing: it flashes and counts, and makes no sound of its own
 // (over Bluetooth it would be heard late). Paused, the pads play as usual.
@@ -2712,7 +2722,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.13.0';
+var APP_VERSION='1.13.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
