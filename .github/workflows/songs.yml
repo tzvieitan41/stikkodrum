@@ -1,38 +1,19 @@
-# Measuring only (branch fills-dump): what is heard at every attack of the E-GMD songs, for the rules about fills.
+# Measuring only (branch fills-dump): the numbers of run 52749778077, onto a branch.
 name: Song benchmark
 on:
   push:
     branches: [fills-dump]
 permissions:
   contents: write
+  actions: read
 jobs:
-  dump:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: test-songs, args: '--split test --n 60 --seed 3 --max-dur 30' }
-          - { name: test-perc, args: '--split test --n 60 --seed 5 --max-dur 30 --perc 1' }
-          - { name: test-live, args: '--split test --n 60 --seed 7 --max-dur 30 --perc 0.3 --live 1' }
-          - { name: test-fills, args: '--split test --n 60 --seed 9 --max-dur 30 --perc 0.3 --fills 1' }
-          - { name: test-room, args: '--split test --n 60 --seed 11 --max-dur 30 --perc 0.2 --fills 0.5 --room 1' }
-          - { name: val-1, args: '--split validation --n 60 --seed 901 --max-dur 30 --perc 0.2 --fills 1' }
-          - { name: val-2, args: '--split validation --n 60 --seed 902 --max-dur 30 --perc 0.2 --fills 1' }
-          - { name: val-3, args: '--split validation --n 60 --seed 903 --max-dur 30 --perc 0.2 --fills 1 --room 0.5' }
-          - { name: val-4, args: '--split validation --n 60 --seed 904 --max-dur 30 --perc 0.4' }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install --quiet remotezip numpy scipy
-      - run: python3 tools/bench/egmd_songs.py songs ${{ matrix.args }}
-      - uses: actions/setup-node@v5
-        with: { node-version: 22 }
-      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with: { run-id: 52749778077, github-token: '${{ github.token }}', path: d, merge-multiple: true }
       - run: |
-          (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          node tools/bench/dump.js songs ${{ matrix.name }}.json
-      - uses: actions/upload-artifact@v4
-        with: { name: 'dump-${{ matrix.name }}', path: '${{ matrix.name }}.json', retention-days: 14 }
+          mkdir pub && gzip -9 d/*.json && cp d/*.gz pub/ && cd pub && git init -q && git checkout -q -b fills-dump-data
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "what is heard at every attack of the test songs"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fills-dump-data
