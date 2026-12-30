@@ -33,10 +33,11 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav')).sort();
       await p.setInputFiles('#file', path.join(dir, f));
       try { await p.waitForFunction(() => window.__drum && (__drum.hits.length > 0 || __drum.loading === false) && document.getElementById('overlay').hidden, { timeout: 600000 }); }
       catch (e) { console.error('timeout', f); await ctx.close(); continue; }
-      const r = await p.evaluate(() => ({ hits: __drum.hits.map(h => ({ t: h.t, d: h.d })), ev: (__drum.stemEvents || []), sep: __drum.sepOk, dur: __drum.duration, crowd: __drum.crowd || [] }));
+      const r = await p.evaluate(() => ({ hits: __drum.hits.map(h => ({ t: h.t, d: h.d, rg: h.rg })), ev: (__drum.stemEvents || []), sep: __drum.sepOk, dur: __drum.duration, crowd: __drum.crowd || [] }));
       await ctx.close();
       secs += r.dur || 0; if (!r.sep) sepFail++;
       S.score(acc, meta.labels, r.hits);
+      r.hits.filter(h => h.rg).forEach(h => (globalThis.RG = globalThis.RG || []).push({ s: globalThis.RGN = (globalThis.RGN || 0), n: secs, t: h.t, rg: h.rg, y: meta.labels.filter(l => Math.abs(l[0] - h.t) < .05).map(l => l[1]) }));
       // concert recordings: hits drawn where there is only audience (before the music, and after it)
       const lv = meta.live, spans = lv ? [[0, lv.musicStart - 0.05]].concat(lv.outro > 0 ? [[lv.musicEnd + 0.3, r.dur || meta.duration]] : []) : [];
       if (lv) { aud.songs++; spans.forEach(([a, b]) => { if (b > a) { aud.secs += b - a; aud.hits += r.hits.filter(h => h.t >= a && h.t < b).length; } }); }
@@ -60,3 +61,5 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.wav')).sort();
   fs.writeFileSync(out + '.md', md); fs.writeFileSync(out + '.json', JSON.stringify(results, null, 1));
   console.log(md);
 })();
+
+process.on('exit', () => require('fs').writeFileSync(process.argv[3] + '-rings.json', JSON.stringify(globalThis.RG || [])));

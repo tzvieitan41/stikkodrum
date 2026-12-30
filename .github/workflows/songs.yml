@@ -1,6 +1,6 @@
 # The whole app on song-like material: real E-GMD drumming (Google, CC BY 4.0) plus a generated
 # accompaniment, analysed in a headless browser exactly as on a phone (separation, then detection).
-#  - test: scores the current model and the candidates in tools/bench/models -> branch bench-results (songs.md)
+#  - test: scores the current model and the candidates in tools/bench/models -> branch bench-rings (songs.md)
 #  - rows: training rows (and audience numbers) from the train split, with separation, in 12 parallel parts
 #    -> branch train-songs5 (only when started by hand or with [rows] in the commit message)
 name: Song benchmark
@@ -47,22 +47,23 @@ jobs:
       - name: Score
         run: |
           (python3 -m http.server 8766 >/dev/null 2>&1 &) ; sleep 2
-          M=current; for f in tools/bench/models/mix-*.json; do M="$M,$f"; done   # hit models only (art.json is the strokes model)
+          M=current   # hit models only (art.json is the strokes model)
           mkdir -p results && node tools/bench/songs_eval.js songs results/songs --models "$M"
           node tools/bench/songs_eval.js songs-perc results/songs-perc --models "$M"
           node tools/bench/songs_eval.js songs-live results/songs-live --models "$M"
           node tools/bench/songs_eval.js songs-fills results/songs-fills --models "$M"
           node tools/bench/songs_eval.js songs-room results/songs-room --models "$M"
-      - name: Add to branch bench-results
+      - name: Add to branch bench-rings
         run: |
           mkdir -p pub
-          if git fetch -q origin bench-results; then for f in bench.md bench.json; do git show FETCH_HEAD:$f > pub/$f 2>/dev/null || rm -f pub/$f; done; fi
+          if git fetch -q origin bench-rings; then for f in bench.md bench.json; do git show FETCH_HEAD:$f > pub/$f 2>/dev/null || rm -f pub/$f; done; fi
+          cp results/*-rings.json pub/ || true
           cp results/songs.md results/songs.json results/songs-perc.md results/songs-perc.json results/songs-live.md results/songs-live.json results/songs-fills.md results/songs-fills.json results/songs-room.md results/songs-room.json pub/
           for f in pub/songs.md pub/songs-perc.md pub/songs-live.md pub/songs-fills.md pub/songs-room.md; do printf '\nCommit: %s\n' "$(git rev-parse --short HEAD)" >> $f; done
-          cd pub && git init -q && git checkout -q -b bench-results
+          cd pub && git init -q && git checkout -q -b bench-rings
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "song benchmark ${{ github.run_number }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bench-results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bench-rings
   rows:
     if: inputs.rows || contains(github.event.head_commit.message, '[rows]')
     runs-on: ubuntu-latest
