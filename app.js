@@ -278,7 +278,8 @@ function restGate(hits, stem, buf){
 // A hand that keeps time does not skip a stroke: a hole of one in a steady row of hi-hats, or of rides, is filled when the
 // same place in the bars around it has the stroke too. Under a kick it takes more proof, for there a drummer does leave one
 // out. STEADY: the step in beats, and for an empty place, under a snare and under a kick: how many of the four neighbours,
-// and what part of the same places one and two bars away. Never next to a tom or a crash. The strokes come out marked f.
+// and what part of the same places one and two bars away. Never next to a tom or a crash. The strokes come out marked f. A hi-hat
+// is always closed: an open one rings and would have been heard.
 // Measured (tools/bench/steady.py, December 2026) on 532 songs and on six filmed shows.
 var STEADY=[[1,{n:[2,.25],s:[2,.25],k:[3,.5]}],[.5,{n:[2,.25],s:[2,.25],k:[3,.5]}],[.25,{n:[4,.25],s:[4,.5],k:[4,.5]}]];
 function steadyHand(hits, beats){
@@ -295,7 +296,7 @@ function steadyHand(hits, beats){
         [-2,2].forEach(function(j){ if(i+j>=0 && i+j<=n && y[i+j]) near++; }); if(near<need[0]) continue;
         [-2*bar,-bar,bar,2*bar].forEach(function(j){ if(i+j>=0 && i+j<=n){ all++; if(y[i+j]) has++; } }); if(!all || has<need[1]*all) continue;
         var a=y[i-1], b=y[i+1], u=i*step, k=Math.min(nb-2,Math.floor(u)), on=sn[i]||ki[i];
-        add.push([{t:on?on.t:B[k]+(u-k)*(B[k+1]-B[k]), d:f==='r'?7:a.d===3&&b.d===3?3:2, v:.9*Math.min(a.v||.5,b.v||.5), f:1}, k]); } });
+        add.push([{t:on?on.t:B[k]+(u-k)*(B[k+1]-B[k]), d:f==='r'?7:2, v:.9*Math.min(a.v||.5,b.v||.5), f:1}, k]); } });
     add.forEach(function(x){ H.push(x[0]); W.push(x[1]); }); });
   if(H.length===hits.length) return hits;
   return H.sort(function(a,b){ return a.t-b.t || a.d-b.d; });

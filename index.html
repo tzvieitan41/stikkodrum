@@ -819,7 +819,8 @@ self.onmessage = function(e){
     if(e.data.bars){ self.postMessage({type:'done', bars:trackBars(e.data.bars, e.data.dur)}); return; }   // only the beats and bars of these hits
     STEM = !!e.data.stem; USE_MODEL = !e.data.noModel; LIVE = !!e.data.live;
     if(e.data.model) MODEL = e.data.model;   // another hit model (the apps', for the drum tracks of their own separation)
-    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null;
+    if(STEM && !LIVE) liftFade(e.data);
+    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null; self.__stem = self.__ear && self.__ear.stem;
     var r = analyze(e.data.samples, e.data.sr);
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
@@ -832,6 +833,45 @@ self.onmessage = function(e){
 };
 function progress(p){ self.postMessage({type:'progress', p:p}); }
 
+// A song that fades out: the drums go on, and nothing of them would be heard. The drum track and the song are made as loud there
+// as before, up to 30 dB. A fade: the loudest second of every seven goes down little by little to the end, 12 dB at least, over 8 s at
+// least, and there are still strokes in it (the last chord of a song only rings).
+function liftFade(m){
+  var x=m.samples, sr=m.sr, n=Math.floor(x.length/sr), h=Math.floor(sr/100), g=x instanceof Int16Array?1/32768:1, L=[], hard=[], M=[], i, j, k, b; if(n<40) return;
+  for(i=0;i<n;i++){ var E=[], s=0; for(b=0;b<100;b++){ var e=0, a=i*sr+b*h|0; for(k=0;k<h;k++) e+=x[a+k]*x[a+k]; e*=g*g/h; E.push(e); s+=e; } L.push(10*Math.log10(s/100+1e-10)); E.sort(function(p,q){ return p-q; }); hard.push(10*Math.log10((E[99]+1e-10)/(E[50]+1e-10))); }
+  for(i=0;i<n;i++) M.push(Math.max.apply(null, L.slice(Math.max(0,i-3), i+4)));
+  var ref=M.slice().sort(function(p,q){ return p-q; })[n>>1], z=n-1; while(z>0 && M[z]<ref-30) z--;
+  for(j=z; j>0 && M[j]<ref-1 && M[j-1]>M[j]-1 && M[j-1]<M[j]+9;) j--;
+  if(M[z]>ref-12 || M[j]<ref-3 || z-j<8) return;
+  for(k=0,i=j;i<=z;i++) if(hard[i]>10) k++; if(k<0.6*(z-j+1)) return;
+  var G=M.map(function(v,i){ return i<j || i>z+1 ? 0 : Math.min(30, Math.max(0, ref-v)); });
+  [[m.samples,sr],[m.mix,m.msr]].forEach(function(p){ var y=p[0]; if(!y) return; var whole=y instanceof Int16Array;
+    for(var q=Math.floor(j*p[1]);q<y.length;q++){ var u=Math.max(0, q/p[1]-0.5), c=Math.min(n-1, Math.floor(u)), v=G[c]+((c+1<n?G[c+1]:0)-G[c])*(u-c), w=y[q]*Math.pow(10, v/20); y[q]=whole?Math.max(-32768,Math.min(32767,w)):w; } });
+}
+// A crash rings. Trumpets and synthesizers that hit together with the drums are as bright, and on a small picture of the sound
+// they look like one; but their brightness is lines, with nothing between them, and little of it is in the drum track. So every
+// crash is asked for its ring: the floor between the lines at 6-14 kHz, 0.1 to 0.24 s after the stroke (or until the next cymbal), in the drum
+// track, against how loud this song's cymbals are struck. Real ones: -9 dB and up. Those without it come back (the attacks'
+// numbers), and are written again as whatever else was heard there.
+function dryCrashes(ev, hits, snd){
+  var C=[], cym=[], i, k; if(!snd) return C;
+  hits.forEach(function(h){ if(h.d===2 || h.d===3 || h.d>=7) cym.push(h.t); }); cym.sort(function(a,b){ return a-b; });
+  var cr=hits.filter(function(h){ return h.d>=8; }); if(!cr.length || cym.length<8) return C;
+  var x=snd.x, sr=snd.sr, SZ=2048, fft=makeFFT(SZ), win=new Float64Array(SZ), g=x instanceof Int16Array?1/32768:1, lo=Math.ceil(6000*SZ/sr), groups=Math.floor((14000*SZ/sr-lo)/16), re=new Float64Array(SZ), im=new Float64Array(SZ);
+  for(i=0;i<SZ;i++) win[i]=(0.5-0.5*Math.cos(2*Math.PI*i/SZ))*g;
+  function floor(at){   // the sound around these moments, taken together: dB
+    var P=new Float64Array(groups*16), s=0, a, b;
+    for(var f=0;f<at.length;f+=2){ var s0=Math.round(at[f]*sr)-SZ/2, s1=f+1<at.length?Math.round(at[f+1]*sr)-SZ/2:-1e9;
+      for(a=0;a<SZ;a++){ re[a]=(x[s0+a]||0)*win[a]; im[a]=(x[s1+a]||0)*win[a]; }
+      fft(re,im); for(a=0;a<P.length;a++){ var u=lo+a, v=SZ-u; P[a]+=(re[u]*re[u]+im[u]*im[u]+re[v]*re[v]+im[v]*im[v])/2; } }
+    for(b=0;b<groups;b++) s+=P.slice(b*16,b*16+16).sort()[4]; return 10*Math.log10(s/groups/at.length+1e-9); }
+  var A=[], step=Math.max(1, Math.floor(cym.length/300)); for(i=0;i<cym.length;i+=step) A.push(Math.max(floor([cym[i],cym[i]+.01]), floor([cym[i]+.02,cym[i]+.03])));
+  A.sort(function(a,b){ return a-b; }); var ref=A[Math.floor(0.9*(A.length-1))];
+  cr.forEach(function(h){ var nx=9, at=[]; for(k=0;k<cym.length;k++) if(cym[k]>h.t+.05){ nx=cym[k]-h.t; break; }
+    for(var d=.1, e=Math.max(.14, Math.min(.24, nx-.03)); d<=e; d+=.012) at.push(h.t+d);
+    if(floor(at)<ref-10) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
+  return C;
+}
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);
   progress(0.06);
@@ -842,8 +882,10 @@ function analyze(input, inSr){
   var hits = classify(frames, spec, Sp, env); progress(0.82);
   var crowd = (STEM || LIVE) ? null : crowdFeatures(spec, Sp, env, frames);
   // every attack again, now with the whole song around it: the beats come from what the ear alone answered
-  var second=null, R=self.__raw; self.__raw=null;
-  if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); hits=second=writeHits(R.ev, songNet(R.E, R.R, T, B, MODEL.song), B, MODEL.second); }
+  var second=null, P, R=self.__raw; self.__raw=null;
+  if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); P=songNet(R.E, R.R, T, B, MODEL.song); hits=second=writeHits(R.ev, P, B, MODEL.second);
+    var dry=dryCrashes(R.ev, hits, self.__stem); if(dry.length){ dry.forEach(function(i){ P[i][8]=0; }); hits=second=writeHits(R.ev, P, B, MODEL.second); } }
+  self.__stem=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
@@ -1307,22 +1349,7 @@ function artFeat(t, spec, Sp, E, nF, NB){
 // (the app has no ride bell: a hit the network calls a bell is shown and played as the plain ride, 'bow').
 // A level is judged against the song's own snare hits (a ghost note is soft compared with the backbeat),
 // so the 21st number is replaced by "dB above or below this song's typical snare / ride".
-// A song that fades out: its last hits are soft because the whole song is, and they are no ghost notes. dB to give back to each
-// of these snare and ride hits (0 for all of them when the song does not fade). A fade: what the hits around each moment reach,
-// against the song's own level, only goes down from there to the end, 6 dB at least and for 3 s at least.
-function fadeBack(hs, med){
-  var n=hs.length, out=new Array(n).fill(0), env=[], i, j, k, a; if(n<12) return out;
-  for(i=0,j=0,k=0;i<n;i++){ while(hs[i].t-hs[j].t>3) j++; while(k<n && hs[k].t-hs[i].t<=3) k++; a=hs.slice(j,k).map(function(h){ return h.ax[20]-med[h.d]; }).sort(function(x,y){ return x-y; }); env.push(a[Math.floor(0.8*(a.length-1))]); }
-  if(!(env[n-1]<-6)) return out;
-  for(i=n-1;i>0 && env[i]<-2;i--) if(env[i-1]<env[i]-1.5) return out;      // softer before than after: no fade
-  if(!(env[i]>=-2) || hs[n-1].t-hs[i].t<3) return out;
-  for(j=i;j<n;j++) out[j]=Math.max(0, -env[j]);
-  return out;
-}
 function articulate(hits){
-  var med0={}, all=hits.filter(function(h){ return h.ax && (h.d===1||h.d===7); }).sort(function(a,b){ return a.t-b.t; });
-  [1,7].forEach(function(d){ var l=all.filter(function(h){ return h.d===d; }).map(function(h){ return h.ax[20]; }).sort(function(a,b){ return a-b; }); med0[d]=l[l.length>>1]; });
-  if(!LIVE) fadeBack(all, med0).forEach(function(x,i){ all[i].ax[20]+=x; });
   [[1,'snare'],[7,'ride']].forEach(function(pair){
     var d=pair[0], hs=hits.filter(function(h){ return h.d===d && h.ax; }); if(!hs.length) return;
     var lv=hs.map(function(h){ return h.ax[20]; }).sort(function(a,b){ return a-b; }), med=lv[lv.length>>1];
