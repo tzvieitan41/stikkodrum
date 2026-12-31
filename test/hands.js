@@ -31,6 +31,11 @@ const {chromium}=require('playwright'); let bad=0; const ok=(c,m,x)=>{ console.l
   r=await hands('1h 1.25s 1.375s 1.5h 1.5s 1.625s 1.75s 2h'); ok(!/sL (h\w )?sL|sR (h\w )?sR/.test(r),'five fast snares in a row: in turns, whatever the hi-hat does',r);
   r=await hands('1h 1.125s 1.25s 1.5h'); ok(r==='hR sL sR hR','two between hi-hats, and time enough: both hands',r);
   r=await hands('1s 1.24k 1.48t 1.72k 1.96m 2.2k 2.44f 2.68k 2.92s 3.16k 3.4t'); ok(r==='sR tL mR fL sR tL','round the toms with a kick between: in turns',r);
+  // the hi-hat's cymbals go with the foot that keeps time: apart before the beat, together on it; and never apart under a stroke of the stick
+  const lift=async s=>{ await hands(s); return p.evaluate(()=>{ S.playing=true; const a=[]; for(let v=2.5;v<3.5;v+=0.01) a.push([v,footLift(v)]); S.playing=false; return {top:Math.max(...a.map(x=>x[1])), beat:footLift(3.001), hats:Math.max(0,...S.hats.map(h=>{ S.playing=true; const q=Math.max(footLift(h.t),footLift(h.t+0.03)); S.playing=false; return q; }))}; }); };
+  r=await lift('2r 2.25r 2.5r 2.75r 3r 3.25r 3.5r 3.75r'); ok(r.top>0.8&&r.beat===0,'on the ride: the hi-hat opens and closes with the foot',r);
+  r=await lift('2h 2.25h 2.5h 2.75h 3h 3.25h 3.5h 3.75h'); ok(r.top>0.4&&r.top<0.6&&r.hats<0.02,'on the closed hi-hat: a little, and closed under every stroke',r);
+  r=await lift('2h 2.12h 2.25h 2.37h 2.5h 2.62h 2.75h 2.87h 3h 3.12h 3.25h 3.37h 3.5h'); ok(r.hats<0.02,'sixteenths on it: closed under every stroke',r);
   // the kick's pedal lights up with the stroke, and not without one
   r=await p.evaluate(()=>{ S.kicks=[{t:2}]; S.ptr={}; const a=[1.9,2.01,2.2,2.6].map(v=>kickGlow(v,S.kicks,'kg',99)); return a; }); ok(r[0]===0&&r[1]>0.9&&r[2]>0.2&&r[2]<0.8&&r[3]===0,"the kick's pedal lights up as the foot strikes",r);
   // how fast the tip of the right stick goes (cm a second), hi-hat to ride in half a second, and how high the sticks are lifted

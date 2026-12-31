@@ -428,7 +428,9 @@ function photoCym(c, id, cen, n, glow){ // a cymbal cut out of the photo, moved 
 }
 function hatBelow(c, open){ // open, the lower cymbal is seen under the upper one: the same cut-out where it was, a little lower and in the shade
   var o=KIT.hh, b=cymBasis(o.n), low=add(o.c,[0,0,-1.6*open]); photoCym(c, 'hh', low, o.n, 0);
-  poly(c, ring(low,b[0],b[1],o.r,48), true); c.fillStyle='rgba(4,5,8,'+(0.36*open).toFixed(3)+')'; c.fill();
+  // the shade of the upper one falls on it, and its edge catches the light: so the gap is read at a glance, on a phone too
+  c.save(); poly(c, ring(low,b[0],b[1],o.r,48), true); c.save(); c.clip(); poly(c, ring(add(o.c,[0,0,4.5*open]),b[0],b[1],o.r*1.01,48), true); c.fillStyle='rgba(4,5,8,.62)'; c.fill(); c.restore();
+  poly(c, ring(low,b[0],b[1],o.r*0.99,48), true); c.strokeStyle='rgba(255,226,160,'+(0.75*Math.min(1,open*1.6)).toFixed(3)+')'; c.lineWidth=1.3; c.stroke(); c.restore();
 }
 function drawHatSign(c, s){ // hatSign in app.js: a ring while it is open, a plus when the foot closes it
   if(!s) return; var o=KIT.hh, P=proj(o.c), b=cymBasis(o.n), rx=0, ry=0; ring(o.c,b[0],b[1],o.r,24).forEach(function(q){ rx=Math.max(rx,Math.abs(q[0]-P[0])); ry=Math.max(ry,Math.abs(q[1]-P[1])); });
@@ -682,7 +684,7 @@ function render(v){
   if(IOS && nowMs-lastCheck>2000){ lastCheck=nowMs; if(cachesLost()){ console.warn('kit pictures lost: drawing them again'); layout(); if(!ready) return; } }
   var c=ctx; c.setTransform(DPR,0,0,DPR,0,0); c.drawImage(BG,0,0,W,H);
   if(PHO && !PHO.ok){ renderLane(v); return; }   // the photo is still loading
-  var hatOpen=Math.max(1-hatClosed(v), hatTapOpen()), two=!!(KICK_PEDAL2||PK2), kp=two ? footPress('footR',feet().R,v) : kickPress(v);
+  var hatRing=Math.max(1-hatClosed(v), hatTapOpen()), hatOpen=Math.max(hatRing, footLift(v), tapLift()), two=!!(KICK_PEDAL2||PK2), kp=two ? footPress('footR',feet().R,v) : kickPress(v);
   var onKick=leftOnKick(v), kp2=two ? footPress('footL2',feet().L,v) : 0;
   var tapAgo=performance.now()/1000-tapKickAt;   // a tap on the kick moves its pedal too
   if(tapAgo<0.16){ if(two && TAP_KICK==='kick2') kp2=Math.max(kp2,1-tapAgo/0.16); else kp=Math.max(kp,1-tapAgo/0.16); }
@@ -698,11 +700,11 @@ function render(v){
     if(PHO){ // cymbals from the photo
       var sp = id==='hh' ? (hatOpen>0.05 ? swing('hh',lh,3*hatOpen) : null) : swing(id,lh,id==='ride'?2.2:6);
       if(id==='hh' && hatOpen>=0.01) hatBelow(c, hatOpen);
-      photoCym(c, id, id==='hh' && hatOpen>=0.01 ? add(o.c,[0,0,6*hatOpen]) : o.c, sp||o.n, id==='ride'?0:glow);
+      photoCym(c, id, id==='hh' && hatOpen>=0.01 ? add(o.c,[0,0,9*hatOpen]) : o.c, sp||o.n, id==='ride'?0:glow);
       if(id==='ride'){ var rp=cymBasis(sp||o.n); zones(c, 'ride', discT(o.c, rp[0], rp[1], o.r), lh, glow); }
       return; }
     if(id==='hh'){ // closed, the two cymbals are clamped together; open, the top one rings and rocks
-      var bot=[o.c[0],o.c[1],o.c[2]-1.4], top=add(o.c,[0,0,0.2+7*hatOpen]);   // the gap is a little wider than real, so it reads on a phone
+      var bot=[o.c[0],o.c[1],o.c[2]-1.4], top=add(o.c,[0,0,0.2+9*hatOpen]);   // the gap is a little wider than real, so it reads on a phone
       cymCached(c, 'hhBot', bot, o.n, o.r, 0, ACC.hh);
       var pr=proj(add(bot,[0,0,0.6])), pt2=proj(add(top,[0,0,3])); tube(c,pr,pt2,Math.max(1,0.6*pxPerCm(top)));
       var sw = hatOpen>0.05 ? swing('hh',lh,3*hatOpen) : null;
@@ -723,7 +725,7 @@ function render(v){
   if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF', kickGlow(v, feet().L, 'kg3L', TAP_KICK==='kick2'?tapAgo:99), ACC.kick); else if(!PHO) shoe(c, HH_PEDAL, 1-hatOpen, 'LF', lit);
   var up=['L','R'].map(function(k){ var p=handNow(k,v,POSE3); if(!p) return null; c.globalAlpha=p.alpha; var g=stick(c,k,p); c.globalAlpha=1; return p.free ? null : [g.grip,k,p.alpha]; });
   up.forEach(function(b){ if(b){ c.globalAlpha=b[2]; badge(c,b[0],b[1],7.5,false,HAND_COL[b[1]]); c.globalAlpha=1; } });
-  drawHatSign(c, hatSign(v,hatOpen));
+  drawHatSign(c, hatSign(v,hatRing));
   renderLane(v);
 }
 
@@ -975,7 +977,7 @@ api.picture=function(c, w, h){
   ['c1','c2','hh','ride'].forEach(function(id){ var o=KIT[id], b=cymBasis(o.n), q=PHOTO.cut[id]; c.save(); poly(c,ring(o.c,b[0],b[1],o.r,72),true); c.clip(); photoAt(c, PHO.cym, q[0], q[1], q[2], q[3], q[4], q[5]); c.restore(); });
   c.restore(); VW.s=was[0]; VW.ox=was[1]; VW.oy=was[2]; return true;
 };
-api.feet=api._feet=feet;
+api.feet=api._feet=feet; api.two=function(){ return !!(KICK_PEDAL2||PK2); };
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
   cv=$('kit3'); lane=$('lane'); if(!cv) return;
