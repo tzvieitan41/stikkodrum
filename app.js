@@ -1286,13 +1286,11 @@ function clearTimeline(){
   S.hands={L:[],R:[]}; S.kicks=[]; S.hats=[]; S.hatEv=[]; S.hatFoot=[]; S.chicks=[]; S.beats=[]; S.down=-1; S.tempi=[]; resetPointers(); S.lastHitIdx=-1; ALONG.hold=0; ALONG.taps=[]; ALONG.round=0; showName(-1);
   updateInfo(); if(window.K3 && K3.prep) K3.prep();   // the notation of the last song goes too
 }
-// Which of the two crash cymbals: nobody can hear that, so it is the one by the hand. On the ride, or coming from the floor tom,
-// that is the right one.
+// Which of the two crash cymbals: nobody can hear that, so a song has one (Zvi: two of them in turns made the hands race). It is the one next
+// to the cymbal that keeps the time: the right one when that is mostly the ride, or else the left one. The other is there to be played.
 function crashSide(hits){
-  hits.forEach(function(h){ if(h.cs){ h.d=8; delete h.cs; } });   // (cs: moved here, by an earlier look)
-  hits.forEach(function(h,i){ if(h.d!==8) return; var k, x;
-    for(k=i-1;k>=0 && h.t-hits[k].t<0.6;k--){ x=hits[k].d; if(x===7 || (x===6 && h.t-hits[k].t<0.35)){ h.d=9; h.cs=1; return; } if(x===2 || x===3) return; }
-    for(k=i+1;k<hits.length && hits[k].t-h.t<0.6;k++){ x=hits[k].d; if(x===7){ h.d=9; h.cs=1; return; } if(x===2 || x===3) return; } });
+  var hat=0, ride=0; hits.forEach(function(h){ if(h.d===2 || h.d===3) hat++; else if(h.d===7) ride++; });
+  hits.forEach(function(h){ if(h.d===8 || h.d===9) h.d = ride>hat ? 9 : 8; });
 }
 function buildTimeline(){
   crashSide(S.hits);
@@ -2889,7 +2887,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.17.3';
+var APP_VERSION='1.18.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

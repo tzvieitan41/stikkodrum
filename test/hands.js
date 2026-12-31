@@ -15,7 +15,8 @@ const {chromium}=require('playwright'); let bad=0; const ok=(c,m,x)=>{ console.l
   r=await hands('1r 1.25r 1.31s 1.37s 1.5r 1.75r'); ok(!/sR/.test(r),'a double on the snare between rides: the left hand',r);
   r=await hands('1r 1.25r 1.5c 1.75r'); ok(/CR/.test(r),'a crash among rides: the right crash',r);
   r=await hands('1h 1.25h 1.5c 1.75h'); ok(/cR/.test(r)&&!/C/.test(r),'a crash among hi-hats: the left crash',r);
-  r=await hands('1m 1.12m 1.25f 1.37f 1.5c 2h'); ok(/C/.test(r),'after the floor tom: the right crash',r);
+  r=await hands('1m 1.12m 1.25f 1.37f 1.5c 2h'); ok(/c[LR]/.test(r)&&!/C/.test(r),'one crash in a song, by the hi-hat it is played with',r);
+  r=await hands('1r 1.25r 1.5r 1.75r 2c 2.5h 2.75h 3c 3.5r 3.75r 4c 4.5f 4.75c'); ok((r.match(/C/g)||[]).length===4&&!/c/.test(r),'and by the ride, when that keeps the time',r);
   r=await hands('1h 1c 1r 1.5h'); ok(!/-/.test(r),'three at one moment: nobody is left without a limb',r);
   // the R/L letters of ghost notes and fills
   r=await hands('1h 1.25h 1.375s 1.5h 1.5s 1.75h'); ok(r==='hR hR sL sL hR hR'||r==='hR hR sL hR sL hR','a ghost note before hi-hat and snare: the left hand',r);

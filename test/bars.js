@@ -16,4 +16,6 @@ ok(r.tempi.length===3&&[88,96,105].every((x,i)=>Math.abs(r.tempi[i][1]-x)<1),'th
 ok(r.hitD>=r.all-2,'bar lines where the bars start: '+r.hitD+' of '+r.all);
 ok(r.tags.every((x,i)=>Math.abs(x-[88,96,105][i])<=1),'the tempo on the kit follows '+r.tags);ok(/8[78]–10[456]/.test(r.info),'info line '+r.info);
 ok(Math.abs(r.start-88)<=1&&r.marks.length===2,'tempo marks on the sheet '+r.start+' '+JSON.stringify(r.marks));ok(r.few===null,'too few hits: no answer');
-console.log('time',Math.round(r.ms),'ms');ok(r.turns[138][0]===138&&Object.values(r.turns).every(x=>x[1]),'the "1" is on a kick, never on a snare '+JSON.stringify(r.turns));ok(!er.length,'no page errors '+er);await b.close();process.exit(bad?1:0);})();
+console.log('time',Math.round(r.ms),'ms');ok(r.turns[138][0]===138&&Object.values(r.turns).every(x=>x[1]),'the "1" is on a kick, never on a snare '+JSON.stringify(r.turns));{ const d=await p.evaluate(async()=>{ const X=[],P=60/165; for(let i=0;i<240;i++){ X.push({t:1+i*P,d:0,v:.9}); if(i%2) X.push({t:1+i*P,d:1,v:.8}); if(i%4===1) X.push({t:1+(i+.5)*P,d:1,v:.5}); if(i%16===0) X.push({t:1+i*P,d:8,v:.9}); } X.sort((a,b)=>a.t-b.t); const b=await findBars(X,1+240*P+1,__drum.fileToken); const f=b.beats[b.down]; return [b.bpm, ((f-1)/P)%4]; });
+  ok(Math.abs(d[0]-165)<1&&Math.abs(d[1]-Math.round(d[1]))<.1&&Math.round(d[1])%4===0,'a freilach, the kick on every beat: 165 and not 82, and the bar starts with the crash '+JSON.stringify(d)); }
+ok(!er.length,'no page errors '+er);await b.close();process.exit(bad?1:0);})();
