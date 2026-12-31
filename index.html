@@ -930,7 +930,7 @@ function lowToms(ev, hits, P, snd, th){
 // (toms are spread between the speakers, and mixed to one channel they can hide in one another); then every other attack is held against them.
 // This is how a high tom that was taken for a snare is found, and how a fill comes down the right drums: the highest, the middle one, the floor tom.
 // Comes back with [attack, drum].
-function songToms(ev, hits, P, side){
+function songToms(ev, hits, P, side, names){   // names: only give the toms their names, find none
   var n=ev.length, out=[], i, j, k, c, K=68, M=6, N=192, STEP=.0195, F0=72, OFF=[-.085,.008,.03,.052,.074,.096]; if(!side || n<12) return out;
   var sr=side.sr/2, ch=side.ch.map(function(x){ var y=new Float32Array(x.length>>1), g=x instanceof Int16Array?1/32768:1; for(var i=0;i<y.length;i++) y[i]=((x[2*i-1]||0)+2*x[2*i]+(x[2*i+1]||0))*g/4; return y; }), C=ch.length;
   // tables: 68 notes in steps of 2% (72-266 Hz), and the whole low band (75-420 Hz)
@@ -963,21 +963,28 @@ function songToms(ev, hits, P, side){
   for(i=0;i<n;i++) if(tom[i]) at.push(T[i]);
   G.forEach(function(g){ if(g.length<2) return;
     var tm=[0,1,2,3,4].map(function(j){ var v=g.map(function(s){ return s.k[j]; }).sort(function(a,b){ return a-b; }), h=v.length>>1; return Math.round(v.length%2?v[h]:(v[h-1]+v[h])/2); }), found=[], sn=[], i, c, j;
-    for(i=0;i<n;i++) if(S[i]){ var best=null, own=0; for(c=0;c<C;c++){ var s=S[i][c], r=R[i][c], ks=[], fit=0, edge=0;
-        for(j=0;j<5;j++){ var a=Math.max(0,tm[j]-3), z=Math.min(K,tm[j]+4), o=(j+1)*K, k=most(s,o+a,o+z)-o; if((k===a && k>0 && s[o+k-1]>s[o+k]) || (k===z-1 && k<K-1 && s[o+k+1]>s[o+k])) edge++; ks.push(k); fit+=r[o+k]/5; own+=r[o+tm[j]]/5/C; }
-        var L=dB(s[K+ks[0]]); if(edge<2 && ks[0]-ks[4]>=3 && L-dB(before(s,ks[0]))>6 && L>top-24 && fit>.5 && (!best || fit>best.fit)) best={i:i, t:T[i], fit:fit, L:L}; }
-      if(has[i][1] && !tom[i]) sn.push(own); if(best) found.push(best); }
-    var w=found.filter(function(q){ return tom[q.i]; }); if(!w.length || w.length<found.length/4) return;
+    for(i=0;i<n;i++) if(S[i]){ var best=null, own=0; for(c=0;c<C;c++){ var s=S[i][c], r=R[i][c], ks=[], fit=0, edge=0, low=1;
+        for(j=0;j<5;j++){ var a=Math.max(0,tm[j]-3), z=Math.min(K,tm[j]+4), o=(j+1)*K, k=most(s,o+a,o+z)-o; if((k===a && k>0 && s[o+k-1]>s[o+k]) || (k===z-1 && k<K-1 && s[o+k+1]>s[o+k])) edge++; ks.push(k); fit+=r[o+k]/5; if(r[o+k]<low) low=r[o+k]; own+=r[o+tm[j]]/5/C; }
+        var L=dB(s[K+ks[0]]), up=L-dB(before(s,ks[0])), sure=fit>.88 && low>.8 && (has[i][1]||tom[i]);   // (sure: nothing but this note, all along; then it may start in the ring of a stroke before it)
+        if((edge<2 || (sure && edge<3)) && ks[0]-ks[4]>=3 && up>(tom[i] ? 0 : sure ? 3 : 6) && L>top-24 && fit>.5 && (!best || fit>best.fit)) best={i:i, t:T[i], fit:fit, L:L, easy:edge>1 || up<=6}; }
+      if(has[i][1] && !tom[i]) sn.push(own); if(best && !(found.length && !tom[i] && best.t-found[found.length-1].t<.07)) found.push(best); }
+    var plain=found.filter(function(q){ return !q.easy; }), w=plain.filter(function(q){ return tom[q.i]; }); if(!w.length || w.length<plain.length/4) return;
     var v=[0,0,0,0,0,0,0]; w.forEach(function(q){ [4,5,6].forEach(function(d){ if(has[q.i][d]) v[d]++; }); }); at=at.concat(found.map(function(q){ return q.t; }));
-    toms.push({f:fq[tm[2]], found:found, L:mid(w.map(function(q){ return q.L; })), sn:sn.length?mid(sn):0, d:v[4]>=v[5]&&v[4]>=v[6]?4:v[5]>=v[6]?5:6}); });
-  // three or more: the floor tom, the high tom, and what is between them, by their notes (98 of 100 right in the test songs; the model alone 81)
+    toms.push({f:fq[tm[2]], k0:tm[0], found:found, L:mid(w.map(function(q){ return q.L; })), sn:sn.length?mid(sn):0, d:v[4]>=v[5]&&v[4]>=v[6]?4:v[5]>=v[6]?5:6}); });
+  // three or more: the floor tom, the high tom, and what is between them, by their notes
   var N3=toms.length, name={}; if(N3>2) toms.forEach(function(q, r){ q.d=r===0?6:r===N3-1?4:5; });
   // what was taken for a snare, or for nothing: next to another tom, as loud as this tom is, and only if the snare of the song does not hold this note
-  // itself. Of 1,380 test songs: 41 toms found, 8 invented
-  toms.forEach(function(q){ q.found.forEach(function(o){ var i=o.i, add=!tom[i], near=9, p=P[i]; if(add && (has[i][0] || p[0]>=.5)) return;
-    if(!add && N3<3) return; if(add){ at.forEach(function(t){ var u=Math.abs(t-o.t); if(u<near && u>1e-6) near=u; }); if(near<.05) return; near=9; at.forEach(function(t){ var u=Math.abs(t-o.t); if(u>.07 && u<near) near=u; });
+  // itself. In 660 test songs through the apps' separation: 26 toms more, 6 invented, and 84 more strokes on the right tom, 52 fewer on a wrong one.
+  // Through the site's separation it invented as many as it found, so there (no MODEL.own) it only names the toms: 57 of 59 right, and 39 before
+  toms.forEach(function(q){ q.found.forEach(function(o){ var i=o.i, add=!tom[i], near=9, p=P[i]; if(add && (names || has[i][0] || p[0]>=.5)) return;
+    if((!add || o.easy) && N3<3) return; if(add){ at.forEach(function(t){ var u=Math.abs(t-o.t); if(u<near && u>1e-6) near=u; }); if(near<.05) return; near=9; at.forEach(function(t){ var u=Math.abs(t-o.t); if(u>.07 && u<near) near=u; });
       if(has[i][1] ? !(q.sn<.2 && near<=.7 && o.L>=q.L-9 && o.fit>=.6) : !(Math.max(p[4],p[5],p[6])>.08 && near<=2 && o.L>=q.L-12)) return; }
     if(!name[i] || name[i].fit<o.fit) name[i]={fit:o.fit, d:q.d}; }); });
+  // in a fast fill the strokes ring into one another, and the fall of the note cannot be seen. The note they start on still can: a tom that starts
+  // on another tom's note, far from its own, is that one, if the model thought of it too (of 660 test songs: 22 put right, 2 spoiled)
+  if(N3>2) for(i=0;i<n;i++) if(tom[i] && !name[i] && S[i] && !has[i][0] && P[i][0]<.5){ var pk=0, at0=-1; for(c=0;c<C;c++) for(k=6;k<K;k++){ var v=S[i][c][K+k]-1.2*S[i][c][k]; if(v>pk){ pk=v; at0=k; } } if(at0<0) continue;
+    var is=has[i][4]?4:has[i][5]?5:6, near=null, own=9; toms.forEach(function(q){ var u=Math.abs(at0-q.k0)*STEP; if(!near || u<near.u) near={u:u, d:q.d}; if(q.d===is) own=Math.min(own,u); });
+    if(near.d!==is && own>.15 && ((near.u<.07 && P[i][near.d]>=.15) || (near.u<.03 && P[i][near.d]>=.05))) name[i]={d:near.d}; }
   for(i=0;i<n;i++) if(name[i]) out.push([i,name[i].d]);
   return out;
 }
@@ -996,7 +1003,7 @@ function analyze(input, inSr){
     var dry=dryCrashes(R.ev, hits, self.__stem, self.__mix), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
     var low=lowToms(R.ev, hits, P, self.__stem, MODEL.second.th); low.forEach(function(o){ var p=P[o[0]]; p[1]=0; if(o[1]) p[o[1]]=1; }); if(low.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
-    var own=songToms(R.ev, hits, P, self.__side); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
+    var own=songToms(R.ev, hits, P, self.__side, !MODEL.own); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
   self.__stem=self.__mix=self.__side=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
