@@ -985,6 +985,12 @@ function songToms(ev, hits, P, side, names){   // names: only give the toms thei
   if(N3>2) for(i=0;i<n;i++) if(tom[i] && !name[i] && S[i] && !has[i][0] && P[i][0]<.5){ var pk=0, at0=-1; for(c=0;c<C;c++) for(k=6;k<K;k++){ var v=S[i][c][K+k]-1.2*S[i][c][k]; if(v>pk){ pk=v; at0=k; } } if(at0<0) continue;
     var is=has[i][4]?4:has[i][5]?5:6, near=null, own=9; toms.forEach(function(q){ var u=Math.abs(at0-q.k0)*STEP; if(!near || u<near.u) near={u:u, d:q.d}; if(q.d===is) own=Math.min(own,u); });
     if(near.d!==is && own>.15 && ((near.u<.07 && P[i][near.d]>=.15) || (near.u<.03 && P[i][near.d]>=.05))) name[i]={d:near.d}; }
+  // Two toms of one fill under one name, although their notes are far apart: the lower of two "high" ones, or the higher of two "floor" ones, is
+  // the middle tom, if the model thought of it too. In 660 test songs through the apps' separation: 41 put right, 6 spoiled (through the site's, no gain)
+  if(!names){ var note=[]; for(i=0;i<n;i++){ note.push(null); if(!tom[i] || !S[i] || has[i][0] || P[i][0]>=.5) continue; var win1=null; for(c=0;c<C;c++){ var ks=[], sum=0, cc=0; s=S[i][c]; r=R[i][c];
+      for(j=2;j<M;j++){ var m1=0, b1=-1; for(k=0;k<K;k++){ var v1=s[j*K+k]-1.2*s[k]; if(v1>m1){ m1=v1; b1=k; } } if(b1<0) break; ks.push(b1); sum+=m1; cc+=r[j*K+b1]/4; } if(ks.length===4 && (!win1 || sum>win1.sum)) win1={ks:ks, sum:sum, c:cc}; }
+      if(!win1 || win1.c<.6) continue; var o3=win1.ks.slice(1).sort(function(a,b){ return a-b; }); if(o3[2]-o3[0]<=4) note[i]={k:o3[1], d:has[i][4]?4:has[i][5]?5:6}; }
+    for(i=0;i<n;i++) if(note[i] && !name[i] && note[i].d!==5 && P[i][5]>=.1) for(j=0;j<n;j++) if(j!==i && note[j] && note[j].d===note[i].d && Math.abs(T[j]-T[i])<.7 && (note[i].d===4 ? note[j].k-note[i].k : note[i].k-note[j].k)*STEP>.2){ name[i]={d:5}; break; } }
   for(i=0;i<n;i++) if(name[i]) out.push([i,name[i].d]);
   return out;
 }
