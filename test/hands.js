@@ -25,6 +25,13 @@ const {chromium}=require('playwright'); let bad=0; const ok=(c,m,x)=>{ console.l
   r=await hands('1h 1.5t 1.75s 1.875s 2f 2.5h'); ok(/tR sR sL fR/.test(r),'an eighth among 16ths: the right hand stays on the beat',r);
   r=await hands('1c 1k 1.25h 1.5h 1.5s 1.75h'); ok(!/h[LF]/.test(r),'the hi-hat an eighth after a crash: the right hand',r);
   r=await hands('1h 1.5s 1.625s 1.755s 1.9s 1.99c 2.5h'); ok(/sR sL sR sL/.test(r),'a fill that is played a little late into the crash: still in turns',r);
+  // fast strokes are shared between the two hands
+  r=await hands('1h 1.125h 1.25h 1.375h 1.5s 1.625h 1.75h 1.875h 2h'); ok(r==='hR hL hR hL sR hL hR hL hR','sixteenths on the hi-hat: right, left, and the right hand has the snare',r);
+  r=await hands('1h 1.25h 1.5h 1.5s 1.75h 2h'); ok(!/hL/.test(r),'eighths on the hi-hat: one hand',r);
+  r=await hands('1h 1.25s 1.375s 1.5h 1.5s 1.625s 1.75s 2h'); ok(!/sL (h\w )?sL|sR (h\w )?sR/.test(r),'five fast snares in a row: in turns, whatever the hi-hat does',r);
+  r=await hands('1h 1.125s 1.25s 1.5h'); ok(r==='hR sL sR hR','two between hi-hats, and time enough: both hands',r);
+  // the kick's pedal lights up with the stroke, and not without one
+  r=await p.evaluate(()=>{ S.kicks=[{t:2}]; S.ptr={}; const a=[1.9,2.01,2.2,2.6].map(v=>kickGlow(v,S.kicks,'kg',99)); return a; }); ok(r[0]===0&&r[1]>0.9&&r[2]>0.2&&r[2]<0.8&&r[3]===0,"the kick's pedal lights up as the foot strikes",r);
   // how fast the tip of the right stick goes (cm a second), hi-hat to ride in half a second, and how high the sticks are lifted
   await hands('1h 1.25h 1.5h 1.5s 1.75h 2r 2.5r 2.75r');
   r=await p.evaluate(()=>{ let top=0, hi=0, last=null; const P={hit:(k,d)=>hitPt(k,d), rest:k=>HANDS[k].rest}; for(let v=1;v<3;v+=1/60){ const a=handPose('R',v), l=handPose('L',v); if(last){ top=Math.max(top,Math.hypot(a.pos[0]-last[0],a.pos[1]-last[1])*60*40/STICK); } last=a.pos; if(v<1.75) hi=Math.max(hi,a.h,l.h); } resetPointers(); return {top:Math.round(top),hi:+hi.toFixed(2)}; });

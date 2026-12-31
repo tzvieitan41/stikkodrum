@@ -42,7 +42,7 @@ var KICK_PEDAL = {heel:[4,-2,2], toe:[4,26,10], pivot:[4,35,10], beat:[4,37.2,35
 var HH_PEDAL = {heel:[-79.2,-6,2], toe:[-79.2,20,10]};
 // where each hand strikes each drum, in the head's own plane (x across, y away from the drummer), cm
 var STRIKE = {
-  L:{1:[-5,-3], 2:[7,-12], 3:[7,-12], 4:[-2,-2], 5:[-3,-3], 6:[-4,-4], 7:[-8,-15], 8:[2,-18], 9:[-5,-18]},
+  L:{1:[-5,-3], 2:[9,-15], 3:[9,-15], 4:[-2,-2], 5:[-3,-3], 6:[-4,-4], 7:[-8,-15], 8:[2,-18], 9:[-5,-18]},
   R:{1:[5,0],   2:[8,-12], 3:[8,-12], 4:[3,-2],  5:[3,-3],  6:[4,-3],  7:[-6,-14], 8:[3,-19], 9:[-4,-18]}
 };
 // the hands work out to the sides (elbows out), so each stick comes in at an angle, not straight from the camera
@@ -443,11 +443,13 @@ function photoPart(c, id, m){ // a part of the pedal, cut along its outline and 
   c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]); c.beginPath(); for(var i=0;i<P.length;i+=2) c.lineTo(P[i],P[i+1]); c.closePath(); c.clip();
   c.drawImage(PHO.cym, q[4],q[5],q[2],q[3], q[0],q[1],q[2],q[3]); c.restore();
 }
-function photoPedal(c, press){
+function photoPedal(c, press, glow){
   var k=VW.s/PHOTO.f, A=PHOTO.axle, b=1-0.15*press, x=1288;
   c.save(); c.translate(VW.ox-k*PHOTO.cx, VW.oy-k*PHOTO.cy); c.scale(k,k); c.imageSmoothingQuality='high';
   // pressed: the toe end goes down, so from above the board looks shorter
   photoPart(c, 'board', [1-0.03*press,0,0,b, x*0.03*press, PHOTO.hinge*(1-b)]);
+  if(glow>0.02){ var Q=PHOTO.board, m=[1-0.03*press,0,0,b, x*0.03*press, PHOTO.hinge*(1-b)]; c.save(); c.transform(m[0],m[1],m[2],m[3],m[4],m[5]); c.beginPath(); for(var i=0;i<Q.length;i+=2) c.lineTo(Q[i],Q[i+1]); c.closePath();
+    c.lineJoin='round'; c.shadowColor=ACC.kick; c.shadowBlur=16*glow; c.strokeStyle=hexA(ACC.kick,0.95*glow); c.lineWidth=9; c.stroke(); c.fillStyle=hexA(ACC.kick,0.26*glow); c.fill(); c.restore(); }
   // the beater leans 32 degrees back, straight at the camera, and swings upright, onto the head
   var th=(32-30*press)*D2R, up=160*(0.534*Math.cos(th)-0.845*Math.sin(th)), y=A[1]-up;
   if(up>4){ var g=c.createLinearGradient(A[0]-4,0,A[0]+4,0); g.addColorStop(0,'#3c4046'); g.addColorStop(0.4,'#f2f4f7'); g.addColorStop(1,'#4a4e55');
@@ -534,19 +536,20 @@ function glowRing(c, pts, col, g){
 function hexA(hex, a){ var n=parseInt(hex.slice(1),16); return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a.toFixed(3)+')'; }
 
 // ---------- pedals and feet ----------
-function shoe(c, P, press, label, glow){
+function shoe(c, P, press, label, glow, col){   // col: the colour it lights up in (the hi-hat's, or the kick's)
+  col=col||ACC.hh;
   var heel=P.heel, toe=add(P.toe,[0,0,-6.5*press]), dir=unit(sub(toe,heel)), side=[1,0,0], up=unit(cross(side,dir));
   // footboard
   var fb=[add(heel,[-4,0,0]),add(heel,[4,0,0]),add(toe,[4,0,0]),add(toe,[-4,0,0])].map(proj);
   if(!PHO){ poly(c,fb,true); c.fillStyle=lin(c,fb[0][0],0,fb[1][0],0,CHROME); c.fill(); c.strokeStyle='#30343a'; c.lineWidth=0.8; c.stroke(); }
   if(glow>0.02){ var gp=[add(heel,[-7,-3,0]),add(heel,[7,-3,0]),add(toe,[7,4,0]),add(toe,[-7,4,0])].map(proj);   // the pedal lights up as the foot closes the hi-hat
-    c.save(); c.shadowColor=ACC.hh; c.shadowBlur=14*glow; poly(c,gp,true); c.strokeStyle=hexA(ACC.hh,0.9*glow); c.lineWidth=2.2; c.stroke(); c.fillStyle=hexA(ACC.hh,0.16*glow); c.fill(); c.restore(); }
+    if(!PHO || col===ACC.hh){ c.save(); c.shadowColor=col; c.shadowBlur=14*glow; poly(c,gp,true); c.strokeStyle=hexA(col,0.9*glow); c.lineWidth=2.2; c.stroke(); c.fillStyle=hexA(col,0.16*glow); c.fill(); c.restore(); } }
   // shoe: a dark sole and upper resting on the board
   var mid=add(mul(add(heel,toe),0.5),mul(up,3.5)), m=discT(mid,side,dir,1);
   c.save(); c.transform(m[0]*5.2,m[1]*5.2,m[2]*15,m[3]*15,m[4],m[5]); c.beginPath(); c.arc(0,0,1,0,2*Math.PI);
   var sg=c.createRadialGradient(-0.3,-0.2,0.1,0,0,1); sg.addColorStop(0,'#3a3f49'); sg.addColorStop(1,'#0d0f13'); c.fillStyle=sg; c.fill();
   c.lineWidth=0.08; c.strokeStyle='rgba(160,170,185,.35)'; c.stroke(); c.restore();
-  var lp=proj(add(mid,mul(up,4))); badge(c, lp, label, 7.5, true, null, glow);
+  var lp=proj(add(mid,mul(up,4))); badge(c, lp, label, 7.5, true, null, glow, col);
 }
 function kickPedal(c, press, P){
   var ang=(1-press)*38*D2R, ax=[1,0,0], rest=sub(P.beat,P.pivot), ball=add(P.pivot, rot(rest, ax, -ang));
@@ -557,9 +560,9 @@ function kickPedal(c, press, P){
   var br=3*pxPerCm(ball); var bg=c.createRadialGradient(pbp[0]-br*0.3,pbp[1]-br*0.3,br*0.1,pbp[0],pbp[1],br);
   bg.addColorStop(0,'#f2efe8'); bg.addColorStop(1,'#9b968b'); c.fillStyle=bg; c.beginPath(); c.arc(pbp[0],pbp[1],br,0,2*Math.PI); c.fill();
 }
-function badge(c, p, txt, r, dark, fill, lit){   // lit: how much of the hi-hat's colour is on it (the left foot, pressing)
+function badge(c, p, txt, r, dark, fill, lit, col){   // lit: how much of the hi-hat's colour is on it (the left foot, pressing)
   c.beginPath(); c.arc(p[0],p[1],r,0,2*Math.PI); c.fillStyle=fill||(dark?'rgba(20,22,27,.88)':'rgba(255,255,255,.92)'); c.fill(); c.strokeStyle=dark?'rgba(255,255,255,.55)':'rgba(0,0,0,.45)'; c.lineWidth=1; c.stroke();
-  if(lit>0.02){ c.fillStyle=hexA(ACC.hh,lit); c.fill(); if(lit>0.45) dark=false; }
+  if(lit>0.02){ c.fillStyle=hexA(col||ACC.hh,lit); c.fill(); if(lit>0.45) dark=false; }
   c.fillStyle=dark?'#f1f2f5':'#14161b'; c.font='700 '+(r*(txt.length>1?0.9:1.15)).toFixed(1)+'px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(txt,p[0],p[1]+0.5);
 }
 
@@ -683,10 +686,11 @@ function render(v){
   var onKick=leftOnKick(v), kp2=two ? footPress('footL2',feet().L,v) : 0;
   var tapAgo=performance.now()/1000-tapKickAt;   // a tap on the kick moves its pedal too
   if(tapAgo<0.16){ if(two && TAP_KICK==='kick2') kp2=Math.max(kp2,1-tapAgo/0.16); else kp=Math.max(kp,1-tapAgo/0.16); }
+  var kg=kickGlow(v, two?feet().R:S.kicks, two?'kg3R':'kg3', two && TAP_KICK==='kick2' ? 99 : tapAgo);
   var lhs={}; IDS.forEach(function(id){ lhs[id]=lastHit(id,v); });
   var footAge=hatFootAge(v); if(footAge<lhs.hh.age) lhs.hh={age:footAge, v:0.45, a:null};   // the foot closed the hi-hat: a soft "chick"
   ORDER3.forEach(function(id){
-    if(id==='kpedal'){ if(PHO) photoPedal(c,kp); else kickPedal(c,kp,KICK_PEDAL); return; }
+    if(id==='kpedal'){ if(PHO) photoPedal(c,kp,kg); else kickPedal(c,kp,KICK_PEDAL); return; }
     if(id==='kpedal2'){ kickPedal(c,kp2,KICK_PEDAL2); return; }
     var o=KIT[id], lh=lhs[id];
     if(SPR[id]){ var s=SPR[id]; if(s.img) c.drawImage(s.img,s.x,s.y,s.w,s.h); if(PK2 && id==='kick') k2Flash(c,lastHit('kick2',v)); drumFlash(c,id,lh); if(id==='snare') zones(c,'snare',s.tr,lh); return; }
@@ -713,10 +717,10 @@ function render(v){
     if(swn) cymbal(c, o.c, swn, o.r, glow, ACC[id]); else cymCached(c, id, o.c, o.n, o.r, glow, ACC[id]);
   });
   // feet on the pedals: right on the kick, left on the hi-hat (down = closed)
-  shoe(c, KICK_PEDAL, kp, 'RF');
+  shoe(c, KICK_PEDAL, kp, 'RF', kg, ACC.kick);
   var lit=footGlow(v, onKick ? 0 : 1-hatOpen);
   if(PHO) photoHat(c, 1-hatOpen, lit, onKick ? null : heelUp(v)*(1-hatOpen));
-  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF'); else if(!PHO) shoe(c, HH_PEDAL, 1-hatOpen, 'LF', lit);
+  if(onKick) shoe(c, KICK_PEDAL2, kp2, 'LF', kickGlow(v, feet().L, 'kg3L', TAP_KICK==='kick2'?tapAgo:99), ACC.kick); else if(!PHO) shoe(c, HH_PEDAL, 1-hatOpen, 'LF', lit);
   var up=['L','R'].map(function(k){ var p=handNow(k,v,POSE3); if(!p) return null; c.globalAlpha=p.alpha; var g=stick(c,k,p); c.globalAlpha=1; return p.free ? null : [g.grip,k,p.alpha]; });
   up.forEach(function(b){ if(b){ c.globalAlpha=b[2]; badge(c,b[0],b[1],7.5,false,HAND_COL[b[1]]); c.globalAlpha=1; } });
   drawHatSign(c, hatSign(v,hatOpen));

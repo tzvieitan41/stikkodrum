@@ -21,7 +21,7 @@ var HAND_COL = { R:'#ffb02e', L:'#6cc8ff' };   // the hand letters (R/L) on the 
 var STICK = 96;
 // each hand strikes its own spot on a drum (left stick on the near-left of the snare, right stick on the
 // far-right), so it is easy to see which hand played; cymbals and the hi-hat use the shared point
-var HOFF = { L:{1:[-11,5],4:[-5,3],5:[-5,3],6:[-8,4]}, R:{1:[11,-5],4:[5,-2],5:[5,-2],6:[8,-3]} };
+var HOFF = { L:{2:[-10,8],3:[-10,8],1:[-11,5],4:[-5,3],5:[-5,3],6:[-8,4]}, R:{1:[11,-5],4:[5,-2],5:[5,-2],6:[8,-3]} };
 function hitPt(k,d,a){
   if(a && (d===1||d===7)){ var g=GEOM[EL3Z[d]], sc=g.sc||1, z=STROKE_AT[a] && STROKE_AT[a][k];   // where that stroke lands (see ZONE_LABELS)
     if(z && !(d===1 && a==='edge') && !(d===7 && a==='bow')) return [g.cx+z[0]*g.rx*sc, g.cy+z[1]*g.ry*sc]; }
@@ -68,6 +68,8 @@ function footGlow(v, keeps){
   var a=Math.min(hatFootAge(v), performance.now()/1000-HAT_TAP.shut), f=keeps>0 ? footBeat(v) : -1;
   return Math.max(a>=0 && a<0.5 ? 1-Math.pow(a/0.5,1.5) : 0, f>=0 && f<0.45 ? 0.6*keeps*(1-f/0.45) : 0);
 }
+// The kick's pedal lights up in the kick's colour with every stroke of the foot (tap: seconds since a tap on the kick)
+function kickGlow(v, arr, key, tap){ var i=adv(key,arr,v), a=Math.min(i>0 ? v-arr[i-1].t : 99, tap); return a>=0 && a<0.32 ? 1-Math.pow(a/0.32,1.5) : 0; }
 function pedalImg(x, y){ return '<image class="pd" data-x="'+x+'" href="kits/pedals.jpg" x="'+x+'" y="'+y+'" width="'+48*PEDAL_CELL.length+'" height="64" preserveAspectRatio="none"/>'; }
 function showPedal(){ var on=PEDAL.ok && PEDAL.cell>=0;   // an attribute and not a class: a <use> copies it too
   Array.prototype.forEach.call($('kit').querySelectorAll('.ped'), function(g){ g.setAttribute('display', on?'inline':'none'); }); }
@@ -122,7 +124,7 @@ function buildKit(){
       '<ellipse class="fl" cx="'+g.cx+'" cy="'+g.cy+'" rx="'+rx+'" ry="'+ry+'" fill="url(#'+(g.cym?'gFlashC':'gFlash')+')" opacity="0" style="mix-blend-mode:screen"/>'+
       '<ellipse class="ring" cx="'+g.cx+'" cy="'+g.cy+'" rx="'+rx+'" ry="'+ry+'" fill="none" stroke="'+(g.cym?'#ffe9a8':'#ffffff')+'" opacity="0"/>'+
       (id==='snare'||id==='ride' ? zoneSVG(id,g) : '')+
-    '</g>'+(id==='kick' ? '<g class="ped"><g id="kBoard"><g clip-path="url(#clip-board)">'+pedalImg(211,191)+'</g></g>'+
+    '</g>'+(id==='kick' ? '<g class="ped"><g id="kBoard"><g clip-path="url(#clip-board)">'+pedalImg(211,191)+'</g><polygon class="kg" points="'+PEDAL.board+'" fill="rgba(255,79,122,.24)" stroke="#ff4f7a" stroke-width="2.2" stroke-linejoin="round" opacity="0"/></g>'+
       '<g id="kRod" fill="none" opacity="0"><path id="kRod0" stroke="#22252b" stroke-width="2.4"/><path id="kRod1" stroke="#dfe4ea" stroke-width="1.3"/></g>'+
       '<g id="kBeater"><g clip-path="url(#clip-beater)">'+pedalImg(217.5,133)+'</g></g></g>' : '')); });
   h.push('<polygon points="'+HBOARD.pts+'" fill="#050506" stroke="#050506" stroke-width="1.6" stroke-linejoin="round"/><g id="hBoard"><g clip-path="url(#clip-hb)"><use href="#photo"/></g><polygon class="hl" points="'+HBOARD.pts+'" fill="#fff" opacity="0"/><polygon class="hg" points="'+HBOARD.pts+'" fill="rgba(244,197,66,.2)" stroke="#f4c542" stroke-width="2.2" stroke-linejoin="round" opacity="0"/></g>');
@@ -169,7 +171,7 @@ function zoneSVG(id, g){
   h.push('</g>'); return h.join('');
 }
 function shoeSVG(id){
-  return '<g id="'+id+'"><ellipse class="glow" cx="0" cy="-1" rx="12" ry="23" fill="rgba(244,197,66,.3)" stroke="#f4c542" stroke-width="3" opacity="0"/><g class="shoe">'+
+  return '<g id="'+id+'"><ellipse class="glow" cx="0" cy="-1" rx="12" ry="23" fill="'+(id==='footR'?'rgba(255,79,122,.3)" stroke="#ff4f7a':'rgba(244,197,66,.3)" stroke="#f4c542')+'" stroke-width="3" opacity="0"/><g class="shoe">'+
     '<ellipse cx="2" cy="3" rx="9" ry="19" fill="rgba(0,0,0,.45)"/>'+
     '<path d="M-7 -13 C-7 -21 7 -21 7 -13 L8 10 C8 19 -8 19 -8 10 Z" fill="url(#gShoe)" stroke="#3c414c" stroke-width=".9"/>'+
     '<path d="M-3.5 -9 h7 M-3.5 -5 h7 M-3.5 -1 h7" stroke="#6b7180" stroke-width=".8" stroke-linecap="round"/>'+
@@ -1334,7 +1336,35 @@ function assignHands(hits){
     i=j;
   }
   acrossTheKit(hits, L, R);
-  return {L:L,R:R};
+  return twoHands(hits);
+}
+// Fast strokes are shared between the two hands, as drummers play them. In the recordings of E-GMD (134 pieces by real drummers), when the
+// hi-hat runs in strokes less than 0.17 s apart the snare comes without a hi-hat stroke in 406 of 407 cases: the right hand left the
+// hi-hat for it, and the left one plays between. And of 200 runs of three fast snare strokes or more, none has a cymbal in the middle.
+var FAST_HAT=0.165, FAST_SNARE=0.15;
+function twoHands(hits){
+  var M=[], i, j, k, B=S.beats||[], cym=function(d){ return d===2||d===3||d===7; };
+  hits.forEach(function(h){ if(h.d===0) return; var m=M[M.length-1]; if(!m || h.t-m.t>=0.03) M.push(m={t:h.t, sn:null, hat:null, x:0, all:[]}); m.all.push(h); if(h.d===1) m.sn=h; else if(h.d===2||h.d===3) m.hat=h; else m.x++; });
+  function onBeat(t){ var a=0, b=B.length; while(a<b){ var c=(a+b)>>1; if(B[c]<=t+0.03) a=c+1; else b=c; } if(!a || a>=B.length) return 0; var f=(t-B[a-1])/(B[a]-B[a-1])*4, r=Math.round(f); return Math.abs(f-r)>0.3 ? 0 : r%2 ? -1 : 1; }   // on an eighth: the right hand's place
+  // a hi-hat (and snare) that runs in sixteenths: right, left, right, left, the right hand on the eighths
+  for(i=0;i<M.length;i=j){ j=i+1; if(M[i].x || !(M[i].hat||M[i].sn)) continue; while(j<M.length && !M[j].x && M[j].t-M[j-1].t<FAST_HAT) j++;
+    var run=M.slice(i,j), hats=run.filter(function(m){ return m.hat; }).length; if(run.length<5 || hats<0.6*run.length || run.some(function(m){ return m.hat && m.hat.hand==='F'; })) continue;
+    var vote=0; run.forEach(function(m, n){ vote+=(n%2?-1:1)*(onBeat(m.t)+(m.sn && !m.hat ? 1 : 0)); });
+    run.forEach(function(m, n){ var hand=(n%2===0)===(vote>=0) ? 'R' : 'L'; m.done=true; if(m.sn){ m.sn.hand=hand; if(m.hat) m.hat.hand='F'; } else m.hat.hand=hand; }); }
+  // snare strokes that follow one another fast
+  for(i=0;i<M.length;i=j){ j=i+1; if(!M[i].sn || M[i].x || M[i].done) continue; while(j<M.length && M[j].sn && !M[j].x && !M[j].done && M[j].t-M[j-1].t<FAST_SNARE) j++;
+    var r=M.slice(i,j), n=r.length, a=M[i-1], b=M[j]; if(n<2) continue;
+    if(n===2){   // two of them between the strokes of the right hand: it takes one, if it has the time
+      if(r[0].hat || r[1].hat || r[0].sn.hand!=='L' || r[1].sn.hand!=='L') continue;
+      var free=function(m, t){ if(!m) return true; var w=0; m.all.forEach(function(h){ if(h.hand==='R') w=h.d===7||h.d===9||h.d===6?0.3:0.2; }); return Math.abs(m.t-t)>=w; };
+      if(free(b,r[1].t)) r[1].sn.hand='R'; else if(free(a,r[0].t) && !(b && b.all.some(function(h){ return h.hand==='L'; }) && b.t-r[1].t<0.1)) r[0].sn.hand='R'; continue; }
+    if(r.some(function(m, q){ return m.hat && m.hat.d===3 && q>0 && q<n-1; })) continue;
+    var turn=true; for(k=1;k<n;k++) if(r[k].sn.hand===r[k-1].sn.hand) turn=false; if(turn && !r.some(function(m, q){ return m.hat && q>0 && q<n-1; })) continue;
+    // the left hand has the one that comes with, or just before, a stroke of the right hand on a cymbal; or else the right hand leads
+    var rs=function(m){ return m && m.all.some(function(h){ return cym(h.d) && h.hand==='R'; }); };
+    var end = r[n-1].hat ? 'L' : b && b.t-r[n-1].t<0.2 && rs(b) ? 'L' : null, first = end ? ((n%2) ? end : 'R') : r[0].hat || (a && r[0].t-a.t<0.2 && rs(a)) ? 'L' : onBeat(r[0].t)<0 ? 'L' : 'R';
+    r.forEach(function(m, q){ var hand=(q%2===0)===(first==='R') ? 'R' : 'L'; m.sn.hand=hand; if(m.hat) m.hat.hand = hand==='L' && (q===0 || q===n-1) ? 'R' : 'F'; }); }
+  var out={L:[],R:[]}; hits.forEach(function(h){ if(h.hand==='L'||h.hand==='R') out[h.hand].push({t:h.t,d:h.d,v:h.v,a:h.a,h:h}); }); return out;
 }
 // The hi-hat is on the far left and the ride on the far right, a metre and a half apart: no hand goes there and back within a beat.
 // A hi-hat stroke that would ask the right hand for it is the left hand's, if it has the time, or else the foot's ("chick": hand 'F'),
@@ -1915,6 +1945,7 @@ function render(v){
   var kp=kickPress(v, FT?FT.R:null), closed=1-hatOpen, tapAgo=GEOM.kick.tapT && !K2_TAP ? performance.now()/1000-GEOM.kick.tapT : 99;
   if(tapAgo<0.16) kp=Math.max(kp, 1-tapAgo/0.16);   // a tap on the kick moves its pedal too
   movePedal(kp);
+  var kg=kickGlow(v, FT?FT.R:S.kicks, FT?'kgR':'kg', tapAgo).toFixed(2); $('kBoard').querySelector('.kg').setAttribute('opacity',kg); $('footR').querySelector('.glow').setAttribute('opacity',kg);
   $('footR').setAttribute('transform','translate('+KPEDAL.x+' '+(KPEDAL.y+1.9*kp)+') scale(1 '+(1-0.1*kp)+')');   // the heel stays, the toes go down with the board
   var hb='matrix('+hatBoardM(closed, HBOARD.hinge, HBOARD.toe, 0.84, 1.1).map(function(x){ return x.toFixed(4); }).join(' ')+')', heel=heelUp(v)*closed, hB=$('hBoard'), lit=footGlow(v, FT?0:closed);
   if(hb!==HBOARD.at){ HBOARD.at=hb; hB.setAttribute('transform',hb); hB.querySelector('.hl').setAttribute('opacity',(0.16*(1-closed)).toFixed(2)); }
@@ -2845,7 +2876,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.17.0';
+var APP_VERSION='1.17.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
