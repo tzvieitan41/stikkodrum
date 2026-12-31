@@ -820,12 +820,12 @@ self.onmessage = function(e){
     STEM = !!e.data.stem; USE_MODEL = !e.data.noModel; LIVE = !!e.data.live;
     if(e.data.model) MODEL = e.data.model;   // another hit model (the apps', for the drum tracks of their own separation)
     if(STEM && !LIVE) liftFade(e.data);
-    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null; self.__stem = self.__ear && self.__ear.stem; self.__mix = self.__ear && self.__ear.mix;
+    self.__ear = STEM && USE_MODEL && MODEL.ear ? {stem:near44(e.data.samples, e.data.sr), mix:near44(e.data.mix||e.data.samples, e.data.mix?e.data.msr:e.data.sr)} : null; self.__stem = self.__ear && self.__ear.stem; self.__mix = self.__ear && self.__ear.mix; self.__side = self.__ear && e.data.side;
     var r = analyze(e.data.samples, e.data.sr);
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
     // (p: what the model answered there, 0-100 for each of the nine drums: at first, and after its second look)
-    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); }), tm:ev.tm}; }) : null;
+    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); })}; }) : null;
     // with a song-relative model: this song's snare and kick (46 numbers each), so a correction can be retrained on
     var rnd=function(a){ return a ? a.map(function(v){ return Math.round(v*1e4)/1e4; }) : null; }, rel = STEM && self.__rel ? {s:rnd(self.__rel.s), k:rnd(self.__rel.k)} : null;
     self.postMessage({type:'done', crowd:r.crowd, hits:r.hits, bpm:r.bpm, beats:r.beats, onsets:r.onsets, model:r.model, events:evs, rel:rel, debug:e.data.debug?{ev:self.__ev, frames:self.__frames}:null}); self.__ev=null; self.__rel=null;
@@ -901,16 +901,6 @@ function handDrums(ev, hits, snd){
 // it rings, as loud as the snare. That is asked of every attack where no tom and no kick is written, if the model thought of a tom at all
 // (one in ten): then it is right in 142 of 170 cases in 1,380 test songs, through both separations, and without that in one of ten.
 // Comes back with [attack, drum, or 0 for the same stroke found twice]. Which tom: as the song's other toms of this pitch, or else the likeliest.
-// measuring only: the low notes (68 steps of 2%, 72-271 Hz) around every attack that is no kick, six moments, one byte each
-function tomSpec(ev, P, snd){
-  var x=snd.x, DN=8, sr=snd.sr/DN, len=Math.floor(x.length/DN), y=new Float32Array(len), g=(x instanceof Int16Array?1/32768:1)/DN, i, k; for(i=0;i<len;i++){ var s=0; for(k=0;k<DN;k++) s+=x[i*DN+k]; y[i]=s*g; }
-  var SZ=384, NF=4096, hz=sr/NF, fft=makeFFT(NF), re=new Float64Array(NF), im=new Float64Array(NF), win=new Float64Array(SZ), OFF=[-.085,.008,.03,.052,.074,.096]; for(i=0;i<SZ;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/SZ);
-  ev.forEach(function(e, n){ if(P[n][0]>=.5) return; var t=e.t*HOP/SR, out='';
-    OFF.forEach(function(o){ var s0=Math.max(0,Math.round((t+o)*sr)); re.fill(0); im.fill(0); for(k=0;k<SZ;k++) re[k]=(y[s0+k]||0)*win[k]; fft(re,im); var pw=function(k){ return re[k]*re[k]+im[k]*im[k]; }, tot=1e-9;
-      for(k=Math.round(75/hz);k<=Math.round(420/hz);k++) tot+=pw(k); var b=function(v){ return String.fromCharCode(Math.max(0,Math.min(255,Math.round(3*(10*Math.log10(v+1e-9)+45))))); }; out+=b(tot/20);
-      for(k=0;k<68;k++){ var q=72*Math.exp(.0195*k)/hz, a=Math.floor(q); out+=b(pw(a)*(1-q+a)+pw(a+1)*(q-a)); } });
-    e.tm=btoa(out); });
-}
 function lowToms(ev, hits, P, snd, th){
   var out=[], n=ev.length, i, k; if(!snd || n<12) return out;
   var x=snd.x, DN=8, sr=snd.sr/DN, len=Math.floor(x.length/DN), y=new Float32Array(len), g=(x instanceof Int16Array?1/32768:1)/DN; for(i=0;i<len;i++){ var s=0; for(k=0;k<DN;k++) s+=x[i*DN+k]; y[i]=s*g; }
@@ -935,6 +925,62 @@ function lowToms(ev, hits, P, snd, th){
     if(!v[best]) [4,5,6].forEach(function(c){ if(P[i][c]/th[c]>P[i][best]/th[best]) best=c; }); out.push([i, best]); });
   return out;
 }
+// The song's own toms. The model knows many toms, but a song has two, three or four of its own, and each of them sounds the same all through it:
+// one note that falls as it rings. Strokes that show it clearly teach what each tom of this song sounds like, on the left and on the right apart
+// (toms are spread between the speakers, and mixed to one channel they can hide in one another); then every other attack is held against them.
+// This is how a high tom that was taken for a snare is found, and how a fill comes down the right drums: the highest, the middle one, the floor tom.
+// Comes back with [attack, drum].
+function songToms(ev, hits, P, side){
+  var n=ev.length, out=[], i, j, k, c, K=68, M=6, N=192, STEP=.0195, F0=72, OFF=[-.085,.008,.03,.052,.074,.096]; if(!side || n<12) return out;
+  var sr=side.sr/2, ch=side.ch.map(function(x){ var y=new Float32Array(x.length>>1), g=x instanceof Int16Array?1/32768:1; for(var i=0;i<y.length;i++) y[i]=((x[2*i-1]||0)+2*x[2*i]+(x[2*i+1]||0))*g/4; return y; }), C=ch.length;
+  // tables: 68 notes in steps of 2% (72-266 Hz), and the whole low band (75-420 Hz)
+  var fq=[], tot=[]; for(k=0;k<K;k++) fq.push(F0*Math.exp(STEP*k)); for(k=Math.ceil(75*N/sr);k*sr/N<=420;k++) tot.push(k*sr/N);
+  var all=fq.concat(tot), cs=new Float32Array(all.length*N), sn=new Float32Array(all.length*N); all.forEach(function(f, a){ for(var i=0;i<N;i++){ var w=0.5-0.5*Math.cos(2*Math.PI*i/N), q=2*Math.PI*f*i/sr; cs[a*N+i]=w*Math.cos(q); sn[a*N+i]=w*Math.sin(q); } });
+  var lo=[], hi=[]; fq.forEach(function(f){ lo.push(Math.max(0,Math.round(Math.log((f-18)/F0)/STEP))||0); hi.push(Math.min(K,Math.round(Math.log((f+18)/F0)/STEP)+1)); }); for(k=0;k<K;k++) if(!(fq[k]-18>F0)) lo[k]=0;
+  var T=ev.map(function(e){ return e.t*HOP/SR; }), has=ev.map(function(){ return {}; });
+  hits.forEach(function(h){ for(var a=0,b=n;a<b;){ var m=(a+b)>>1; if(T[m]<h.t-1e-6) a=m+1; else b=m; } if(a<n && Math.abs(T[a]-h.t)<1e-6) has[a][h.d]=1; });
+  // S: how strong each note is; R: its share of the low sound
+  var S=[], R=[], dB=function(v){ return 10*Math.log10(v+1e-12); };
+  for(i=0;i<n;i++){ S.push(null); R.push(null); var ft=has[i][0]||P[i][0]>=.5; if(ft && !(has[i][4]||has[i][5]||has[i][6])) continue; S[i]=[]; R[i]=[];
+    for(c=0;c<C;c++){ var y=ch[c], s=new Float64Array(M*K), r=new Float64Array(M*K);
+      for(j=0;j<M;j++){ var at=Math.max(0,Math.round((T[i]+OFF[j])*sr)), e=1e-12, u=[0]; if(at+N>y.length) break;
+        for(k=0;k<all.length;k++){ var a=0, b=0, o=k*N; for(var q=0;q<N;q++){ var v=y[at+q]; a+=v*cs[o+q]; b+=v*sn[o+q]; } v=a*a+b*b; if(k<K){ s[j*K+k]=v; u.push(u[k]+v*fq[k]*STEP); } else e+=v*sr/N; }
+        for(k=0;k<K;k++) r[j*K+k]=(u[hi[k]]-u[lo[k]])/e; }
+      S[i].push(s); R[i].push(r); } }
+  function most(s, a, b){ var m=a; for(var k=a+1;k<b;k++) if(s[k]>s[m]) m=k; return m; }
+  function before(s, k){ var m=0; for(var a=Math.max(0,k-3);a<=Math.min(K-1,k+3);a++) if(s[a]>m) m=s[a]; return m; }
+  // the clear strokes, sorted by their note
+  var seeds=[], top=-99;
+  for(i=0;i<n;i++) if(S[i] && !has[i][0] && P[i][0]<.5){ var best=null; for(c=0;c<C;c++){ var s=S[i][c], r=R[i][c], m=-1, k0=6; for(k=6;k<67;k++){ var v=s[K+k]-1.5*s[k]; if(v>m){ m=v; k0=k; } } if(m<=0) continue;
+      var L=dB(s[K+k0]); if(L-dB(before(s,k0))<6) continue; var ks=[k0], ok=true, end=0;
+      for(j=2;j<M;j++){ var p=ks[ks.length-1]; k=most(s, j*K+Math.max(0,p-6), j*K+Math.min(K,p+2)); if(j<5 && r[k]<=.4) ok=false; if(j===5) end=dB(s[k])-L; ks.push(k-j*K); }
+      var fall=ks[0]-ks[4]; if(!ok || r[K+k0]<=.4 || fall<3 || fall>15 || ks[0]-ks[2]<1 || end<-16 || end>6) continue; if(!best || L>best.L) best={i:i, k:ks, L:L}; }
+    if(best){ seeds.push(best); if(best.L>top) top=best.L; } }
+  seeds=seeds.filter(function(s){ return s.L>top-16; }).sort(function(a,b){ return a.k[2]-b.k[2]; });
+  var G=[]; seeds.forEach(function(s){ var g=G[G.length-1]; if(g && s.k[2]-g[g.length-1].k[2]<=4) g.push(s); else G.push([s]); });
+  // every attack against each of them; a tom of the song is one that the model wrote as a tom in at least a quarter of its strokes
+  var mid=function(a){ a=a.slice().sort(function(p,q){ return p-q; }); return a[a.length>>1]; }, tom=T.map(function(t, i){ return has[i][4]||has[i][5]||has[i][6]; }), at=[], toms=[];
+  for(i=0;i<n;i++) if(tom[i]) at.push(T[i]);
+  G.forEach(function(g){ if(g.length<2) return;
+    var tm=[0,1,2,3,4].map(function(j){ var v=g.map(function(s){ return s.k[j]; }).sort(function(a,b){ return a-b; }), h=v.length>>1; return Math.round(v.length%2?v[h]:(v[h-1]+v[h])/2); }), found=[], sn=[], i, c, j;
+    for(i=0;i<n;i++) if(S[i]){ var best=null, own=0; for(c=0;c<C;c++){ var s=S[i][c], r=R[i][c], ks=[], fit=0, edge=0;
+        for(j=0;j<5;j++){ var a=Math.max(0,tm[j]-3), z=Math.min(K,tm[j]+4), o=(j+1)*K, k=most(s,o+a,o+z)-o; if((k===a && k>0 && s[o+k-1]>s[o+k]) || (k===z-1 && k<K-1 && s[o+k+1]>s[o+k])) edge++; ks.push(k); fit+=r[o+k]/5; own+=r[o+tm[j]]/5/C; }
+        var L=dB(s[K+ks[0]]); if(edge<2 && ks[0]-ks[4]>=3 && L-dB(before(s,ks[0]))>6 && L>top-24 && fit>.5 && (!best || fit>best.fit)) best={i:i, t:T[i], fit:fit, L:L}; }
+      if(has[i][1] && !tom[i]) sn.push(own); if(best) found.push(best); }
+    var w=found.filter(function(q){ return tom[q.i]; }); if(!w.length || w.length<found.length/4) return;
+    var v=[0,0,0,0,0,0,0]; w.forEach(function(q){ [4,5,6].forEach(function(d){ if(has[q.i][d]) v[d]++; }); }); at=at.concat(found.map(function(q){ return q.t; }));
+    toms.push({f:fq[tm[2]], found:found, L:mid(w.map(function(q){ return q.L; })), sn:sn.length?mid(sn):0, d:v[4]>=v[5]&&v[4]>=v[6]?4:v[5]>=v[6]?5:6}); });
+  // three or more: the floor tom, the high tom, and what is between them, by their notes (98 of 100 right in the test songs; the model alone 81)
+  var N3=toms.length, name={}; if(N3>2) toms.forEach(function(q, r){ q.d=r===0?6:r===N3-1?4:5; });
+  // what was taken for a snare, or for nothing: next to another tom, as loud as this tom is, and only if the snare of the song does not hold this note
+  // itself. Of 1,380 test songs: 41 toms found, 8 invented
+  toms.forEach(function(q){ q.found.forEach(function(o){ var i=o.i, add=!tom[i], near=9, p=P[i]; if(add && (has[i][0] || p[0]>=.5)) return;
+    if(!add && N3<3) return; if(add){ at.forEach(function(t){ var u=Math.abs(t-o.t); if(u<near && u>1e-6) near=u; }); if(near<.05) return; near=9; at.forEach(function(t){ var u=Math.abs(t-o.t); if(u>.07 && u<near) near=u; });
+      if(has[i][1] ? !(q.sn<.2 && near<=.7 && o.L>=q.L-9 && o.fit>=.6) : !(Math.max(p[4],p[5],p[6])>.08 && near<=2 && o.L>=q.L-12)) return; }
+    if(!name[i] || name[i].fit<o.fit) name[i]={fit:o.fit, d:q.d}; }); });
+  for(i=0;i<n;i++) if(name[i]) out.push([i,name[i].d]);
+  return out;
+}
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);
   progress(0.06);
@@ -949,9 +995,9 @@ function analyze(input, inSr){
   if(R && R.ev.length>3){ var B=trackBars(hits, x.length/SR, true), T=R.ev.map(function(e){ return Math.round(e.t*HOP/SR*1000)/1000; }); P=songNet(R.E, R.R, T, B, MODEL.song); hits=second=writeHits(R.ev, P, B, MODEL.second);
     var dry=dryCrashes(R.ev, hits, self.__stem, self.__mix), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
-    if(self.__stem) tomSpec(R.ev, P, self.__stem);
-    var low=lowToms(R.ev, hits, P, self.__stem, MODEL.second.th); low.forEach(function(o){ var p=P[o[0]]; p[1]=0; if(o[1]) p[o[1]]=1; }); if(low.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
-  self.__stem=self.__mix=null;
+    var low=lowToms(R.ev, hits, P, self.__stem, MODEL.second.th); low.forEach(function(o){ var p=P[o[0]]; p[1]=0; if(o[1]) p[o[1]]=1; }); if(low.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
+    var own=songToms(R.ev, hits, P, self.__side); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
+  self.__stem=self.__mix=self.__side=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
