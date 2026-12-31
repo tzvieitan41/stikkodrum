@@ -1,0 +1,6 @@
+// node video-sound.js VIDEO [port]: a video whose decoding never answers is opened all the same, from its sound alone
+const {chromium}=require('playwright');(async()=>{const f=process.argv[2],port=process.argv[3]||8767;const b=await chromium.launch(),p=await b.newPage();let bad=0;const ok=(c,m)=>{console.log(c?'ok  ':'FAIL',m);if(!c)bad++;};
+p.on('pageerror',e=>ok(false,e.message));await p.addInitScript(()=>{localStorage.setItem('introSeen','1');const A=AudioContext.prototype,O=OfflineAudioContext.prototype,d=BaseAudioContext.prototype.decodeAudioData;A.decodeAudioData=function(){return new Promise(()=>{});};O.decodeAudioData=function(x,...r){(window.__sz=window.__sz||[]).push(x.byteLength);return d.call(this,x,...r);};});
+await p.goto('http://localhost:'+port+'/index.html');const t=Date.now();await p.setInputFiles('#file',f);
+await p.waitForFunction(()=>window.__drum&&__drum.buffer,undefined,{timeout:60000});const r=await p.evaluate(()=>({d:__drum.buffer.duration,ch:__drum.buffer.numberOfChannels,sz:window.__sz,m:__drum.buffer.getChannelData(0).reduce((a,x)=>Math.max(a,Math.abs(x)),0)}));
+ok(r.d>1&&r.m>.01,'opened after '+((Date.now()-t)/1000).toFixed(1)+' s: '+JSON.stringify(r));await b.close();process.exit(bad?1:0);})();

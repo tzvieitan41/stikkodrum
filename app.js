@@ -270,6 +270,32 @@ function decode(ab){
     try{ var p = S.ctx.decodeAudioData(ab, res, rej); if(p && p.then) p.then(res,rej); }catch(err){ rej(err); }
   });
 }
+// A song or a video, decoded. On the iPhone decodeAudioData may never answer (seen with a screen recording of a video: "decoding" stayed for good),
+// so (and when leaving the app for the photo picker has closed the engine: then at once, apart from it) after a while its sound is taken out of the video by itself (videoSound) and decoded apart from the playing engine. null: nothing worked
+function decodeFile(file, ab){
+  var rate=S.ctx.sampleRate, off=function(b){ return new Promise(function(res,rej){ var O=window.OfflineAudioContext||window.webkitOfflineAudioContext, p=new O(2,1,rate).decodeAudioData(b,res,rej); if(p&&p.then) p.then(res,rej); }); };
+  var within=function(p, ms){ return new Promise(function(res,rej){ var k=setTimeout(function(){ rej(new Error('decode timeout')); }, ms); p.then(function(v){ clearTimeout(k); res(v); }, function(e){ clearTimeout(k); rej(e); }); }); };
+  var wait=/^video/.test(file.type||'') || /\.(mov|mp4|m4v)$/i.test(file.name||'') ? 4000+file.size/1048576*100 : 30000;   // (it takes a second or two; an old phone with a long song more)
+  return within(S.ctx.state==='closed' ? off(ab) : decode(ab), wait).then(function(b){ return b; }, function(){
+    return within(videoSound(file).then(off), 20000).then(function(b){ return b; }, function(){ return within(file.arrayBuffer().then(off), 60000).then(function(b){ return b; }, function(){ return null; }); }); });
+}
+// the AAC sound of an MP4 or MOV file as a small ADTS file: only its index and its sound are read, the pictures are not
+function videoSound(file){
+  var part=function(a,b){ return file.slice(a,b).arrayBuffer(); };
+  function moov(at){ if(at+8>file.size) return Promise.reject(new Error('no moov')); return part(at,at+16).then(function(b){ var v=new DataView(b), n=v.getUint32(0), h=v.getUint32(4), head=8; if(n===1){ n=v.getUint32(8)*4294967296+v.getUint32(12); head=16; } if(n===0) n=file.size-at; if(n<8) throw new Error('bad box');
+    return h===0x6d6f6f76 ? part(at+head,at+n) : moov(at+n); }); }
+  return moov(0).then(function(b){ var v=new DataView(b);
+    function kids(a,z){ var o={}; while(a+8<=z){ var n=v.getUint32(a), k=String.fromCharCode(v.getUint8(a+4),v.getUint8(a+5),v.getUint8(a+6),v.getUint8(a+7)); if(n<8) break; (o[k]=o[k]||[]).push([a+8,Math.min(a+n,z)]); a+=n; } return o; }
+    var S0=null; (kids(0,b.byteLength).trak||[]).some(function(tr){ var md=kids(kids(tr[0],tr[1]).mdia[0][0],tr[1]); if(v.getUint32(md.hdlr[0][0]+8)!==0x736f756e) return false; var mi=kids(md.minf[0][0],md.minf[0][1]), st=kids(mi.stbl[0][0],mi.stbl[0][1]), d=st.stsd[0][0]+8;
+      if(v.getUint32(d+4)!==0x6d703461) return false; S0={st:st,d:d}; return true; }); if(!S0) throw new Error('no AAC');
+    // the decoder's own two bytes (profile, rate, channels), inside esds
+    var e=S0.d, end=e+v.getUint32(e), c=0; for(;e+4<end;e++) if(v.getUint32(e)===0x65736473){ for(e+=8;e<end-4;e++) if(v.getUint8(e)===5){ var q=e+1; while(v.getUint8(q)&128) q++; c=v.getUint16(q+1); break; } break; }
+    var prof=c>>11, ri=(c>>7)&15, ch=(c>>3)&15; if(prof<1 || prof>4 || ri>12 || !ch) throw new Error('AAC kind');
+    var st=S0.st, z=st.stsz[0][0]+4, fix=v.getUint32(z), n=v.getUint32(z+4), size=function(i){ return fix||v.getUint32(z+8+4*i); }, sc=st.stsc[0][0]+4, sn=v.getUint32(sc), big=!!st.co64, co=(st.stco||st.co64)[0][0]+4, cn=v.getUint32(co), i=0, r=0, runs=[], tot=0;
+    for(var k=0;k<cn && i<n;k++){ while(r+1<sn && v.getUint32(sc+4+12*(r+1))<=k+1) r++; var m=v.getUint32(sc+8+12*r), at=big?v.getUint32(co+4+8*k)*4294967296+v.getUint32(co+8+8*k):v.getUint32(co+4+4*k), run={at:at,s:[]}, len=0; for(;m>0&&i<n;m--,i++){ var y=size(i); run.s.push(y); len+=y; tot+=y+7; } run.len=len; runs.push(run); }
+    var out=new Uint8Array(tot), w=0; return runs.reduce(function(p, u){ return p.then(function(){ return part(u.at,u.at+u.len); }).then(function(ab){ var a=new Uint8Array(ab), o=0; u.s.forEach(function(y){ var L=y+7;
+      out.set([255,241,((prof-1)<<6)|(ri<<2)|(ch>>2),((ch&3)<<6)|(L>>11),(L>>3)&255,((L&7)<<5)|31,252],w); out.set(a.subarray(o,o+y),w+7); w+=L; o+=y; }); }); }, Promise.resolve()).then(function(){ return out.buffer; }); });
+}
 // hits where the full-song pass found only audience (applause, cheering: concert recordings) are dropped;
 // the pass marks each half second (crowdFeatures in the worker, a = audience)
 var CROWD_HOP=0.5;
@@ -377,10 +403,11 @@ function loadFile(file, fromList){
   file.arrayBuffer().then(function(ab){
     if(token!==S.fileToken) return;
     overlay(true,t('decoding'),0.04);
-    return decode(ab).then(function(buf){ return buf; }, function(){ return null; });
+    return decodeFile(file, ab);
   }).then(function(buf){
     // on the iPhone app: is the bigger separation there (HTDemucs)? asked once, at start-up
-    return Promise.resolve(S.htdReady).then(function(){ return buf; }, function(){ return buf; });
+    // (and never waited for: without an answer the song goes on)
+    return Promise.race([Promise.resolve(S.htdReady), new Promise(function(r){ setTimeout(r,6000); })]).then(function(){ return buf; }, function(){ return buf; });
   }).then(function(buf){
     if(token!==S.fileToken) return;
     if(!buf || buf.duration<0.5){ startLive(file); return; }
@@ -2814,7 +2841,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.15.4';
+var APP_VERSION='1.15.5';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
