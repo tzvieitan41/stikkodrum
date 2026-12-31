@@ -455,7 +455,7 @@ function loadFile(file, fromList){
       return anaP.then(function(a){
         if(a){ S.stemOnsets=a.stemOnsets||[]; S.stemEvents=a.stemEvents||[]; S.stemRel=a.stemRel||null; return {hits:a.hits, bpm:a.bpm, beats:a.beats, bars:a.bars, rec:a}; }
         var monoP = (S.htd && S.htdMono) ? Promise.resolve({data:S.htdMono, sr:SEP_SR}) : toMono(stem); S.htdMono=null;   // (HTDemucs: made while its parts came in)
-        return monoP.then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null, buf); }).then(function(rs){
+        return monoP.then(function(m){ return runWorker(m.data, m.sr, token, true, S.htdEarly?null:0, (long||lowMem)?0.5:1, S.htd?S.htdModel:null, buf, 0, lowSides(stem, 0, stem.length)); }).then(function(rs){
         if(token!==S.fileToken) return null;
         return mixP.then(function(rm){ return rm || toMono(buf).then(function(m){ return runWorker(m.data, m.sr, token, false, ((long||lowMem)&&!S.htdEarly)?0.5:null, 0.5); }); }).then(function(rm){
           S.stemOnsets=rs.onsets||[]; S.stemEvents=rs.events||[]; S.stemRel=rs.rel||null;
@@ -800,7 +800,7 @@ function earlyPlay(token, mixP, anaP, onUp){
     var due = !E.at ? got>=20*sr : (got>=E.at+10*sr && (pos+30)*sr>E.at) || got>=E.at+90*sr;
     if(!due) return;
     E.busy=true;
-    var sec=got/sr, off=Math.max(0, E.at/sr-E_BACK), from=Math.round(off*sr), run=function(){ E_RUN=true; try{ return runWorker(mono.slice(from, got), sr, token, true, null, 1, S.htdModel, S.buffer, off); } finally{ E_RUN=false; } };
+    var sec=got/sr, off=Math.max(0, E.at/sr-E_BACK), from=Math.round(off*sr), run=function(){ E_RUN=true; try{ return runWorker(mono.slice(from, got), sr, token, true, null, 1, S.htdModel, S.buffer, off, lowSides(stem, from, got)); } finally{ E_RUN=false; } };
     var hitsP = E.cached ? Promise.resolve({hits:E.cached.hits, bpm:E.cached.bpm, beats:E.cached.beats, bars:E.cached.bars})
       : run().then(function(rs){
           var rm=E.mix, cut=function(a){ return (a||[]).filter(function(h){ return h.t < sec-0.3 && h.t>=off; }); }, turn=off ? off+E_WARM : 0;
@@ -1232,7 +1232,11 @@ function stopAnalysis(){ S.anaWorkers.forEach(function(w){ try{ w.terminate(); }
 function monoShort(buf, n, at){   // at: from this sample on
   at=at||0; n=Math.min(n||buf.length, buf.length-at); var a=buf.getChannelData(0), b=buf.numberOfChannels>1?buf.getChannelData(1):a, m=new Int16Array(n);
   for(var i=0;i<n;i++){ var v=(a[at+i]+b[at+i])*16384; m[i]=v>32767?32767:v<-32768?-32768:v; } return m; }
-function runWorker(samples, sr, token, isStem, p0, pw, model, song, at){   // at: the samples are the song's from this second on
+// the low notes of the drum track, left and right apart (songToms in the worker): every eighth sample is plenty
+function lowSides(buf, from, to){
+  var n=(to-from)>>3, ch=[]; for(var c=0;c<Math.min(2,buf.numberOfChannels);c++){ var x=buf.getChannelData(c), y=new Float32Array(n); for(var i=0,a=from;i<n;i++,a+=8) y[i]=(x[a]+x[a+1]+x[a+2]+x[a+3]+x[a+4]+x[a+5]+x[a+6]+x[a+7])/8; ch.push(y); }
+  return {sr:buf.sampleRate/8, ch:ch}; }
+function runWorker(samples, sr, token, isStem, p0, pw, model, song, at, side){   // at: the samples are the song's from this second on
   var quiet=(p0===null); p0=p0||0; pw=pw||1;
   return new Promise(function(res,rej){
     var url = URL.createObjectURL(new Blob([$('dsp').textContent],{type:'text/javascript'}));
@@ -1246,7 +1250,7 @@ function runWorker(samples, sr, token, isStem, p0, pw, model, song, at){   // at
     };
     w.onerror=function(e){ gone(); rej(new Error(e.message||'worker error')); };
     var mix=song ? monoShort(song, Math.ceil(samples.length*song.sampleRate/sr), Math.round((at||0)*song.sampleRate)) : null; w.early=E_RUN;
-    w.postMessage({samples:samples, sr:sr, stem:!!isStem, model:model||null, mix:mix, msr:song?song.sampleRate:0}, mix?[samples.buffer, mix.buffer]:[samples.buffer]);
+    w.postMessage({samples:samples, sr:sr, stem:!!isStem, model:model||null, mix:mix, msr:song?song.sampleRate:0, side:side||null}, mix?[samples.buffer, mix.buffer]:[samples.buffer]);
   });
 }
 
@@ -2841,7 +2845,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.16.0';
+var APP_VERSION='1.17.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
