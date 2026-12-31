@@ -1293,7 +1293,7 @@ function buildTimeline(){
   if(window.K3) K3.prep();
 }
 function assignHands(hits){
-  var L=[],R=[], last={L:-9,R:-9}, runHand=null, runT=-9, i=0;
+  var L=[],R=[], last={L:-9,R:-9}, runHand=null, runT=-9, runD=0, i=0;
   var isDrum=function(d){ return d===1 || (d>=4 && d<=6); };          // snare and toms: the hands' "run" instruments
   var cymT=hits.filter(function(h){ return h.d===2||h.d===3||h.d===7; }).map(function(h){ return h.t; });
   function cymNear(t, w){ w=w||0.18; for(var k=0;k<cymT.length;k++){ var d=cymT[k]-t; if(d>w) break; if(Math.abs(d)<=w && Math.abs(d)>0.03) return true; } return false; }
@@ -1306,7 +1306,7 @@ function assignHands(hits){
     var n=1e9, c=0, k; for(k=0;k<cymT.length;k++) if(cymT[k]>t+0.03){ n=cymT[k]; break; }
     if(t-lastCym>0.3 || n-t>0.3) return false;
     for(k=0;k<hits.length && hits[k].t<n-0.03;k++) if(hits[k].t>lastCym+0.03 && isDrum(hits[k].d)) c++; return c<3; }
-  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a,h:h}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runGap=h.t-runT; runHand=hand; runT=h.t; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
+  function push(hand,h){ (hand==='L'?L:R).push({t:h.t,d:h.d,v:h.v,a:h.a,h:h}); h.hand=hand; last[hand]=h.t; if(isDrum(h.d)){ runGap=h.t-runT; runHand=hand; runT=h.t; runD=h.d; } if(h.d===2||h.d===3||h.d===7) lastCym=h.t; }
   hits.forEach(function(h){ h.hand=null; });                        // which hand played each hit, for the R/L letters
   while(i<hits.length){
     var j=i, g=[], t=hits[i].t;
@@ -1318,6 +1318,7 @@ function assignHands(hits){
         var g1=t-runT, step=after(j)-t, r1=g1/Math.min(runAhead(j, t) ? step : 1e9, runGap);
         if(h.d===1 && betweenCyms(t)) hand='L';
         else if(g1<0.3 && runHand && lastCym<runT-0.03) hand = r1>1.6 && r1<2.5 ? runHand : runHand==='L'?'R':'L';   // fills and rolls (no hi-hat or ride in between): alternate right-left; an eighth among sixteenths: the same hand again, so that the right one stays on the beat
+        else if(g1>=0.3 && g1<0.6 && step>=0.3 && runGap>=0.3 && runHand && lastCym<runT-0.5 && (h.d>=4 || runD>=4) && S.kicks.some(function(q){ return q.t>runT+0.03 && q.t<t-0.03; })) hand = runHand==='L'?'R':'L';   // round the toms with a kick after every stroke: the hands go in turns there too
         else if(runAhead(j, t)) hand = step<0.2 && t-last.R<1.5*step ? 'L' : 'R';   // a fill leads with the right hand, unless that one was on the hi-hat a sixteenth ago
         else if(h.d===1 && cymNear(t, 0.6)) hand='L';                  // groove: right keeps the hi-hat/ride, left plays the snare (backbeat and ghost notes)
         else hand = cymNear(t) ? 'L' : 'R';
@@ -2876,7 +2877,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.17.1';
+var APP_VERSION='1.17.2';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

@@ -969,7 +969,7 @@ function songToms(ev, hits, P, side){
       if(has[i][1] && !tom[i]) sn.push(own); if(best) found.push(best); }
     var w=found.filter(function(q){ return tom[q.i]; }); if(!w.length || w.length<found.length/4) return;
     var v=[0,0,0,0,0,0,0]; w.forEach(function(q){ [4,5,6].forEach(function(d){ if(has[q.i][d]) v[d]++; }); }); at=at.concat(found.map(function(q){ return q.t; }));
-    toms.push({f:fq[tm[2]], found:found, L:mid(w.map(function(q){ return q.L; })), sn:sn.length?mid(sn):0, d:v[4]>=v[5]&&v[4]>=v[6]?4:v[5]>=v[6]?5:6}); });
+    toms.push({f:fq[tm[2]], k0:tm[0], found:found, L:mid(w.map(function(q){ return q.L; })), sn:sn.length?mid(sn):0, d:v[4]>=v[5]&&v[4]>=v[6]?4:v[5]>=v[6]?5:6}); });
   // three or more: the floor tom, the high tom, and what is between them, by their notes
   var N3=toms.length, name={}; if(N3>2) toms.forEach(function(q, r){ q.d=r===0?6:r===N3-1?4:5; });
   // what was taken for a snare, or for nothing: next to another tom, as loud as this tom is, and only if the snare of the song does not hold this note
@@ -979,6 +979,11 @@ function songToms(ev, hits, P, side){
     if(!add && N3<3) return; if(add){ at.forEach(function(t){ var u=Math.abs(t-o.t); if(u<near && u>1e-6) near=u; }); if(near<.05) return; near=9; at.forEach(function(t){ var u=Math.abs(t-o.t); if(u>.07 && u<near) near=u; });
       if(has[i][1] ? !(q.sn<.2 && near<=.7 && o.L>=q.L-9 && o.fit>=.6) : !(Math.max(p[4],p[5],p[6])>.08 && near<=2 && o.L>=q.L-12)) return; }
     if(!name[i] || name[i].fit<o.fit) name[i]={fit:o.fit, d:q.d}; }); });
+  // in a fast fill the strokes ring into one another, and the fall of the note cannot be seen. The note they start on still can: a tom that starts
+  // on another tom's note, far from its own, is that one, if the model thought of it too (of 660 test songs: 22 put right, 2 spoiled)
+  if(N3>2) for(i=0;i<n;i++) if(tom[i] && !name[i] && S[i] && !has[i][0] && P[i][0]<.5){ var pk=0, at0=-1; for(c=0;c<C;c++) for(k=6;k<K;k++){ var v=S[i][c][K+k]-1.2*S[i][c][k]; if(v>pk){ pk=v; at0=k; } } if(at0<0) continue;
+    var is=has[i][4]?4:has[i][5]?5:6, near=null, own=9; toms.forEach(function(q){ var u=Math.abs(at0-q.k0)*STEP; if(!near || u<near.u) near={u:u, d:q.d}; if(q.d===is) own=Math.min(own,u); });
+    if(near.d!==is && own>.15 && ((near.u<.07 && P[i][near.d]>=.15) || (near.u<.03 && P[i][near.d]>=.05))) name[i]={d:near.d}; }
   for(i=0;i<n;i++) if(name[i]) out.push([i,name[i].d]);
   return out;
 }
