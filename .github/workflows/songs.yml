@@ -2,7 +2,7 @@
 name: Song benchmark
 on:
   push:
-    branches: [toms-dump]
+    branches: [cym-dump]
 permissions:
   contents: write
 jobs:
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: d, merge-multiple: true }
       - run: |
-          mkdir pub && gzip -9 d/*.json && cp d/*.gz pub/ && cd pub && git init -q && git checkout -q -b own2-data
+          mkdir pub && gzip -9 d/*.json && cp d/*.gz pub/ && cd pub && git init -q && git checkout -q -b cym-data
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "the low notes at every attack of the test songs that may be a tom"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" own2-data
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" cym-data
