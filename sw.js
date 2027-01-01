@@ -1,6 +1,6 @@
 // Offline cache for the drum app. Network first (so updates arrive), cache as fallback.
 // The separation networks are kept by their own workers (separator-worker.js, scnet-worker.js; cache "drum-models-v2"), not here.
-const CACHE = 'drummer-v155';
+const CACHE = 'drummer-v156';
 const ASSETS = ['./', './index.html', './report.js', './i18n.js', './app.js', './notation.js', './sheet.js', './learn.js', './check.js', './kit3d.js', './kit.jpg', './kits/pedals.jpg', './kits/stick.webp', './kits/angle/acoustic.jpg', './kits/angle/acoustic-cym.jpg', './separator-worker.js', './scnet-worker.js', './stikko-net.wasm', './stikko-net-fma.wasm',
   './vendor/ort.wasm.min.js', './manifest.webmanifest',
   './sounds/kick.wav', './sounds/snare.wav', './sounds/snare-kit.wav', './demo/demo.mp3', './demo/demo.json', './sounds/hh.wav', './sounds/hho.wav', './sounds/hhp.wav', './sounds/t1.wav', './sounds/t2.wav', './sounds/ft.wav',

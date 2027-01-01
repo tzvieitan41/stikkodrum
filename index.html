@@ -856,7 +856,7 @@ self.onmessage = function(e){
     // on the drum track, every attack found comes back with its 46 numbers, so a hit the person corrects
     // (or adds) carries what the classifier saw, which is what retraining needs (never the audio itself)
     // (p: what the model answered there, 0-100 for each of the nine drums: at first, and after its second look)
-    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); }), tm:ev.tm}; }) : null;
+    var evs = STEM && self.__ev ? self.__ev.map(function(ev){ return {t:Math.round(ev.t*HOP/SR*10000)/10000, x:ev.x.map(function(v){ return Math.round(v*1e4)/1e4; }), p:(ev.p||[]).concat(ev.q||[]).map(function(v){ return Math.round(v*100); })}; }) : null;
     // with a song-relative model: this song's snare and kick (46 numbers each), so a correction can be retrained on
     var rnd=function(a){ return a ? a.map(function(v){ return Math.round(v*1e4)/1e4; }) : null; }, rel = STEM && self.__rel ? {s:rnd(self.__rel.s), k:rnd(self.__rel.k)} : null;
     self.postMessage({type:'done', crowd:r.crowd, hits:r.hits, bpm:r.bpm, beats:r.beats, onsets:r.onsets, model:r.model, events:evs, rel:rel, debug:e.data.debug?{ev:self.__ev, frames:self.__frames}:null}); self.__ev=null; self.__rel=null;
@@ -1036,30 +1036,34 @@ function songToms(ev, hits, P, side, names){   // names: only give the toms thei
   for(i=0;i<n;i++) if(name[i]) out.push([i,name[i].d]);
   return out;
 }
-function notSnare(ev,hits,P,side,C,dbg){
-  var n=ev.length,out=[],i,k; if(!side||n<12) return out;
-  var sr=side.sr,N=Math.round(.09*sr),F=[];for(k=60;k<=420;k+=4)F.push(k);var K=F.length,cs=new Float32Array(K*N),sn=new Float32Array(K*N);F.forEach(function(f,a){for(var i=0;i<N;i++){var w=.5-.5*Math.cos(2*Math.PI*i/N),q=2*Math.PI*f*i/sr;cs[a*N+i]=w*Math.cos(q);sn[a*N+i]=w*Math.sin(q);}});
-  var T=ev.map(function(e){return e.t*HOP/SR;}),ch=side.ch;
-  function spec(t){var at=Math.round(t*sr),o=new Float64Array(K);if(at<0||at+N>ch[0].length)return o;for(var k=0;k<K;k++){ch.forEach(function(y){var a=0,b=0,o2=k*N,g=y instanceof Int16Array?1/32768:1;for(var i=0;i<N;i++){var v=y[at+i]*g;a+=v*cs[o2+i];b+=v*sn[o2+i];}o[k]+=a*a+b*b;});}return o;}
-  function sum(s,a,b){var v=0;for(var k=0;k<K;k++)if(F[k]>=a&&F[k]<b)v+=s[k];return v;}
-  function peak(s,a,b){var m=-1,f=0;for(var k=0;k<K;k++)if(F[k]>=a&&F[k]<b&&s[k]>m){m=s[k];f=F[k];}return f;}
-  var has=ev.map(function(){return {};});hits.forEach(function(h){for(var a=0;a<n;a++)if(Math.abs(T[a]-h.t)<1e-6)has[a][h.d]=1;});
-  var S=ev.map(function(e,i){return P[i][0]>=.5||has[i][0]?null:spec(T[i]+.015);});
-  var med=function(a){a=a.slice().sort(function(x,y){return x-y;});return a[a.length>>1];};
-  var sure=[];for(i=0;i<n;i++)if(S[i]&&has[i][1]&&P[i][1]>=.85&&!(has[i][4]||has[i][5]||has[i][6]))sure.push(i);if(sure.length<6)return out;
-  var all=new Float64Array(K);sure.forEach(function(i){var t=sum(S[i],60,421)||1;for(var k=0;k<K;k++)all[k]+=S[i][k]/t;});var f0=peak(all,150,300),own=function(s){return sum(s,.88*f0,1.14*f0)/(sum(s,60,421)+1e-12);};
-  var base=med(sure.map(function(i){return own(S[i]);})),low=sure.map(function(i){return own(S[i]);}).sort(function(a,b){return a-b;})[Math.floor(sure.length*.1)];
-  var loud=med(sure.map(function(i){return 10*Math.log10(sum(S[i],60,421)+1e-12);}));
-  out.base=base; out.low=low; out.f0=f0;
-  if(dbg)console.log('snare',f0,'share',base.toFixed(2),'10%',low.toFixed(2),'n',sure.length);
-  for(i=0;i<n;i++)if(S[i]){var s=S[i],tot=sum(s,60,421),f=peak(s,72,.86*f0),c=sum(s,f-14,f+15)/tot,b=spec(T[i]-.1),up=10*Math.log10((sum(s,f-14,f+15)+1e-12)/(sum(b,f-14,f+15)+1e-12)),L=10*Math.log10(tot+1e-12)-loud;
-    if(own(s)<.2&&c>.4&&up>2&&L>-20) out.push({i:i,t:T[i],f:f,own:own(s),c:c,up:up,L:L,was:Object.keys(has[i]).join(),p:P[i]});}
-  // a tom under a kick: more of a tom's note than the kicks of this song have
-  var KS=[],fk=new Float64Array(K);for(i=0;i<n;i++)if(P[i][0]>=.5||has[i][0]){S[i]=spec(T[i]+.015);var t=sum(S[i],60,421)||1;for(k=0;k<K;k++)fk[k]+=S[i][k]/t;KS.push(i);}
-  var k0=peak(fk,60,110),lo2=Math.max(1.25*k0,95),hi2=.86*f0;var sh=KS.map(function(i){return sum(S[i],lo2,hi2)/(sum(S[i],60,421)+1e-12);}),m0=sh.length?med(sh):0;
-  KS.forEach(function(i,q){var s=S[i],f=peak(s,lo2,hi2),e=sum(s,f-14,f+15),b=spec(T[i]-.1),up=10*Math.log10((e+1e-12)/(sum(b,f-14,f+15)+1e-12)),x=10*Math.log10((sh[q]+1e-6)/(m0+1e-6)),c=e/(sum(s,lo2,hi2)+1e-12),L=10*Math.log10(e+1e-12)-loud;
-    var mv=Math.abs(Math.log(f/peak(b,lo2,hi2)));if(x>4&&(up>2||(mv>.07&&up>-6))&&own(s)<.3)out.push({k:1,mv:mv,i:i,t:T[i],f:f,own:own(s),c:c,up:up,L:L,x:x,was:Object.keys(has[i]).join(),p:P[i]});});
-  return out;}
+// A stroke in a fill that was written as nothing at all, or as a snare the model was not sure of: if the note it rings on is not the note of this
+// song's snare but that of one of its toms, it is that tom. Chai Chai, 0:07: the fill comes down T1 T1 T1 T2 FT, and its first stroke was missing.
+// In 660 test songs through the apps' separation: 20 toms more, 6 invented. (A sure snare on another note is nearly always a snare after all: a
+// stick across the rim, a soft stroke; 663 of 703.) Comes back with [attack, drum].
+function missedToms(ev, hits, P, side){
+  var n=ev.length, out=[], i, k; if(!side || n<12) return out;
+  var sr=side.sr, N=Math.round(.09*sr), F=[]; for(k=60;k<=420;k+=4) F.push(k); var K=F.length, cs=new Float32Array(K*N), sn=new Float32Array(K*N);
+  F.forEach(function(f,a){ for(var i=0;i<N;i++){ var w=.5-.5*Math.cos(2*Math.PI*i/N), q=2*Math.PI*f*i/sr; cs[a*N+i]=w*Math.cos(q); sn[a*N+i]=w*Math.sin(q); } });
+  function spec(t){ var at=Math.round(t*sr), o=new Float64Array(K); if(at<0 || at+N>side.ch[0].length) return o;
+    side.ch.forEach(function(y){ var g=y instanceof Int16Array?1/32768:1; for(var k=0;k<K;k++){ var a=0, b=0, u=k*N; for(var i=0;i<N;i++){ var v=y[at+i]*g; a+=v*cs[u+i]; b+=v*sn[u+i]; } o[k]+=a*a+b*b; } }); return o; }
+  function sum(s,a,b){ var v=1e-12; for(var k=0;k<K;k++) if(F[k]>=a && F[k]<b) v+=s[k]; return v; }
+  function peak(s,a,b){ var m=-1, f=0; for(var k=0;k<K;k++) if(F[k]>=a && F[k]<b && s[k]>m){ m=s[k]; f=F[k]; } return f; }
+  function mid(a){ a=a.slice().sort(function(x,y){ return x-y; }); return a[a.length>>1]; }
+  var T=ev.map(function(e){ return e.t*HOP/SR; }), has=ev.map(function(){ return {}; });
+  hits.forEach(function(h){ for(var a=0,b=n;a<b;){ var m=(a+b)>>1; if(T[m]<h.t-1e-6) a=m+1; else b=m; } if(a<n && Math.abs(T[a]-h.t)<1e-6) has[a][h.d]=1; });
+  var tom=has.map(function(h){ return h[4]?4:h[5]?5:h[6]?6:0; }), at=T.filter(function(t,i){ return tom[i]; }); if(at.length<3) return out;
+  // the snare's note, and the toms' notes
+  var all=new Float64Array(K), sure=0, S=ev.map(function(e,i){ var s=null; if(P[i][0]<.5 && !has[i][0]) s=spec(T[i]+.015); if(s && has[i][1] && P[i][1]>=.85 && !tom[i]){ var e0=sum(s,60,421); for(k=0;k<K;k++) all[k]+=s[k]/e0; sure++; } return s; }); if(sure<6) return out;
+  var f0=peak(all,150,300), own=function(s){ return sum(s,.88*f0,1.14*f0)/sum(s,60,421); }, note={4:[],5:[],6:[]};
+  for(i=0;i<n;i++) if(S[i] && tom[i] && own(S[i])<.15) note[tom[i]].push(peak(S[i],72,.86*f0));
+  for(i=0;i<n;i++){ var s=S[i], p=P[i]; if(!s || tom[i] || own(s)>=.12) continue;
+    var snare=has[i][1], f=peak(s,72,.86*f0), e1=sum(s,f-14,f+15), up=10*Math.log10(e1/sum(spec(T[i]-.1),f-14,f+15));
+    if(snare ? !(p[1]<.6 && own(s)<.05 && up>10) : !(p[1]+p[4]+p[5]+p[6]>.15 && e1/sum(s,60,421)>.75 && up>15)) continue;
+    var near=9, next=9; at.forEach(function(t){ var u=Math.abs(t-T[i]); if(u<next) next=u; if(u>.07 && u<near) near=u; }); if(next<.05 || near>1) continue;
+    var d=0, best=.12; [4,5,6].forEach(function(c){ if(!note[c].length) return; var u=Math.abs(Math.log(mid(note[c])/f)); if(u<best){ best=u; d=c; } }); if(!d) continue;
+    var last=out[out.length-1]; if(last && T[i]-T[last[0]]<.07){ if(up>last[2]) out[out.length-1]=[i,d,up]; continue; } out.push([i,d,up]); }
+  return out;
+}
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);
   progress(0.06);
@@ -1076,15 +1080,16 @@ function analyze(input, inSr){
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
     var low=lowToms(R.ev, hits, P, self.__stem, MODEL.second.th); low.forEach(function(o){ var p=P[o[0]]; p[1]=0; if(o[1]) p[o[1]]=1; }); if(low.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
     var own=songToms(R.ev, hits, P, self.__side, !MODEL.own); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
-    if(STEM){ var ns=notSnare(R.ev, hits, P, self.__side); ns.forEach(function(o){ R.ev[o.i].tm=[o.k?+o.x.toFixed(1):0, o.k?+o.mv.toFixed(3):0, o.f, +o.own.toFixed(3), +o.c.toFixed(3), +o.up.toFixed(1), +o.L.toFixed(1), o.was, ns.f0, +ns.base.toFixed(3), +ns.low.toFixed(3)].concat(Array.prototype.map.call(P[o.i],function(v){ return +v.toFixed(3); })); }); }
-    var many=crowdedCrashes(R.ev, hits); many.forEach(function(o){ var p=P[o[0]]; p[2]=p[3]=p[7]=p[8]=0; p[o[1]]=1; }); if(many.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
+    var miss=MODEL.own ? missedToms(R.ev, hits, P, self.__side) : []; if(miss.length){ miss.forEach(function(o){ var p=P[o[0]]; o[3]=hits.some(function(h){ return h.d===1 && Math.abs(h.t-R.ev[o[0]].t*HOP/SR)<1e-6; }) ? 1 : -1; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); hits=second=writeHits(R.ev, P, B, MODEL.second); }
+    var many=crowdedCrashes(R.ev, hits); many.forEach(function(o){ var p=P[o[0]]; p[2]=p[3]=p[7]=p[8]=0; p[o[1]]=1; }); if(many.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
+    miss.forEach(function(o){ hits.forEach(function(h){ if(h.d===o[1] && Math.abs(h.t-R.ev[o[0]].t*HOP/SR)<1e-6) h.m=o[3]; }); }); }   // m: what it was before. The bars are counted without these
   self.__stem=self.__mix=self.__side=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
   var tempo = LIVE ? {bpm:0, beats:[]} : beatTrack(env.odf);     progress(0.96);
   var gshift = LIVE ? 0 : (snapToGrid(hits, tempo.beats) || 0);
   hits.sort(function(a,b){return a.t-b.t || a.d-b.d;});
-  var out = hits.map(function(h){ var o={t:Math.round(h.t*10000)/10000, d:h.d, v:Math.round(h.v*100)/100}; if(h.a) o.a=h.a; if(LIVE) o.L=Math.round((h.lv||-99)*10)/10; if(h.x) o.x=h.x.map(function(v){return Math.round(v*1e4)/1e4;}); return o; });
+  var out = hits.map(function(h){ var o={t:Math.round(h.t*10000)/10000, d:h.d, v:Math.round(h.v*100)/100}; if(h.a) o.a=h.a; if(h.m) o.m=h.m; if(LIVE) o.L=Math.round((h.lv||-99)*10)/10; if(h.x) o.x=h.x.map(function(v){return Math.round(v*1e4)/1e4;}); return o; });
   progress(1);
   return {crowd:crowd, hits:out, bpm:tempo.bpm, beats:tempo.beats.map(function(b){ return Math.round((b+gshift)*1000)/1000; }), onsets:frames.map(function(f){return Math.round(f*HOP/SR*1000)/1000;}), model:(STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.th)?'real':''};
 }

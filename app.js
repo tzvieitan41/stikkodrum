@@ -1,5 +1,5 @@
 'use strict';
-var APP_VERSION='1.20.0';
+var APP_VERSION='1.20.1';
 var $ = function(id){ return document.getElementById(id); };
 var NS = 'http://www.w3.org/2000/svg';
 var NAMES = t('names');
@@ -1333,7 +1333,7 @@ function findBars(hits, dur, token){
     var end=function(b){ try{ w.terminate(); }catch(e){} URL.revokeObjectURL(url); S.anaWorkers=S.anaWorkers.filter(function(x){ return x!==w; }); res(token===S.fileToken && b || null); };
     w.onmessage=function(e){ end(e.data.type==='done' && e.data.bars); if(e.data.type==='error') console.warn('bars', e.data.message); };
     w.onerror=function(e){ console.warn('bars', e.message); end(null); };
-    w.postMessage({bars:hits.map(function(h){ return {t:h.t, d:h.d}; }), dur:dur});
+    w.postMessage({bars:hits.filter(function(h){ return h.m!==-1; }).map(function(h){ return {t:h.t, d:h.m||h.d}; }), dur:dur});   // (m: missedToms)
   });
 }
 function setBars(res){ var b=res.bars; S.beats=b?b.beats:res.beats||[]; S.bpm=b?b.bpm:res.bpm; S.down=b?b.down:-1; S.tempi=b?b.tempi:[]; }
