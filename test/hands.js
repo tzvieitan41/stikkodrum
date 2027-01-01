@@ -37,6 +37,8 @@ const {chromium}=require('playwright'); let bad=0; const ok=(c,m,x)=>{ console.l
   r=await lift('2r 2.25r 2.5r 2.75r 3r 3.25r 3.5r 3.75r'); ok(r.top>0.8&&r.beat===0,'on the ride: the hi-hat opens and closes with the foot',r);
   r=await lift('2h 2.25h 2.5h 2.75h 3h 3.25h 3.5h 3.75h'); ok(r.top>0.4&&r.top<0.6&&r.hats<0.02,'on the closed hi-hat: a little, and closed under every stroke',r);
   r=await lift('2h 2.12h 2.25h 2.37h 2.5h 2.62h 2.75h 2.87h 3h 3.12h 3.25h 3.37h 3.5h'); ok(r.hats<0.02,'sixteenths on it: closed under every stroke',r);
+  // a rimshot: the tip lands in the middle of the drum, in both views, with either hand
+  r=await p.evaluate(()=>{ const g=GEOM.snare, o=[]; ['L','R'].forEach(k=>{ const a=hitPt(k,1,'rim'); o.push(Math.hypot((a[0]-g.cx)/g.rx,(a[1]-g.cy)/g.ry)); const q=K3._hit?K3._hit(k,1,'rim'):null, c=K3._hit?K3._hit(k,1):null; if(q) o.push(Math.hypot(q[0]-c[0],q[1]-c[1],q[2]-c[2])); }); return o; }); ok(r.every(x=>x<0.6),'a rimshot lands in the middle of the snare',r);
   // the kick's pedal lights up with the stroke, and not without one
   r=await p.evaluate(()=>{ S.kicks=[{t:2}]; S.ptr={}; const a=[1.9,2.01,2.2,2.6].map(v=>kickGlow(v,S.kicks,'kg',99)); return a; }); ok(r[0]===0&&r[1]>0.9&&r[2]>0.2&&r[2]<0.8&&r[3]===0,"the kick's pedal lights up as the foot strikes",r);
   // how fast the tip of the right stick goes (cm a second), hi-hat to ride in half a second, and how high the sticks are lifted

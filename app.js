@@ -28,7 +28,8 @@ function hitPt(k,d,a){
   var p=HITPT[d], o=HOFF[k][d]; return o?[p[0]+o[0],p[1]+o[1]]:p; }
 var EL3Z={1:'snare',7:'ride'};
 // the stick tip for each stroke, in units of the drum's radius from its center (y down = toward the drummer)
-var STROKE_AT={ rim:{L:[-0.45,0.86],R:[0.45,0.86]}, side:{L:[-0.3,0.6],R:[-0.3,0.6]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
+// (a rimshot is not here: its tip lands in the middle like any stroke, while the shaft hits the rim)
+var STROKE_AT={ side:{L:[-0.3,0.6],R:[-0.3,0.6]}, edge:{L:[-0.55,0.8],R:[-0.55,0.8]} };
 var KPEDAL = {x:247, y:231}, HPEDAL = {x:142.5, y:244, rot:-32};
 // Each drum kit's own photo for the view from above (Zvi's, edited from kit.jpg so that every drum stays in its place:
 // GEOM fits them all). The acoustic kit is kit.jpg, which also stands in for a kit without a photo.
@@ -2887,7 +2888,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.18.0';
+var APP_VERSION='1.18.1';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;

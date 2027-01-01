@@ -60,9 +60,9 @@ function onHead(id, x, y, up){ var o=KIT[id]; return add(add(add(o.c, mul(o.a,x)
 function hitPoint(k, d, a){
   var id=EL3[d], s=STRIKE[k][d]||[0,0], up=0.6;
   if(id==='hh') return add(onHead('hh', s[0], s[1], 0), [0,0,1.2]);
-  if(a && (d===1 || d===7)){ var r=KIT[id].r, sg=k==='L'?-1:1;   // where that stroke lands (see ZONES)
-    if(a==='rim') s=[sg*0.4*r, -0.86*r];          // rimshot: on the rim nearest the drummer
-    else if(a==='side') s=[-0.25*r, -0.62*r];     // cross-stick: the stick lies over the near rim
+  if(a && (d===1 || d===7)){ var r=KIT[id].r;   // where that stroke lands (see ZONES)
+    // (a rimshot lands in the middle like any stroke, while the shaft hits the rim)
+    if(a==='side') s=[-0.25*r, -0.62*r];     // cross-stick: the stick lies over the near rim
     else if(a==='edge' && d===7) s=[-0.5*r, -0.82*r]; }
   return onHead(id, s[0], s[1], up);
 }
@@ -977,7 +977,7 @@ api.picture=function(c, w, h){
   ['c1','c2','hh','ride'].forEach(function(id){ var o=KIT[id], b=cymBasis(o.n), q=PHOTO.cut[id]; c.save(); poly(c,ring(o.c,b[0],b[1],o.r,72),true); c.clip(); photoAt(c, PHO.cym, q[0], q[1], q[2], q[3], q[4], q[5]); c.restore(); });
   c.restore(); VW.s=was[0]; VW.ox=was[1]; VW.oy=was[2]; return true;
 };
-api.feet=api._feet=feet; api.two=function(){ return !!(KICK_PEDAL2||PK2); };
+api.feet=api._feet=feet; api.two=function(){ return !!(KICK_PEDAL2||PK2); }; api._hit=hitPoint;
 api._lane=function(v){ renderLane(v); }; api._bg=function(){ ctx.drawImage(BG,0,0,W,H); }; api._cym=function(){ ['c1','ride','c2'].forEach(function(id){ var o=KIT[id]; cymbal(ctx,o.c,o.n,o.r,0,ACC[id]); }); };
 function init(){
   cv=$('kit3'); lane=$('lane'); if(!cv) return;
