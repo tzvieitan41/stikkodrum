@@ -7,8 +7,10 @@
 #ifdef __APPLE__
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h>
-#else
+#elif !defined(__wasm__)   // (the browser's: native/web/stikko_web.c)
 #include <cblas.h>
+#endif
+#ifndef __APPLE__
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -65,15 +67,19 @@ static float half(uint16_t h) {
 
 void stikko_net_close(StikkoNet *n) { if (n) { free(n->weights); free(n->mem); free(n); } }
 
+#ifndef __wasm__
 StikkoNet *stikko_net_open(const char *path) {
     FILE *f = fopen(path, "rb"); if (!f) return NULL;
-    fseek(f, 0, SEEK_END); long bytes = ftell(f), N = bytes / 2; fseek(f, 0, SEEK_SET);
-    uint16_t *raw = malloc(bytes); StikkoNet *n = calloc(1, sizeof *n);
-    int ok = raw && n && fread(raw, 1, bytes, f) == (size_t)bytes; fclose(f);
-    if (ok) ok = (n->weights = malloc(N * sizeof(float))) != NULL;
-    if (!ok) { free(raw); stikko_net_close(n); return NULL; }
+    fseek(f, 0, SEEK_END); long bytes = ftell(f); fseek(f, 0, SEEK_SET);
+    void *raw = malloc(bytes); StikkoNet *n = raw && fread(raw, 1, bytes, f) == (size_t)bytes ? stikko_net_load(raw, bytes) : NULL;
+    fclose(f); free(raw); return n;
+}
+#endif
+
+StikkoNet *stikko_net_load(const void *file, long bytes) {
+    const uint16_t *raw = file; long N = bytes / 2; StikkoNet *n = calloc(1, sizeof *n);
+    if (!n || !(n->weights = malloc(N * sizeof(float)))) { stikko_net_close(n); return NULL; }
     for (long i = 0; i < N; i++) n->weights[i] = half(raw[i]);
-    free(raw);
     const float *w = n->weights, *end = w + N;
 #define TAKE(p, k) { p = w; w += (k); }
     for (int e = 0; e < 3; e++) { Enc *E = &n->e[e]; int ci = CH[e], c = CH[e + 1], h = c / 4;
@@ -88,7 +94,7 @@ StikkoNet *stikko_net_open(const char *path) {
     if (w != end) { stikko_net_close(n); return NULL; }
     // memory for the pictures, once
     size_t big = (size_t)(MAXF + 2) * 32 * TS, low = (size_t)(60 + 2) * 256 * TS, s0 = 2 * big + low, need = 0; float **P[] = {&n->x0, &n->x1, &n->x2, &n->skip[0], &n->skip[1], &n->skip[2], &n->tmp, &n->tr, &n->to, &n->gates, &n->hs, &n->cell, &n->cs, &n->sn, &n->ics, &n->isn};
-    size_t S[] = {big + 1024 * TS, s0, s0, big, big, big, 1024 * TS * 2, (size_t)T * 256 * 64, (size_t)T * 512 * 64, 1024 * TS, 512 * TS, 512 * TS, T * K, T * K, K * T, K * T};
+    size_t S[] = {big + 1024 * TS, s0, s0, big, (size_t)(186 + 2) * 64 * TS, (size_t)(57 + 2) * 128 * TS, 1024 * TS * 2, (size_t)T * 256 * 64, (size_t)T * 512 * 64, 1024 * TS, 512 * TS, 512 * TS, T * K, T * K, K * T, K * T};
     for (int i = 0; i < 16; i++) need += (S[i] + 31) & ~31;
     if (!(n->mem = calloc(need, sizeof(float)))) { stikko_net_close(n); return NULL; }
     float *m = n->mem; for (int i = 0; i < 16; i++) { *P[i] = m; m += (S[i] + 31) & ~31; }

@@ -1,4 +1,5 @@
 'use strict';
+var APP_VERSION='1.20.0';
 var $ = function(id){ return document.getElementById(id); };
 var NS = 'http://www.w3.org/2000/svg';
 var NAMES = t('names');
@@ -428,7 +429,8 @@ function loadFile(file, fromList){
     // past 10 minutes the drum track and the analysis need more memory than many phones have: keep the first 10
     var trimmed = buf.duration > MAX_SONG_SEC;
     if(trimmed) buf = trimBuffer(buf, MAX_SONG_SEC);
-    S.htd=!!S.htdOk; S.htdEarly=false; S.anaNoPut=false; paintExp();
+    S.htd=!!S.htdOk && !(file.demo && HTD && HTD.raw);   // (the demo brings its own hits: the quick separation will do in the browser)
+    S.htdEarly=false; S.anaNoPut=false; paintExp();
     S.mode='buffer'; S.buffer=buf; S.duration=buf.duration; S.offset=0; S.songKey=songKey(buf, S.htd?S.htdTag:null);
     S.anaKey=S.songKey+(S.htd ? '|'+S.htdModelVer : '');   // stored hits: again with a new hit model (the corrections stay)
     S.songName=niceName(file.name); S.isDemo=!!file.demo && !file.demo.groove; S.groove=!!(file.demo && file.demo.groove);
@@ -684,11 +686,65 @@ function separateDrums(buf, token){
 // takes longer, so the song can be played once its start is done (earlyPlay below). On Android HtdSep is
 // native/android/StikkoSepPlugin.java, with the same calls, and only on phones that separate a song faster than it plays
 // (error SLOW otherwise; S.htdPatient: tests, any speed). Elsewhere, or if it fails, Open-Unmix as before.
+// The same network in the browser (scnet-worker.js, from January 2027): an HtdSep of our own, with the same calls, so that everything
+// here is one road. The drums come back in the page's own memory, and not as files. Zvi's song Chai Chai: a fill down the toms at 0:07 that
+// Open-Unmix had wiped out. Each worker takes about 0.3 GB and one core. A device that is slower than the song (SLOW), or a page that the
+// phone closed in the middle twice (localStorage sepBig), stays with Open-Unmix.
+var webSep=(function(){
+  var STEP=215*1024, LEN=239*1024, FADE=24*1024, RATE=44100, L=null, R=null, n=0, ws=[], out=[], parts=[], heard=null, go=0;
+  function past(){ try{ return JSON.parse(localStorage.getItem('sepBig')||'{}')||{}; }catch(e){ return {}; } }
+  function note(o){ try{ localStorage.setItem('sepBig', JSON.stringify(Object.assign(past(), o))); }catch(e){} }
+  var phone=/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent), pad=/iPad/.test(navigator.userAgent) || navigator.maxTouchPoints>1 && /Mac/.test(navigator.platform||'');
+  function copies(){ var hc=navigator.hardwareConcurrency||2, dm=navigator.deviceMemory, k=phone||pad ? 2 : hc>=8 ? 4 : Math.max(1, Math.min(3, hc-1)); if(dm!==undefined) k=Math.min(k, dm>=8 ? 4 : 2); if(hc<4 || past().cut) k=1; return k; }
+  function why(){
+    var q=past(), simd=false; try{ simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11])); }catch(e){}
+    return !simd || !window.Worker ? 'no SIMD' : q.on==='no' ? 'off' : navigator.webdriver && q.on!=='yes' ? 'a test' : q.slow>=2 && q.ver===APP_VERSION ? 'slow' : q.cut>=2 && q.ver===APP_VERSION ? 'closed in the middle twice' : navigator.deviceMemory<4 || (navigator.hardwareConcurrency||2)<2 ? 'a small device' : '';
+  }
+  (function(){ var q=past(); if(q.ver!==APP_VERSION) note({ver:APP_VERSION, slow:0, cut:0, busy:0}); else if(q.busy) note({busy:0, cut:(q.cut||0)+1}); })();   // still "busy" when the page opens: it was closed from outside
+  window.addEventListener('pagehide', function(){ if(go) note({busy:0}); });
+  function end(){ go++; if(ws.length) note({busy:0}); ws.forEach(function(w){ w.terminate(); }); ws=[]; L=R=null; out=[]; parts=[]; return Promise.resolve(); }
+  function run(o){
+    var me=++go, count=n<=LEN ? 1 : 1+Math.ceil((n-LEN)/STEP), next=0, todo=[], due=0, tail=null, K=Math.min(copies(), count), t0=performance.now(), spent=[], began=0, falls=0, i; for(i=0;i<count;i++) todo.push(i);
+    note({busy:1});
+    return new Promise(function(res, rej){
+      function stop(e){ if(me!==go) return; ws.forEach(function(w){ w.terminate(); }); ws=[]; note({busy:0}); rej(e); }
+      function give(w){ if(!todo.length){ w.cur=-1; return; } var i=w.cur=todo.shift(), a=i*STEP, l=new Float32Array(LEN), r=new Float32Array(LEN); l.set(L.subarray(a, Math.min(n,a+LEN))); r.set(R.subarray(a, Math.min(n,a+LEN))); w.postMessage({i:i, l:l, r:r}, [l.buffer, r.buffer]); }
+      function join(){                                  // the pieces that are next in the song, cross-faded into one another
+        var some=false, i; while(out[next]){ var p=out[next], a=next*STEP, last=next===count-1, k=last ? n-a : STEP; out[next]=null;
+          if(tail) for(i=0;i<FADE && i<k;i++){ var f=(i+1)/(FADE+1); p.l[i]=p.l[i]*f+tail.l[i]*(1-f); p.r[i]=p.r[i]*f+tail.r[i]*(1-f); }
+          tail=last ? null : {l:p.l.slice(STEP, STEP+FADE), r:p.r.slice(STEP, STEP+FADE)}; parts.push({from:a, to:a+k, l:p.l, r:p.r}); next++; some=true; }
+        if(some && heard) heard();
+        if(next===count){ ws.forEach(function(w){ w.terminate(); }); ws=[]; var s=(performance.now()-t0)/1000; note({busy:0, slow:0}); res({secs:s, model:s, dsp:0}); }
+      }
+      function drop(w, e){                              // a copy that did not get its memory: the others go on, and the last one is tried once more
+        if(w.cur>=0) todo.unshift(w.cur); w.terminate(); ws=ws.filter(function(x){ return x!==w; }); K=Math.max(1, ws.length); console.warn('scnet-worker', e);
+        if(!ws.length){ if(++falls>2) return stop(new Error(e)); setTimeout(function(){ if(me===go) spawn(); }, 500*falls); return; } ws.forEach(function(x){ if(x.cur<0) give(x); });
+      }
+      function spawn(){
+        var w; try{ w=new Worker('scnet-worker.js'); }catch(e){ return stop(e); } w.cur=-1; ws.push(w);
+        w.onerror=function(e){ if(me===go) drop(w, 'worker: '+(e && e.message)); };
+        w.onmessage=function(e){ var m=e.data; if(me!==go) return;
+          if(m.type==='load'){ if(!due) sepShow(t('loadingModel'), 0.05*m.p); }
+          else if(m.type==='up'){ if(!began){ began=1; t0=performance.now(); for(var k=1;k<K;k++) spawn(); } }   // (the first one alone: it brings the network)
+          else if(m.type==='error') drop(w, m.message);
+          else { due++; w.cur=-1; out[m.i]={l:m.l, r:m.r}; spent.push(m.ms); var best=Math.min.apply(null, spent)/1000/K;
+            if(!(o && o.patient) && due<count && (due===1 && best>STEP/RATE || due===3 && best>0.6*STEP/RATE)){ note({slow:(past().slow||0)+1}); var x=new Error('too slow: '+best.toFixed(1)+' s a piece'); x.code='SLOW'; return stop(x); }
+            give(w); join(); }
+        }; give(w);
+      }
+      spawn();
+    });
+  }
+  return {raw:true, why:why, copies:copies, available:function(){ var w=why(); return Promise.resolve({ok:!w, why:w, tag:'scweb1-'}); },
+    begin:function(o){ end(); n=o.n; return Promise.resolve(); }, take:function(l, r){ L=l; R=r; return Promise.resolve(); }, run:run, end:end,
+    addListener:function(_, f){ heard=f; return Promise.resolve({remove:function(){ heard=null; }}); },
+    parts:function(o){ parts=parts.filter(function(p){ return p.from>=o.from; }); return Promise.resolve({parts:parts.slice()}); }};
+})();
 var HTD=null;
 (function(){
   var C=window.Capacitor;
-  if(!(C && C.isNativePlatform && C.isNativePlatform() && C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return;
-  HTD=C.Plugins.HtdSep||C.registerPlugin('HtdSep');
+  if(C && C.isNativePlatform && C.isNativePlatform()){ if(!(C.isPluginAvailable && C.isPluginAvailable('HtdSep'))) return; HTD=C.Plugins.HtdSep||C.registerPlugin('HtdSep'); }
+  else if(webSep.why()) return; else HTD=webSep;
   S.htdReady=HTD.available().then(function(r){
     if(!r || !r.ok){ console.warn('HtdSep not used:', r && r.why); return false; }
     S.htdTag=r.tag||'htd1-';   // stored drum tracks and hits: apart for each network
@@ -740,6 +796,7 @@ function separateHtd(buf, token, onPart){
       htdStop(); S.htdRun=true; S.htdProg=0;
       var live=function(){ return token===S.fileToken && S.htdRun; };
       function read(p){
+        if(p.l){ var q=p.to-p.from; oL.set(p.l.subarray(0,q), p.from); oR.set(p.r.subarray(0,q), p.from); for(var z=p.from;z<p.to;z++) mono[z]=(oL[z]+oR[z])/2; return Promise.resolve(); }   // (webSep)
         return fetch(C.convertFileSrc ? C.convertFileSrc(p.url) : p.url).then(function(x){ return x.arrayBuffer(); }).then(function(ab){
           var k=p.to-p.from;
           if(ab.byteLength!==4*k) throw new Error('drums file '+ab.byteLength+' bytes, not '+(4*k));
@@ -765,6 +822,7 @@ function separateHtd(buf, token, onPart){
       }
       function put(at){
         if(!live()) return Promise.reject(new Error('stopped'));
+        if(HTD.raw) return HTD.take(mix.left, mix.right);
         if(at>=n) return Promise.resolve();
         var k=Math.min(STEP, n-at);
         return HTD.put({at:at, l:b64i16(mix.left,at,k), r:b64i16(mix.right,at,k)}).then(function(){ return put(at+k); });
@@ -2889,7 +2947,6 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.19.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
