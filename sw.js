@@ -1,7 +1,7 @@
 // Offline cache for the drum app. Network first (so updates arrive), cache as fallback.
-// The 9 MB separation model is cached by separator-worker.js itself (cache "drum-models-v2"), not here.
-const CACHE = 'drummer-v144';
-const ASSETS = ['./', './index.html', './report.js', './i18n.js', './app.js', './notation.js', './sheet.js', './learn.js', './kit3d.js', './kit.jpg', './kits/pedals.jpg', './kits/stick.webp', './kits/angle/acoustic.jpg', './kits/angle/acoustic-cym.jpg', './separator-worker.js',
+// The separation networks are kept by their own workers (separator-worker.js, scnet-worker.js; cache "drum-models-v2"), not here.
+const CACHE = 'drummer-v155';
+const ASSETS = ['./', './index.html', './report.js', './i18n.js', './app.js', './notation.js', './sheet.js', './learn.js', './check.js', './kit3d.js', './kit.jpg', './kits/pedals.jpg', './kits/stick.webp', './kits/angle/acoustic.jpg', './kits/angle/acoustic-cym.jpg', './separator-worker.js', './scnet-worker.js', './stikko-net.wasm', './stikko-net-fma.wasm',
   './vendor/ort.wasm.min.js', './manifest.webmanifest',
   './sounds/kick.wav', './sounds/snare.wav', './sounds/snare-kit.wav', './demo/demo.mp3', './demo/demo.json', './sounds/hh.wav', './sounds/hho.wav', './sounds/hhp.wav', './sounds/t1.wav', './sounds/t2.wav', './sounds/ft.wav',
   './sounds/ride.wav', './sounds/ride-edge.wav', './sounds/c1.wav', './sounds/c2.wav', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];

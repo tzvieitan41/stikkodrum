@@ -249,6 +249,16 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .expPages canvas{display:block;border-radius:3px;flex:0 0 auto}
 .expName{display:flex;align-items:center;gap:10px;font-size:13.5px} .expName span{flex:0 0 auto}
 .expName input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:16px;padding:0 12px}
+.chkOpen{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--accent2);font:inherit;font-weight:700;font-size:15px} .chkOpen svg{width:20px;height:20px}
+#chkWork,#chkSum,#chkWrong{display:flex;flex-direction:column;gap:9px} #chkWork[hidden],#chkSum[hidden],#chkWrong[hidden],#chkVerdict[hidden]{display:none}
+.chkTop{display:flex;align-items:center;gap:10px} .chkTop span{flex:1;text-align:center;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums} .chkTop button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:17px} .chkTop button:disabled{opacity:.35} .chkTop #chkPlay{background:var(--accent);color:#1b1205;border:0;font-size:15px}
+.chkBars{background:#fff;border-radius:12px;padding:4px 6px} .chkBar{position:relative} .chkBar canvas{display:block} .chkBar i{position:absolute;left:0;top:8%;bottom:14%;width:2.5px;border-radius:2px;background:#f5a524;opacity:0;pointer-events:none}
+.chkAsk{margin:2px 0 0;text-align:center;font-weight:700;font-size:16px}
+.chkTwo{display:grid;grid-template-columns:1fr 1fr;gap:8px} .chkTwo button,.chkNext,.chkEnd{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-weight:700;font-size:16px} .chkTwo .yes,.chkNext{background:#1f7a4d;border-color:#1f7a4d;color:#fff} .chkTwo .no{border-color:#c8506a;color:#ff9db1} .chkTwo button:disabled{opacity:.4}
+.chkNext{background:var(--accent);border-color:var(--accent);color:#1b1205}
+.chkDrums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .chkDrums button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:14px;padding:4px} .chkDrums button[aria-pressed="true"]{border-color:#c8506a;background:#4a1f2b;color:#ffc2cf;font-weight:700}
+.chkBig{display:flex;align-items:center;gap:14px;justify-content:center} .chkBig b{font-size:46px;color:var(--accent2);line-height:1} .chkTable{display:grid;grid-template-columns:1fr 1fr;gap:6px} .chkTable div{display:flex;justify-content:space-between;gap:8px;background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:15px} .chkTable b{color:var(--accent2)} .chkTable .good{color:#7fd6a0} .chkTable .low{color:#ff9db1} #chkAll{margin:0;text-align:center;min-height:1.2em}
+@media (max-height:620px){ .chkSheet{gap:6px;padding-top:8px} #chkWork,#chkWrong{gap:6px} .chkDrums{gap:6px} .chkDrums button{min-height:44px;font-size:13px} .chkTwo button,.chkNext{min-height:44px} .chkAsk{margin:0;font-size:15px} .chkTop span{font-size:12.5px} }
 .expKinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .expKinds button{min-height:62px;border-radius:14px;border:1px solid rgba(245,165,36,.45);background:var(--panel2);color:var(--text);font:inherit;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .expKinds b{font-size:17px;color:var(--accent2)} .expKinds small{font-size:12px;color:var(--muted);line-height:1.2} .mixRow .expFree{display:block} .expFree{font-style:normal;font-size:11px;font-weight:700;color:#7fd6a0;line-height:1.2} .expKinds button:disabled{opacity:.4} .expKinds button.busy{opacity:.6}
@@ -649,6 +659,7 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
 <div id="expSheet" class="sheet expSheet" hidden role="dialog" data-i18n-aria="expTitle" aria-label="ייצוא תווים">
   <div class="sheetHead"><strong data-i18n="expTitle">ייצוא תווים</strong><button type="button" id="expDone" class="done" data-i18n="done">סיום</button></div>
   <div id="expPages" class="expPages" role="img" tabindex="0"></div>
+  <button type="button" id="chkOpen" class="chkOpen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4.5" height="7" rx="2"/><rect x="16.5" y="13.5" width="4.5" height="7" rx="2"/></svg><span data-i18n="chkOpen">לבדוק באוזן: המתופף מול התווים</span></button>
   <label class="expName"><span data-i18n="expName">שם השיר</span><input type="text" id="expName" maxlength="80" dir="auto" autocomplete="off" enterkeyhint="done"></label>
   <label class="mixRow"><input type="checkbox" id="expFull"><span class="sw" aria-hidden="true"></span><span data-i18n="expFull">כל התופים, גם טומים וקראש</span></label>
   <label class="mixRow"><input type="checkbox" id="expHands" checked><span class="sw" aria-hidden="true"></span><span data-i18n="expHands">להוסיף באיזו יד מכים (R ימין, L שמאל)</span></label>
@@ -660,6 +671,26 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
     <button type="button" id="expMidi"><b dir="ltr">MIDI</b><small data-i18n="expMidiD">לתוכנות מוזיקה</small><i class="expFree" data-i18n="expFree">חינם בתקופת ההשקה</i></button>
   </div>
   <div id="expNote" class="edHint" aria-live="polite"></div>
+</div>
+
+<div id="chkSheet" class="sheet chkSheet" hidden role="dialog" data-i18n-aria="chkTitle" aria-label="בדיקת תווים">
+  <div class="sheetHead"><strong data-i18n="chkTitle">בדיקת תווים</strong><button type="button" id="chkDone" class="done" data-i18n="done">סיום</button></div>
+  <div id="chkWork">
+    <div class="chkTop"><button type="button" id="chkPrev" data-i18n-aria="chkPrev" aria-label="הקטע הקודם">↺</button><span id="chkWhere"></span><button type="button" id="chkPlay" dir="ltr">▶</button></div>
+    <div id="chkBars" class="chkBars" dir="ltr"></div>
+    <div id="chkModes" class="listen" role="group" data-i18n-aria="listenGroup">
+      <button type="button" data-m="real" data-i18n="chkReal">המתופף</button><button type="button" data-m="notes" data-i18n="chkNotes">התווים</button><button type="button" data-m="both" data-i18n="chkBoth">ביחד</button>
+    </div>
+    <label class="mixRow" id="chkMusicRow"><input type="checkbox" id="chkMusic"><span class="sw" aria-hidden="true"></span><span data-i18n="chkMusic">עם המוזיקה ברקע</span></label>
+    <p id="chkAsk" class="chkAsk" role="status"></p>
+    <div id="chkVerdict" class="chkTwo"><button type="button" id="chkYes" class="yes" data-i18n="chkYes">✓ אותו דבר</button><button type="button" id="chkNo" class="no" data-i18n="chkNo">✗ לא אותו דבר</button></div>
+    <div id="chkWrong" hidden><div id="chkDrums" class="chkDrums"><button type="button" data-g="K" data-i18n="chkK">בס</button><button type="button" data-g="S" data-i18n="chkS">סנר</button><button type="button" data-g="H" data-i18n="chkH">היי-האט ורייד</button><button type="button" data-g="T" data-i18n="chkT">טומים</button><button type="button" data-g="C" data-i18n="chkC">קראש</button><button type="button" data-g="B" data-i18n="chkB">הקצב או התיבה</button></div><button type="button" id="chkNext" class="chkNext" data-i18n="chkNext">לקטע הבא</button></div>
+  </div>
+  <div id="chkSum" hidden>
+    <div class="chkBig"><b id="chkScore" dir="ltr"></b><span id="chkSaid"></span></div>
+    <div id="chkTable" class="chkTable"></div><p id="chkAll" class="small" role="status"></p>
+    <div class="chkTwo"><button type="button" id="chkSend" class="yes" data-i18n="chkSend">לשלוח דוח</button><button type="button" id="chkMore" data-i18n="chkMore">עוד 10 קטעים</button></div><button type="button" id="chkEnd" class="chkEnd" data-i18n="done">סיום</button>
+  </div>
 </div>
 
 <div id="editSheet" class="sheet" hidden role="dialog" data-i18n-aria="editTitle" aria-label="תיקון מכות">
@@ -725,7 +756,7 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
     <h3 data-i18n="aboutCreditsT"></h3>
     <ul class="credits">
       <li><b>Open-Unmix (UMX-HQ)</b> · Inria / SigSep · MIT</li>
-      <li><b>SCNet</b> · starrytong · MIT <span class="small">(iPhone, Android)</span></li>
+      <li><b>SCNet</b> · starrytong · MIT</li>
       <li><b>ONNX Runtime</b> · Microsoft · MIT</li>
       <li><b>Capacitor</b> · Ionic · MIT <span class="small">(iPhone, Android)</span></li>
       <li><b>Sonic Pi drum samples</b> · CC0 1.0</li>
@@ -739,7 +770,7 @@ MIT License
 
 Copyright (c) 2019 Inria (Fabian-Robert Stöter, Antoine Liutkus)
 
-SCNet (iPhone and Android apps)
+SCNet
 MIT License
 
 Copyright (c) 2024 starrytong
@@ -874,24 +905,16 @@ function dryCrashes(ev, hits, snd, song){
     if(there-ring>=10 || lines>=6) ev.forEach(function(v, i){ if(Math.abs(v.t*HOP/SR-h.t)<1e-6) C.push(i); }); });
   return C;
 }
-// A hi-hat that is opened on the beat and closed at once is as bright and as broad as a crash when it starts, and was written as one, beat after
-// beat. But it stops: a crash still rings a third of a second later. How far the brightness (8-15 kHz) falls within 0.1-0.3 s, in the
-// drum track and in the song, for every crash that was written.
-function cymDump(ev, hits, snd, song){   // measuring only: 8-15 kHz every 10 ms, -30..+600 ms, drum track and song, at every written cymbal
-  var SZ=512, fft=makeFFT(SZ), re=new Float64Array(SZ), im=new Float64Array(SZ), win=new Float64Array(SZ), i; for(i=0;i<SZ;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/SZ);
-  var T={}; hits.forEach(function(h){ if(h.d===2||h.d===3||h.d>=7) T[Math.round(h.t*1000)]=1; });
-  function env(o,t){ var x=o.x, sr=o.sr, g=x instanceof Int16Array?1/32768:1, lo=Math.round(8000*SZ/sr), hi=Math.round(15000*SZ/sr), out='', k, a;
-    for(k=-3;k<60;k++){ var s0=Math.round((t+k*.01)*sr), p=0; for(a=0;a<SZ;a++){ re[a]=(x[s0+a]||0)*win[a]*g; im[a]=0; } fft(re,im); for(a=lo;a<=hi;a++) p+=re[a]*re[a]+im[a]*im[a]; out+=String.fromCharCode(Math.max(0,Math.min(255,Math.round(2*(10*Math.log10(p+1e-9)+70))))); } return out; }
-  ev.forEach(function(e){ var t=e.t*HOP/SR; if(T[Math.round(t*1000)]) e.tm=btoa(env(snd,t)+env(song,t)); });
-}
-function crashCuts(hits, snd, song){
-  var SZ=512, fft=makeFFT(SZ), re=new Float64Array(SZ), im=new Float64Array(SZ), win=new Float64Array(SZ), i; for(i=0;i<SZ;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/SZ);
-  function fall(o, t){ var x=o.x, sr=o.sr, g=x instanceof Int16Array?1/32768:1, lo=Math.round(8000*SZ/sr), hi=Math.round(15000*SZ/sr), E=[], a, k, q;
-    for(k=0;k<62;k+=2){ var s0=Math.round((t+k*.005)*sr), s1=s0+Math.round(.005*sr), p=0, r=0; for(a=0;a<SZ;a++){ re[a]=(x[s0+a]||0)*win[a]*g; im[a]=(x[s1+a]||0)*win[a]*g; } fft(re,im);
-      for(a=lo;a<=hi;a++){ q=SZ-a; var u=re[a]+re[q], v=im[a]-im[q], w=im[a]+im[q], z=re[q]-re[a]; p+=(u*u+v*v)/4; r+=(w*w+z*z)/4; } E.push(p,r); }
-    var M=E.map(function(e, n){ var s=0, c=0; for(var m=Math.max(0,n-2);m<=Math.min(E.length-1,n+2);m++){ s+=E[m]; c++; } return 10*Math.log10(s/c+1e-9); });
-    return Math.min.apply(null,M.slice(20,60))-Math.max.apply(null,M.slice(0,16)); }
-  return hits.filter(function(h){ return h.d>=8; }).map(function(h){ return {t:h.t, stem:fall(snd,h.t), song:fall(song,h.t)}; });
+// A hi-hat that is opened on every beat is as bright and as broad as a crash when it starts, and one doubtful crash made the second look write
+// the next: a crash on nearly every beat. A drummer may do that too, but then the ear hears it in the sound itself. So of three crashes or more
+// within three seconds, those that the first look did not believe in (under 35 in 100) are the cymbal that keeps the time there.
+// (1,320 test songs: 20 false ones go, and 5 real ones.) Comes back with [attack, drum].
+function crowdedCrashes(ev, hits){
+  var T=ev.map(function(e){ return e.t*HOP/SR; }), C=[], out=[]; hits.forEach(function(h){ if(h.d<8) return; for(var i=0;i<T.length;i++) if(Math.abs(T[i]-h.t)<1e-6){ if(ev[i].p && ev[i].p[8]<.35) C.push(i); return; } });
+  C.forEach(function(i){ var n=0, hat=0, ride=0; C.forEach(function(j){ if(j!==i && Math.abs(T[j]-T[i])<=3) n++; }); if(n<2) return;
+    hits.forEach(function(h){ if(Math.abs(h.t-T[i])<6){ if(h.d===2 || h.d===3) hat++; else if(h.d===7) ride++; } }); var p=ev[i].p;
+    out.push([i, (hat===ride ? p[7]>Math.max(p[2],p[3]) : ride>hat) ? 7 : p[3]>p[2] ? 3 : 2]); });
+  return out;
 }
 // Congas, bongos and a darbuka play in between the drums of many songs, and were written as soft snare notes. A snare is damped
 // and has its own pitch; an open stroke of a hand on a skin sings, higher than this song's snare, and without the rattle of
@@ -1013,6 +1036,25 @@ function songToms(ev, hits, P, side, names){   // names: only give the toms thei
   for(i=0;i<n;i++) if(name[i]) out.push([i,name[i].d]);
   return out;
 }
+function notSnare(ev,hits,P,side,C,dbg){
+  var n=ev.length,out=[],i,k; if(!side||n<12) return out;
+  var sr=side.sr,N=Math.round(.09*sr),F=[];for(k=60;k<=420;k+=4)F.push(k);var K=F.length,cs=new Float32Array(K*N),sn=new Float32Array(K*N);F.forEach(function(f,a){for(var i=0;i<N;i++){var w=.5-.5*Math.cos(2*Math.PI*i/N),q=2*Math.PI*f*i/sr;cs[a*N+i]=w*Math.cos(q);sn[a*N+i]=w*Math.sin(q);}});
+  var T=ev.map(function(e){return e.t*HOP/SR;}),ch=side.ch;
+  function spec(t){var at=Math.round(t*sr),o=new Float64Array(K);if(at<0||at+N>ch[0].length)return o;for(var k=0;k<K;k++){ch.forEach(function(y){var a=0,b=0,o2=k*N,g=y instanceof Int16Array?1/32768:1;for(var i=0;i<N;i++){var v=y[at+i]*g;a+=v*cs[o2+i];b+=v*sn[o2+i];}o[k]+=a*a+b*b;});}return o;}
+  function sum(s,a,b){var v=0;for(var k=0;k<K;k++)if(F[k]>=a&&F[k]<b)v+=s[k];return v;}
+  function peak(s,a,b){var m=-1,f=0;for(var k=0;k<K;k++)if(F[k]>=a&&F[k]<b&&s[k]>m){m=s[k];f=F[k];}return f;}
+  var has=ev.map(function(){return {};});hits.forEach(function(h){for(var a=0;a<n;a++)if(Math.abs(T[a]-h.t)<1e-6)has[a][h.d]=1;});
+  var S=ev.map(function(e,i){return P[i][0]>=.5||has[i][0]?null:spec(T[i]+.015);});
+  var med=function(a){a=a.slice().sort(function(x,y){return x-y;});return a[a.length>>1];};
+  var sure=[];for(i=0;i<n;i++)if(S[i]&&has[i][1]&&P[i][1]>=.85&&!(has[i][4]||has[i][5]||has[i][6]))sure.push(i);if(sure.length<6)return out;
+  var all=new Float64Array(K);sure.forEach(function(i){var t=sum(S[i],60,421)||1;for(var k=0;k<K;k++)all[k]+=S[i][k]/t;});var f0=peak(all,150,300),own=function(s){return sum(s,.88*f0,1.14*f0)/(sum(s,60,421)+1e-12);};
+  var base=med(sure.map(function(i){return own(S[i]);})),low=sure.map(function(i){return own(S[i]);}).sort(function(a,b){return a-b;})[Math.floor(sure.length*.1)];
+  var loud=med(sure.map(function(i){return 10*Math.log10(sum(S[i],60,421)+1e-12);}));
+  out.base=base; out.low=low; out.f0=f0;
+  if(dbg)console.log('snare',f0,'share',base.toFixed(2),'10%',low.toFixed(2),'n',sure.length);
+  for(i=0;i<n;i++)if(S[i]){var s=S[i],tot=sum(s,60,421),f=peak(s,72,.86*f0),c=sum(s,f-14,f+15)/tot,b=spec(T[i]-.1),up=10*Math.log10((sum(s,f-14,f+15)+1e-12)/(sum(b,f-14,f+15)+1e-12)),L=10*Math.log10(tot+1e-12)-loud;
+    if(own(s)<.2&&c>.4&&up>2&&L>-20) out.push({i:i,t:T[i],f:f,own:own(s),c:c,up:up,L:L,was:Object.keys(has[i]).join(),p:P[i]});}
+  return out;}
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);
   progress(0.06);
@@ -1028,8 +1070,9 @@ function analyze(input, inSr){
     var dry=dryCrashes(R.ev, hits, self.__stem, self.__mix), hand=handDrums(R.ev, hits, self.__stem); dry.forEach(function(i){ P[i][8]=0; }); hand.forEach(function(i){ P[i][1]=0; });
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
     var low=lowToms(R.ev, hits, P, self.__stem, MODEL.second.th); low.forEach(function(o){ var p=P[o[0]]; p[1]=0; if(o[1]) p[o[1]]=1; }); if(low.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
-    var own=songToms(R.ev, hits, P, self.__side, !MODEL.own); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
-  if(self.__stem && R) cymDump(R.ev, hits, self.__stem, self.__mix);
+    var own=songToms(R.ev, hits, P, self.__side, !MODEL.own); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
+    if(STEM){ var ns=notSnare(R.ev, hits, P, self.__side); ns.forEach(function(o){ R.ev[o.i].tm=[o.f, +o.own.toFixed(3), +o.c.toFixed(3), +o.up.toFixed(1), +o.L.toFixed(1), o.was, ns.f0, +ns.base.toFixed(3), +ns.low.toFixed(3)].concat(Array.prototype.map.call(P[o.i],function(v){ return +v.toFixed(3); })); }); }
+    var many=crowdedCrashes(R.ev, hits); many.forEach(function(o){ var p=P[o[0]]; p[2]=p[3]=p[7]=p[8]=0; p[o[1]]=1; }); if(many.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
   self.__stem=self.__mix=self.__side=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
   // listening through the microphone: a few seconds at a time, no tempo, no grid
@@ -1917,6 +1960,7 @@ function backbeat(F, H, bpm){
 <script src="notation.js"></script>
 <script src="sheet.js"></script>
 <script src="learn.js"></script>
+<script src="check.js"></script>
 <script src="kit3d.js"></script>
 </body>
 </html>
