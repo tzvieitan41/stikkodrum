@@ -1,0 +1,28 @@
+memory MemTotal: 6074348 kB
+MemFree: 432396 kB cores 4
+  page: Error injecting safe area CSS: TypeError: Cannot read properties of null (reading 'style')
+    at <anonymous>:2:28
+  page: Error injecting safe area CSS: TypeError: Cannot read properties of null (reading 'style')
+    at <anonymous>:2:28
+  page: pads: 12 recorded
+available {"ok":true,"tag":"scn1-","model":"m4ad4di"}
+  page: HtdSep: 53 s of song in 111.8 s (network 106.4 s, the rest 0.87 s)
+{"play":75.18920000000001,"playHits":181,"all":123.40229999999997,"hits":418,"prog":1,"stats":{"secs":111.8,"model":106.4,"dsp":0.87,"song":53},"htd":true,"msg":""}
+ok   the song was separated by SCNet, all of it
+ok   it could be played before that
+hits {"kick":{"real":122,"found":122,"shown":132,"right":122},"snare":{"real":107,"found":103,"shown":117,"right":103},"hihat":{"real":175,"found":149,"shown":151,"right":149}}
+ok   kicks and snares are found
+Native Heap    60836    60804        0        0    64040    69008    57160     7529
+         Native Heap:    60804                          64040
+           TOTAL PSS:   179794            TOTAL RSS:   338700      TOTAL SWAP (KB):        0
+--------- beginning of main
+01-01 09:37:49.067   153   153 I lowmemorykiller: lmkd data connection established
+01-01 09:37:49.118   153   153 I lowmemorykiller: Using psi monitors for memory pressure detection
+01-01 09:37:49.118   153   153 I lowmemorykiller: Properties reinitilized
+01-01 09:37:49.118  5596  5596 I lowmemorykiller: lmkd updated properties successfully
+01-01 09:37:49.118   153   153 I lowmemorykiller: lmkd data connection dropped
+01-01 09:37:49.118   153   153 I lowmemorykiller: closing lmkd data connection
+01-01 09:38:13.464  3611  3924 I StikkoSep: first piece 14.340030764 s
+01-01 09:39:49.629  3611  3924 I StikkoSep: done in 111.823207695 s
+
+all fine
