@@ -1,0 +1,107 @@
+2027-01-01 09:36:16.219 App[15254:48943] DiskCookieStorage changing policy from 2 to 0, cookie file: file:///Users/runner/Library/Developer/CoreSimulator/Devices/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9/data/Containers/Data/Application/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3/Library/Cookies/com.stikkodrum.app.binarycookies
+⚡️  Loading app at capacitor://localhost...
+⚡️  To Native ->  HtdSep available 760922
+⚡️  TO JS {"tag":"scno1-","why":"","ok":true}
+⚡️  To Native ->  MusicPicker addListener 760923
+⚡️  To Native ->  App addListener 760924
+⚡️  To Native ->  App addListener 760925
+⚡️  To Native ->  App addListener 760926
+⚡️  To Native ->  App addListener 760927
+⚡️  To Native ->  App getLaunchUrl 760928
+⚡️  To Native ->  App addListener 760929
+⚡️  TO JS undefined
+⚡️  [log] - AUTOTEST start {"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148","url":"capacitor://localhost","cores":4,"memory":null,"wasm":true,"simd":true,"worker":true,"caches":"object","audioSession":true,"platform":"ios"}
+⚡️  WebView loaded
+⚡️  To Native ->  HtdSep begin 760930
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760931
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760932
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760933
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760934
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760935
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760936
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760937
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760938
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep put 760939
+⚡️  TO JS undefined
+⚡️  To Native ->  HtdSep addListener 760940
+⚡️  To Native ->  HtdSep run 760941
+HtdSep: model ready in 1.9612330198287964 s; separating 2333292 samples
+⚡️  TO JS {"n":220160}
+⚡️  To Native ->  HtdSep parts 760942
+⚡️  TO JS {"parts":[{"to":220160,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-0.pcm","from"
+⚡️  TO JS {"n":440320}
+⚡️  To Native ->  HtdSep parts 760943
+⚡️  TO JS {"parts":[{"to":440320,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-220160.pcm","
+⚡️  TO JS {"n":660480}
+⚡️  To Native ->  HtdSep parts 760944
+⚡️  TO JS {"parts":[{"from":440320,"to":660480,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1
+⚡️  TO JS {"n":880640}
+⚡️  To Native ->  HtdSep parts 760945
+⚡️  TO JS {"parts":[{"from":660480,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-660480.pcm"
+⚡️  TO JS {"n":1100800}
+⚡️  To Native ->  HtdSep parts 760946
+⚡️  TO JS {"parts":[{"from":880640,"to":1100800,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/
+⚡️  TO JS {"n":1320960}
+⚡️  To Native ->  HtdSep parts 760947
+⚡️  TO JS {"parts":[{"from":1100800,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-1100800.pc
+⚡️  TO JS {"n":1541120}
+⚡️  To Native ->  HtdSep parts 760948
+⚡️  TO JS {"parts":[{"from":1320960,"to":1541120,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\
+⚡️  TO JS {"n":1761280}
+⚡️  To Native ->  HtdSep parts 760949
+⚡️  TO JS {"parts":[{"to":1761280,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-1541120.pcm"
+⚡️  TO JS {"n":1981440}
+⚡️  To Native ->  HtdSep parts 760950
+⚡️  TO JS {"parts":[{"from":1761280,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-1761280.pc
+⚡️  TO JS {"n":2201600}
+⚡️  To Native ->  HtdSep parts 760951
+⚡️  TO JS {"parts":[{"from":1981440,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-1981440.pc
+⚡️  TO JS {"n":2333292}
+⚡️  To Native ->  HtdSep parts 760952
+⚡️  TO JS {"parts":[{"from":2201600,"url":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Library\/Caches\/htd-parts\/1-2201600.pc
+HtdSep: done in 410.14018201828003 s (network 406.0151438713074 s, our part 1.5209479331970215 s)
+⚡️  TO JS {"load":1.9612330198287964,"model":406.01514387130737,"dsp":1.5209479331970215,"secs":410.14018201828003}
+⚡️  To Native ->  HtdSep end 760953
+⚡️  To Native ->  HtdSep removeListener -1
+⚡️  [log] - HtdSep: 53 s of song in 410.1 s (network 406.0 s, the rest 1.52 s)
+⚡️  TO JS undefined
+⚡️  [debug] - Removing listener HtdSep ready
+⚡️  [log] - AUTOTEST song {"ok":true,"seconds":432.246,"duration":53,"hits":419,"separation":true,"htd":true,"htdStats":{"secs":410.1,"model":406,"dsp":1.52,"song":53},"earlyAt":236.244,"earlyListen":true,"why":"","stemRms":0.0919,"copies":0,"message":""}
+⚡️  [log] - AUTOTEST play {"playing":true,"ctx":"running","position":3.93}
+⚡️  [log] - AUTOTEST drumsOnly {"ok":true,"seconds":0.024}
+⚡️  [info] - pads: 12 recorded
+⚡️  [log] - AUTOTEST pads {"why":{},"durations":{"kick":0.695,"snare":0.445,"hh":0.207,"hho":1.752,"hhp":0.272,"t1":0.738,"t2":0.734,"ft":1,"ride":0.95,"ride-edge":2.039,"c1":1.639,"c2":2.347},"snareKit":27.21,"ctxRate":48000}
+⚡️  To Native ->  Haptics impact 760954
+⚡️  TO JS undefined
+⚡️  [log] - AUTOTEST haptics {"ok":true}
+⚡️  To Native ->  Filesystem getUri 760955
+⚡️  TO JS {"uri":"file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Documents\/Inbox\/shared-test.mp3"}
+⚡️  To Native ->  Filesystem readFile 760956
+⚡️  TO JS {"data":"SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA\/\/ugAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAfrABAqxgADBggLDRASFRcaHB8hJCYpLC4xMzY4Oz1AQkVHSkxPUVRXWl1fYmRnaWxucXN2eHt9gIOFiIqNj5KUl5mcnqGjpqirrrCztbi6vb\/DxcjKzc\/S1Nf
+⚡️  To Native ->  Filesystem deleteFile 760957
+⚡️  TO JS undefined
+⚡️  To Native ->  Filesystem stat 760958
+ERROR MESSAGE:  {"code":"OS-PLUG-FILE-0008","errorMessage":"'stat' failed because file at 'file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3\/Documents\/Inbox\/shared-test.mp3'  does not exist.","message":"'stat' failed because file at 'file:\/\/\/Users\/runner\/Library\/Developer\/CoreSimulator\/Devices\/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9\/data\/Containers\/Data\/Application\/F4CF961D-9FE7-
+⚡️  [error] - {"code":"OS-PLUG-FILE-0008","errorMessage":"'stat' failed because file at 'file:///Users/runner/Library/Developer/CoreSimulator/Devices/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9/data/Containers/Data/Application/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3/Documents/Inbox/shared-test.mp3'  does not exist.","message":"'stat' failed because file at 'file:///Users/runner/Library/Developer/CoreSimulator/Devices/719BA7E6-D62E-4C2E-9DF3-5BDDC81415B9/data/Containers/Data/Application/F4CF961D-9FE7-4AF3-A439-CFFAEEE8DCF3/Documents/Inbox/shared-test.mp3'  does not exist."}
+⚡️  [log] - AUTOTEST openIn {"ok":true,"seconds":1.001,"song":"shared-test.mp3","hits":419,"inboxCopyLeft":false}
+⚡️  [log] - AUTOTEST chooser {"shown":true}
+⚡️  To Native ->  MusicPicker pick 760959
+⚡️  [log] - AUTOTEST musicShown {"available":true,"endedEarly":null}
+⚡️  [warn] - kit pictures lost: drawing them again
+⚡️  To Native ->  MusicPicker close 760960
+⚡️  TO JS undefined
+ERROR MESSAGE:  {"errorMessage":"Closed","message":"Closed","code":"CANCELLED"}
+⚡️  [warn] - kit pictures lost: drawing them again
+⚡️  [error] - {"errorMessage":"Closed","message":"Closed","code":"CANCELLED"}
+⚡️  [log] - AUTOTEST music {"code":"CANCELLED","message":"Closed"}
+⚡️  [log] - AUTOTEST done {"errors":[],"seconds":470.763}
+com.stikkodrum.app: 15254
