@@ -1054,6 +1054,11 @@ function notSnare(ev,hits,P,side,C,dbg){
   if(dbg)console.log('snare',f0,'share',base.toFixed(2),'10%',low.toFixed(2),'n',sure.length);
   for(i=0;i<n;i++)if(S[i]){var s=S[i],tot=sum(s,60,421),f=peak(s,72,.86*f0),c=sum(s,f-14,f+15)/tot,b=spec(T[i]-.1),up=10*Math.log10((sum(s,f-14,f+15)+1e-12)/(sum(b,f-14,f+15)+1e-12)),L=10*Math.log10(tot+1e-12)-loud;
     if(own(s)<.2&&c>.4&&up>2&&L>-20) out.push({i:i,t:T[i],f:f,own:own(s),c:c,up:up,L:L,was:Object.keys(has[i]).join(),p:P[i]});}
+  // a tom under a kick: more of a tom's note than the kicks of this song have
+  var KS=[],fk=new Float64Array(K);for(i=0;i<n;i++)if(P[i][0]>=.5||has[i][0]){S[i]=spec(T[i]+.015);var t=sum(S[i],60,421)||1;for(k=0;k<K;k++)fk[k]+=S[i][k]/t;KS.push(i);}
+  var k0=peak(fk,60,110),lo2=Math.max(1.25*k0,95),hi2=.86*f0;var sh=KS.map(function(i){return sum(S[i],lo2,hi2)/(sum(S[i],60,421)+1e-12);}),m0=sh.length?med(sh):0;
+  KS.forEach(function(i,q){var s=S[i],f=peak(s,lo2,hi2),e=sum(s,f-14,f+15),b=spec(T[i]-.1),up=10*Math.log10((e+1e-12)/(sum(b,f-14,f+15)+1e-12)),x=10*Math.log10((sh[q]+1e-6)/(m0+1e-6)),c=e/(sum(s,lo2,hi2)+1e-12),L=10*Math.log10(e+1e-12)-loud;
+    var mv=Math.abs(Math.log(f/peak(b,lo2,hi2)));if(x>4&&(up>2||(mv>.07&&up>-6))&&own(s)<.3)out.push({k:1,mv:mv,i:i,t:T[i],f:f,own:own(s),c:c,up:up,L:L,x:x,was:Object.keys(has[i]).join(),p:P[i]});});
   return out;}
 function analyze(input, inSr){
   var x = Math.abs(inSr - SR) < 1 ? input : resample(input, inSr, SR);
@@ -1071,7 +1076,7 @@ function analyze(input, inSr){
     if(dry.length || hand.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
     var low=lowToms(R.ev, hits, P, self.__stem, MODEL.second.th); low.forEach(function(o){ var p=P[o[0]]; p[1]=0; if(o[1]) p[o[1]]=1; }); if(low.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
     var own=songToms(R.ev, hits, P, self.__side, !MODEL.own); own.forEach(function(o){ var p=P[o[0]]; p[1]=p[4]=p[5]=p[6]=0; p[o[1]]=1; }); if(own.length) hits=second=writeHits(R.ev, P, B, MODEL.second);
-    if(STEM){ var ns=notSnare(R.ev, hits, P, self.__side); ns.forEach(function(o){ R.ev[o.i].tm=[o.f, +o.own.toFixed(3), +o.c.toFixed(3), +o.up.toFixed(1), +o.L.toFixed(1), o.was, ns.f0, +ns.base.toFixed(3), +ns.low.toFixed(3)].concat(Array.prototype.map.call(P[o.i],function(v){ return +v.toFixed(3); })); }); }
+    if(STEM){ var ns=notSnare(R.ev, hits, P, self.__side); ns.forEach(function(o){ R.ev[o.i].tm=[o.k?+o.x.toFixed(1):0, o.k?+o.mv.toFixed(3):0, o.f, +o.own.toFixed(3), +o.c.toFixed(3), +o.up.toFixed(1), +o.L.toFixed(1), o.was, ns.f0, +ns.base.toFixed(3), +ns.low.toFixed(3)].concat(Array.prototype.map.call(P[o.i],function(v){ return +v.toFixed(3); })); }); }
     var many=crowdedCrashes(R.ev, hits); many.forEach(function(o){ var p=P[o[0]]; p[2]=p[3]=p[7]=p[8]=0; p[o[1]]=1; }); if(many.length) hits=second=writeHits(R.ev, P, B, MODEL.second); }
   self.__stem=self.__mix=self.__side=null;
   refineTimes(hits, x); hits=dedupe(hits); if(!second && STEM && USE_MODEL && typeof MODEL!=='undefined' && MODEL.keep) hits=timeKeep(hits, MODEL.keep); articulate(hits); progress(0.88);
