@@ -249,6 +249,16 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .expPages canvas{display:block;border-radius:3px;flex:0 0 auto}
 .expName{display:flex;align-items:center;gap:10px;font-size:13.5px} .expName span{flex:0 0 auto}
 .expName input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:16px;padding:0 12px}
+.chkOpen{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--accent2);font:inherit;font-weight:700;font-size:15px} .chkOpen svg{width:20px;height:20px}
+#chkWork,#chkSum,#chkWrong{display:flex;flex-direction:column;gap:9px} #chkWork[hidden],#chkSum[hidden],#chkWrong[hidden],#chkVerdict[hidden]{display:none}
+.chkTop{display:flex;align-items:center;gap:10px} .chkTop span{flex:1;text-align:center;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums} .chkTop button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:17px} .chkTop button:disabled{opacity:.35} .chkTop #chkPlay{background:var(--accent);color:#1b1205;border:0;font-size:15px}
+.chkBars{background:#fff;border-radius:12px;padding:4px 6px} .chkBar{position:relative} .chkBar canvas{display:block} .chkBar i{position:absolute;left:0;top:8%;bottom:14%;width:2.5px;border-radius:2px;background:#f5a524;opacity:0;pointer-events:none}
+.chkAsk{margin:2px 0 0;text-align:center;font-weight:700;font-size:16px}
+.chkTwo{display:grid;grid-template-columns:1fr 1fr;gap:8px} .chkTwo button,.chkNext,.chkEnd{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-weight:700;font-size:16px} .chkTwo .yes,.chkNext{background:#1f7a4d;border-color:#1f7a4d;color:#fff} .chkTwo .no{border-color:#c8506a;color:#ff9db1} .chkTwo button:disabled{opacity:.4}
+.chkNext{background:var(--accent);border-color:var(--accent);color:#1b1205}
+.chkDrums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .chkDrums button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:14px;padding:4px} .chkDrums button[aria-pressed="true"]{border-color:#c8506a;background:#4a1f2b;color:#ffc2cf;font-weight:700}
+.chkBig{display:flex;align-items:center;gap:14px;justify-content:center} .chkBig b{font-size:46px;color:var(--accent2);line-height:1} .chkTable{display:grid;grid-template-columns:1fr 1fr;gap:6px} .chkTable div{display:flex;justify-content:space-between;gap:8px;background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:15px} .chkTable b{color:var(--accent2)} .chkTable .good{color:#7fd6a0} .chkTable .low{color:#ff9db1} #chkAll{margin:0;text-align:center;min-height:1.2em}
+@media (max-height:620px){ .chkSheet{gap:6px;padding-top:8px} #chkWork,#chkWrong{gap:6px} .chkDrums{gap:6px} .chkDrums button{min-height:44px;font-size:13px} .chkTwo button,.chkNext{min-height:44px} .chkAsk{margin:0;font-size:15px} .chkTop span{font-size:12.5px} }
 .expKinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .expKinds button{min-height:62px;border-radius:14px;border:1px solid rgba(245,165,36,.45);background:var(--panel2);color:var(--text);font:inherit;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .expKinds b{font-size:17px;color:var(--accent2)} .expKinds small{font-size:12px;color:var(--muted);line-height:1.2} .mixRow .expFree{display:block} .expFree{font-style:normal;font-size:11px;font-weight:700;color:#7fd6a0;line-height:1.2} .expKinds button:disabled{opacity:.4} .expKinds button.busy{opacity:.6}
@@ -649,6 +659,7 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
 <div id="expSheet" class="sheet expSheet" hidden role="dialog" data-i18n-aria="expTitle" aria-label="ייצוא תווים">
   <div class="sheetHead"><strong data-i18n="expTitle">ייצוא תווים</strong><button type="button" id="expDone" class="done" data-i18n="done">סיום</button></div>
   <div id="expPages" class="expPages" role="img" tabindex="0"></div>
+  <button type="button" id="chkOpen" class="chkOpen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4.5" height="7" rx="2"/><rect x="16.5" y="13.5" width="4.5" height="7" rx="2"/></svg><span data-i18n="chkOpen">לבדוק באוזן: המתופף מול התווים</span></button>
   <label class="expName"><span data-i18n="expName">שם השיר</span><input type="text" id="expName" maxlength="80" dir="auto" autocomplete="off" enterkeyhint="done"></label>
   <label class="mixRow"><input type="checkbox" id="expFull"><span class="sw" aria-hidden="true"></span><span data-i18n="expFull">כל התופים, גם טומים וקראש</span></label>
   <label class="mixRow"><input type="checkbox" id="expHands" checked><span class="sw" aria-hidden="true"></span><span data-i18n="expHands">להוסיף באיזו יד מכים (R ימין, L שמאל)</span></label>
@@ -660,6 +671,26 @@ body.drumMode #tempoTag{pointer-events:none;top:calc(env(safe-area-inset-top) + 
     <button type="button" id="expMidi"><b dir="ltr">MIDI</b><small data-i18n="expMidiD">לתוכנות מוזיקה</small><i class="expFree" data-i18n="expFree">חינם בתקופת ההשקה</i></button>
   </div>
   <div id="expNote" class="edHint" aria-live="polite"></div>
+</div>
+
+<div id="chkSheet" class="sheet chkSheet" hidden role="dialog" data-i18n-aria="chkTitle" aria-label="בדיקת תווים">
+  <div class="sheetHead"><strong data-i18n="chkTitle">בדיקת תווים</strong><button type="button" id="chkDone" class="done" data-i18n="done">סיום</button></div>
+  <div id="chkWork">
+    <div class="chkTop"><button type="button" id="chkPrev" data-i18n-aria="chkPrev" aria-label="הקטע הקודם">↺</button><span id="chkWhere"></span><button type="button" id="chkPlay" dir="ltr">▶</button></div>
+    <div id="chkBars" class="chkBars" dir="ltr"></div>
+    <div id="chkModes" class="listen" role="group" data-i18n-aria="listenGroup">
+      <button type="button" data-m="real" data-i18n="chkReal">המתופף</button><button type="button" data-m="notes" data-i18n="chkNotes">התווים</button><button type="button" data-m="both" data-i18n="chkBoth">ביחד</button>
+    </div>
+    <label class="mixRow" id="chkMusicRow"><input type="checkbox" id="chkMusic"><span class="sw" aria-hidden="true"></span><span data-i18n="chkMusic">עם המוזיקה ברקע</span></label>
+    <p id="chkAsk" class="chkAsk" role="status"></p>
+    <div id="chkVerdict" class="chkTwo"><button type="button" id="chkYes" class="yes" data-i18n="chkYes">✓ אותו דבר</button><button type="button" id="chkNo" class="no" data-i18n="chkNo">✗ לא אותו דבר</button></div>
+    <div id="chkWrong" hidden><div id="chkDrums" class="chkDrums"><button type="button" data-g="K" data-i18n="chkK">בס</button><button type="button" data-g="S" data-i18n="chkS">סנר</button><button type="button" data-g="H" data-i18n="chkH">היי-האט ורייד</button><button type="button" data-g="T" data-i18n="chkT">טומים</button><button type="button" data-g="C" data-i18n="chkC">קראש</button><button type="button" data-g="B" data-i18n="chkB">הקצב או התיבה</button></div><button type="button" id="chkNext" class="chkNext" data-i18n="chkNext">לקטע הבא</button></div>
+  </div>
+  <div id="chkSum" hidden>
+    <div class="chkBig"><b id="chkScore" dir="ltr"></b><span id="chkSaid"></span></div>
+    <div id="chkTable" class="chkTable"></div><p id="chkAll" class="small" role="status"></p>
+    <div class="chkTwo"><button type="button" id="chkSend" class="yes" data-i18n="chkSend">לשלוח דוח</button><button type="button" id="chkMore" data-i18n="chkMore">עוד 10 קטעים</button></div><button type="button" id="chkEnd" class="chkEnd" data-i18n="done">סיום</button>
+  </div>
 </div>
 
 <div id="editSheet" class="sheet" hidden role="dialog" data-i18n-aria="editTitle" aria-label="תיקון מכות">
@@ -1909,6 +1940,7 @@ function backbeat(F, H, bpm){
 <script src="notation.js"></script>
 <script src="sheet.js"></script>
 <script src="learn.js"></script>
+<script src="check.js"></script>
 <script src="kit3d.js"></script>
 </body>
 </html>

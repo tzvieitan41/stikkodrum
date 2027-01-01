@@ -1450,13 +1450,14 @@ function play(count){                                     // count: with the cli
     if(S.offset>=S.duration-0.05 && !(S.loop&&S.loop.b)) S.offset=0;
     var rate=S.rate||1, src, viaDrums=LISTEN==='drums' && !!S.stem;
     killSrc(); src=c.createBufferSource(); src.buffer=stretchedOrPlain();   // (never two at once)
-    src.connect(viaDrums ? drumsOut(c) : c.destination);
+    var out=viaDrums ? drumsOut(c) : c.destination, chk=window.CHECK && CHECK.on; src.connect(chk ? CHECK.route(c,out) : out);   // (check.js: the drummer and the notes side by side)
     var L=S.loop && S.loop.b ? S.loop : null;
     if(L && (S.offset<L.a || S.offset>=L.b-0.02)) S.offset=L.a;
     if(L){ src.loop=true; src.loopStart=L.a/rate; src.loopEnd=L.b/rate; }
     S.countIn=count===true && !S.fix ? clickLead() : 0;
     S.startCtx=c.currentTime+0.08+S.countIn/rate; S.playRate=rate; S.playLoop=L; src.start(S.startCtx, S.offset/rate);
     if(viaDrums) S.startCtx+=DRUMS_LAT;   // heard that much later, through the limiter
+    if(chk) CHECK.layer(c);
     src.onended=function(){ if(S.src===src){ S.src=null; S.playing=false; S.offset=S.duration; setPlayIcon(); alongEnd(4000); } };
     S.src=src; S.playing=true; S.clkOff=null; clickOn(); ALONG.round=0;
   } else if(S.mode==='live'){ var pl=S.media.play(); if(pl && pl.catch) pl.catch(function(e){ console.warn('play', e); S.playing=false; setPlayIcon(); }); S.playing=true; }
@@ -1469,13 +1470,13 @@ function pause(){
   else if(S.mode==='live' && S.media) S.media.pause();
   S.playing=false; setPlayIcon();
 }
-function killSrc(){ clickOff(); if(S.src){ var s=S.src; S.src=null; try{s.onended=null; s.stop();}catch(e){} } }
+function killSrc(){ clickOff(); if(window.CHECK) CHECK.cut(); if(S.src){ var s=S.src; S.src=null; try{s.onended=null; s.stop();}catch(e){} } }
 // the open song is let go: another one is on its way. Its buttons stay where they are, grey, so that the page does not jump.
 function dropSong(){
   S.mode=null; S.buffer=null; S.duration=0; S.htdEarly=S.htdPart=false; S.seeking=false; S.songName='';
   ['playBtn','stopBtn','seek','backBtn','fwdBtn','speedBtn','loopBtn','editBtn'].forEach(function(id){ $(id).disabled=true; }); paintExp();
   seekEl.value=0; paintRange(seekEl); $('tCur').textContent=fmt(0);
-  if(!$('editSheet').hidden) closeEdit(); if(window.closeExport && !$('expSheet').hidden) closeExport(); if(!$('learnSheet').hidden) LEARN.close();
+  if(!$('editSheet').hidden) closeEdit(); if(window.closeExport && !$('expSheet').hidden) closeExport(); if(!$('learnSheet').hidden) LEARN.close(); if(window.CHECK) CHECK.close();
 }
 function stopAll(){
   stopStretch(); killSrc(); stopSeparation(); stopAnalysis(); if(S.media){ try{S.media.pause();}catch(e){} }
@@ -2888,7 +2889,7 @@ function closeIntro(){ $('intro').hidden=true; try{ localStorage.setItem('introS
 $('introOk').addEventListener('click', closeIntro);
 $('introDemo').addEventListener('click', function(){ closeIntro(); $('demoBtn').click(); });
 // ---------------- about, privacy and licenses ----------------
-var APP_VERSION='1.18.1';
+var APP_VERSION='1.19.0';
 function openAbout(){
   $('intro').hidden=true; try{ localStorage.setItem('introSeen','1'); }catch(e){}
   $('aboutVer').textContent=t('version')+' '+APP_VERSION;
@@ -3007,7 +3008,7 @@ $('fullPlay').addEventListener('click', function(){ $('playBtn').click(); });
 Array.prototype.forEach.call(document.querySelectorAll('.sheet,.intro,#bigSnare,#bigRide'), function(x){ x.setAttribute('aria-modal','true'); });
 document.addEventListener('keydown', function(e){
   if(e.key!=='Escape') return;
-  var L=[['shareBox','shareCancel'],['about','aboutOk'],['bigSnare','bsClose'],['bigRide','brClose'],['intro','introOk'],['srcSheet','srcDone'],['expSheet','expDone'],['learnSheet','learnDone'],['editSheet','edDone'],['setSheet','setDone']];
+  var L=[['shareBox','shareCancel'],['about','aboutOk'],['bigSnare','bsClose'],['bigRide','brClose'],['intro','introOk'],['srcSheet','srcDone'],['expSheet','expDone'],['learnSheet','learnDone'],['chkSheet','chkDone'],['editSheet','edDone'],['setSheet','setDone']];
   for(var i=0;i<L.length;i++) if($(L[i][0]) && !$(L[i][0]).hidden && $(L[i][1])){ $(L[i][1]).click(); return; }
   if(document.body.classList.contains('drumMode')) setDrumMode(false);
 });
@@ -3092,7 +3093,7 @@ function rateState(){ try{ return JSON.parse(localStorage.getItem('rating'))||{}
 function rateSave(o){ try{ localStorage.setItem('rating', JSON.stringify(o)); }catch(e){} }
 function rateQuiet(){ // nothing open, nothing went wrong in this visit, and not drumming on the full screen
   return !S.playing && !S.fix && !S.loading && !document.hidden && $('overlay').hidden && !document.body.classList.contains('drumMode') && !$('problemCard') &&
-    ['editSheet','expSheet','learnSheet','setSheet','srcSheet','shareBox','bigSnare','bigRide','about','intro','cal','recPanel'].every(function(id){ return !$(id) || $(id).hidden; }); }
+    ['editSheet','expSheet','learnSheet','chkSheet','setSheet','srcSheet','shareBox','bigSnare','bigRide','about','intro','cal','recPanel'].every(function(id){ return !$(id) || $(id).hidden; }); }
 function rateTick(){ // once a second
   if(S.songId!==RATE.song){ RATE.song=S.songId; RATE.heard=0; RATE.counted=false; }
   if(S.playing){ RATE.was=true; if(S.mode==='buffer' && !S.isDemo && !S.groove) RATE.heard++; return; }
@@ -3126,6 +3127,7 @@ if(NATIVE){
     if(!$('bigSnare').hidden){ closeBigSnare(); return; }
     if(!$('expSheet').hidden){ closeExport(); return; }
     if(!$('learnSheet').hidden){ LEARN.close(); return; }
+    if(!$('chkSheet').hidden){ CHECK.close(); return; }
     if(!$('editSheet').hidden){ closeEdit(); return; }
     if(S.fix){ endFix(); return; }
     if(!$('setSheet').hidden){ closeSettings(); return; }

@@ -39,8 +39,9 @@ var LEARN=(function(){
     var B=S.beats, at=function(k){ var x=k<B.length ? B[k] : B[B.length-1]+(k-B.length+1)*M.period, best=x, d=0.07; S.hits.forEach(function(h){ var e=Math.abs(h.t-x); if(e<d){ d=e; best=h.t; } }); return Math.max(0, best-0.03); };
     return {a:at(M.down+4*p.n), b:Math.min(S.duration, at(M.down+4*(p.n+p.bars)))};
   }
-  function draw(cv, n, M, w){
-    var g=w>420?7:6, h=Math.round(15.8*g), z=Math.min(3, window.devicePixelRatio||1), c; cv.width=w*z; cv.height=h*z; cv.style.height=h+'px'; c=cv.getContext('2d'); c.scale(z,z); bar(c, g, 0, 0, w, n, M);
+  function draw(cv, n, M, w, up){                          // up: room above it, in staff spaces, for the circle of an open hi-hat
+    var g=w>420?7:6, h=Math.round((15.8+(up||0))*g), z=Math.min(3, window.devicePixelRatio||1), c; cv.width=w*z; cv.height=h*z; cv.style.height=h+'px'; c=cv.getContext('2d'); c.scale(z,z); bar(c, g, 0, (up||0)*g, w, n, M);
+    var x0=Math.round(3.4*g)+g; return NOTA.spread(M.down+4*n, w-x0-g).map(function(x){ return x+x0; });   // where its beats are, for the line that runs along (check.js)
   }
   function bar(c, g, x, y, w, n, M){                      // the staff, the clef and bar n
     var i, x0=Math.round(3.4*g), yB=Math.round(8.6*g)+0.5; c.save(); c.translate(x,y); c.strokeStyle='#8b8577'; c.lineWidth=g/6;
@@ -146,5 +147,5 @@ var LEARN=(function(){
   }
   $('learnSheet').addEventListener('click', function(e){ var q=this.getBoundingClientRect(); if(e.target===this && (e.clientY<q.top || e.clientX<q.left || e.clientX>q.right)) close(); });   // beside the window (its ::before lies over the page)
   $('learnSelf').addEventListener('click', self); $('learnDone').addEventListener('click', close);
-  return {open:open, close:close, scan:scan, link:link, read:read};
+  return {open:open, close:close, draw:draw, scan:scan, link:link, read:read};
 })();

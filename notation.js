@@ -251,9 +251,10 @@ var NOTA=(function(){
   function room(k){ return sixteenths(k) ? 1.6 : M.beats[k] && M.beats[k].g===3 ? 1.25 : 1; }  // how much of the bar a beat needs
   function quarterRest(x){ var y=Y(4); c.strokeStyle=ink; c.lineCap='round'; c.lineJoin='round'; c.lineWidth=g*0.34; c.beginPath(); c.moveTo(x-g*0.3,y-g*1.35); c.lineTo(x+g*0.3,y-g*0.6); c.lineTo(x-g*0.22,y+g*0.05); c.lineTo(x+g*0.36,y+g*0.8); c.stroke();
     c.lineWidth=g*0.2; c.beginPath(); c.moveTo(x+g*0.36,y+g*0.8); c.bezierCurveTo(x-g*0.5,y+g*0.45, x-g*0.6,y+g*1.1, x,y+g*1.5); c.stroke(); }
+  function spread(k0, w){ var sum=0, i, x=[0]; for(i=0;i<4;i++) sum+=room(k0+i); for(i=0;i<4;i++) x.push(x[i]+w*room(k0+i)/sum); return x; }   // where the four beats of a printed bar start, and its end
   function printBar(ctx, o){
     c=ctx; g=o.g; yB=9.4*g; LHS=yB+8*g; cols=o.colors?PAPER:BLACK; ink='#111'; now=-1e9; fbNow=o.k0; nowX=0; Wb=o.w/4;
-    var sum=0, i; for(i=0;i<4;i++) sum+=room(o.k0+i); bx=[0]; for(i=0;i<4;i++) bx.push(bx[i]+o.w*room(o.k0+i)/sum);
+    bx=spread(o.k0, o.w);
     c.save(); c.translate(o.x,o.y);
     for(var k=o.k0;k<o.k0+4;k++){ if(empty(k)){ quarterRest(X(k)+g*0.2); continue; }
       group(k,M.beats[k],true); group(k,M.beats[k],false);
@@ -265,5 +266,5 @@ var NOTA=(function(){
   }
   function printHead(ctx, o){ c=ctx; g=o.g; yB=9.4*g; ink='#111'; cols=o.colors?PAPER:BLACK; c.save(); c.translate(o.x,o.y); notehead(o.d, 0, Y(STEP[o.d]), 0.9, false, 1, null);
     if(o.d===3){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.arc(0,Y(STEP[3])-g*1.3,g*0.38,0,2*Math.PI); c.stroke(); } c.restore(); }
-  return {PAPER:PAPER, empty:empty, busy:busy, room:function(k0){ return room(k0)+room(k0+1)+room(k0+2)+room(k0+3); }, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
+  return {PAPER:PAPER, spread:spread, empty:empty, busy:busy, room:function(k0){ return room(k0)+room(k0+1)+room(k0+2)+room(k0+3); }, printBar:printBar, printHead:printHead, prep:prep, render:render, model:function(){ return M; }, STEP:STEP, handStrip:handStrip, handLetter:handLetter};
 })();
